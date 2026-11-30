@@ -48,8 +48,40 @@ Squash-merge the PR to main & delete the branch   →   issue auto-closes
 bash scripts/setup-automation.sh
 ```
 
-That creates the `claude-fix` / `bug` labels and sets the only required secret,
-**`ANTHROPIC_API_KEY`** (the Claude Code action uses it).
+That creates the `claude-fix` / `bug` labels and checks the Claude API sign-in.
+
+### Claude API sign-in (no stored key)
+
+The workflows sign in to the Claude API by **workload identity federation**.
+Each run asks GitHub for a signed identity token and exchanges it for an access
+token that lives about ten minutes. No Anthropic API key is stored in the
+repository.
+
+One-time setup, by an organization admin in the Claude Console:
+
+1. Open **Workload identity** (`platform.claude.com/settings/workload-identity-federation`),
+   choose **Connect workload**, then **GitHub Actions**.
+2. Match only this repository's default branch:
+   - subject `repo:funkmesh/secret-agent-arena:ref:refs/heads/main`
+   - audience `https://api.anthropic.com`
+   - claim `repository_owner` = `funkmesh`
+   - scope `workspace:developer`, in the workspace whose spend limit should apply
+3. Store the identifiers it gives you as repository variables. They are not
+   secrets:
+
+```bash
+gh variable set ANTHROPIC_FEDERATION_RULE_ID --body fdrl_...
+gh variable set ANTHROPIC_ORGANIZATION_ID --body <organization uuid>
+gh variable set ANTHROPIC_SERVICE_ACCOUNT_ID --body svac_...
+gh variable set ANTHROPIC_WORKSPACE_ID --body wrkspc_...   # only if the rule covers several workspaces
+```
+
+Because the rule names `refs/heads/main`, a workflow dispatched from any other
+branch, and any pull request, is refused a token. To run an eval from a
+feature branch, add a second rule for that branch (and remove it afterwards).
+
+`eval.yml` still honours an `ANTHROPIC_API_KEY` secret if one is set; it wins
+over federation. `claude-fix.yml` uses federation only.
 
 The workflows only fire once they're on the default branch (`main`), so merge the setup PR first.
 

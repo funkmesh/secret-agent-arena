@@ -293,6 +293,11 @@ Future<void> main(List<String> args) async {
       exit(3);
     }
   }
+  final signInProblem = await anthropicSignInProblem(Platform.environment);
+  if (signInProblem != null) {
+    stderr.writeln(signInProblem);
+    exit(3);
+  }
   bool quotaExhausted() => shared.values.any(providerQuotaExhausted);
 
   final gamesDir = Directory('$outDir/games');

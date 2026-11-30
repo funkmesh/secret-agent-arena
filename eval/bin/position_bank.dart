@@ -227,6 +227,11 @@ Future<void> _run(Map<String, String> opts) async {
 
   final spymaster = actor(subject);
   final panel = [for (final c in panelConfigs) actor(c)];
+  final signInProblem = await anthropicSignInProblem(Platform.environment);
+  if (signInProblem != null) {
+    stderr.writeln(signInProblem);
+    exit(3);
+  }
 
   final started = DateTime.now().toUtc();
   final alias = subject.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-');

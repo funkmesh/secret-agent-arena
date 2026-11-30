@@ -177,6 +177,11 @@ Future<void> main(List<String> args) async {
     counters.add(counter);
     panel.add(ProbeActor(counter, maxTokens: c.maxTokens));
   }
+  final signInProblem = await anthropicSignInProblem(Platform.environment);
+  if (signInProblem != null) {
+    stderr.writeln(signInProblem);
+    exit(3);
+  }
 
   final words = File('assets/words/codenames_words.txt')
       .readAsLinesSync()
@@ -341,6 +346,11 @@ Future<void> _checkSet(Map<String, String> opts) async {
     for (var i = 0; i < configs.length; i++)
       ProbeActor(counters[i], maxTokens: configs[i].maxTokens)
   ];
+  final signInProblem = await anthropicSignInProblem(Platform.environment);
+  if (signInProblem != null) {
+    stderr.writeln(signInProblem);
+    exit(3);
+  }
 
   const rule = ScreenRule();
   stdout.writeln('Checking ${boards.length} board(s) of $setId against the screening rule.\n'

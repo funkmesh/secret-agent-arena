@@ -34,6 +34,7 @@ import 'package:codenames_ai/ai/provider.dart';
 
 import '../src/aggregate.dart';
 import '../src/boards.dart';
+import '../src/anthropic_credentials.dart';
 import '../src/dashboard.dart';
 import '../src/eval_anthropic_provider.dart';
 import '../src/eval_config.dart';
@@ -190,11 +191,29 @@ Future<void> main(List<String> args) async {
   // local run (e.g. gemma-local self-play against LM Studio) is keyless.
   final needsAnthropicKey =
       providerConfigs.any((c) => c.kind == ProviderKind.anthropic);
-  final apiKey = Platform.environment['ANTHROPIC_API_KEY'];
-  if (!dryRun && needsAnthropicKey && (apiKey == null || apiKey.isEmpty)) {
-    stderr.writeln('ANTHROPIC_API_KEY is not set. '
-        'Set it or pass --dry-run for a no-cost pipeline test.');
-    exit(3);
+  // An API key, or in GitHub Actions a federated token (no stored key): see
+  // eval/src/anthropic_credentials.dart.
+  AnthropicCredentials? credentials;
+  if (!dryRun && needsAnthropicKey) {
+    try {
+      credentials = anthropicCredentialsFromEnv(Platform.environment);
+    } on CredentialsConfigException catch (e) {
+      stderr.writeln(e.message);
+      exit(3);
+    }
+    if (credentials == null) {
+      stderr.writeln('ANTHROPIC_API_KEY is not set. '
+          'Set it or pass --dry-run for a no-cost pipeline test.');
+      exit(3);
+    }
+    // Sign in before the first game, so a refused sign-in stops the run
+    // instead of failing every game in turn.
+    try {
+      await credentials.headers();
+    } on LlmException catch (e) {
+      stderr.writeln('Claude API sign-in failed: ${e.message}');
+      exit(3);
+    }
   }
 
   // One provider per *underlying* model, keyed by base-config id, so usage
@@ -209,7 +228,7 @@ Future<void> main(List<String> args) async {
       usageTrackers[c.id] = p.usage;
       providers[c.id] = p;
     } else {
-      final p = EvalAnthropicProvider(config: c, apiKey: apiKey!);
+      final p = EvalAnthropicProvider(config: c, credentials: credentials!);
       usageTrackers[c.id] = p.usage;
       providers[c.id] = p;
     }

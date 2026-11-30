@@ -4,7 +4,7 @@ name: Claude Auto-Fix
 # Claude writes a fix + test, opens a PR, then the same run tests it and merges if green.
 # Everything uses the built-in GITHUB_TOKEN — no PAT required.
 #
-# OWNER ONLY. The job runs with the Anthropic API key, a shell, write access
+# OWNER ONLY. The job runs with Claude API access, a shell, write access
 # and an automatic merge to main, and the issue's text is its prompt. So it
 # runs only when the repository owner applies the label: a label added by
 # anyone else (a collaborator, a bot, or an issue template) does nothing.
@@ -17,6 +17,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  id-token: write # to ask GitHub for the identity token the Claude API sign-in exchanges
 
 jobs:
   fix:
@@ -42,7 +43,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Claude API sign-in by workload identity federation: the action
+          # exchanges this run's GitHub identity token for a short-lived access
+          # token, so no Anthropic key is stored. These are identifiers, not
+          # secrets, kept as repository variables. See .github/AUTOMATION.md.
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
           claude_args: |
             --model claude-sonnet-4-6

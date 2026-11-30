@@ -141,13 +141,15 @@ calibrate on a small run before scaling.
 ## Running remotely (GitHub Actions)
 
 `.github/workflows/eval.yml` runs the eval in CI on manual dispatch only (never on
-push — it spends money). The API key is read from the **`ANTHROPIC_API_KEY`**
-repository secret; it is never stored in the repo.
+push — it spends money). It signs in to the Claude API by workload identity
+federation, so no Anthropic key is stored anywhere: see "Claude API sign-in" in
+[`.github/AUTOMATION.md`](../.github/AUTOMATION.md) for the one-time setup. An
+`ANTHROPIC_API_KEY` repository secret, if set, is used instead.
+
+Federation trusts only the default branch, so a run dispatched from another
+branch cannot call Claude models unless a rule is added for that branch.
 
 ```bash
-# one-time: set the secret (reads from stdin; not stored on disk or in history)
-printf %s "$YOUR_KEY" | gh secret set ANTHROPIC_API_KEY
-
 # dispatch a run (UI button appears once the workflow is on the default branch):
 gh workflow run eval.yml \
   -f models=all -f max_boards=10 -f orientations=1 -f concurrency=4

@@ -101,6 +101,14 @@ jobs:
   eval:
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    # id-token lets this job ask GitHub for an identity token, which the eval
+    # harness exchanges for a short-lived Claude API token: no Anthropic key is
+    # stored in the repository (eval/src/anthropic_credentials.dart). The token
+    # cannot publish the site: the Azure identity trusts only jobs in the
+    # arena-production environment, and this job is not in it.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
 
@@ -172,7 +180,17 @@ jobs:
 
       - name: Run eval
         env:
+          # Claude API sign-in. Normally by workload identity federation, from
+          # the four identifiers below. They are repository VARIABLES, not
+          # secrets: they name a federation rule, and the rule (in the Claude
+          # Console) says which repository and branch may use it. A run
+          # dispatched from another branch is refused. If an ANTHROPIC_API_KEY
+          # secret is set it wins; unset, it arrives empty and is ignored.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           # Registry teams read their key from the provider's own variable
           # (`openai:<model>` -> OPENAI_API_KEY). An unset secret arrives as an
           # empty string, and arena_run then refuses to start the run.
@@ -288,8 +306,10 @@ jobs:
           if-no-files-found: warn
 
   # Publishing is its own job so that a failed publish never hides the games,
-  # and so the eval job keeps its narrow permissions: only this job may mint an
-  # OIDC token. `needs` makes it wait for the records artifact to exist.
+  # and so that only this job can sign in to Azure: the Azure identity trusts
+  # the arena-production environment, which only the publish job runs in. (The
+  # eval job may also request an identity token, but only to sign in to the
+  # Claude API.) `needs` makes it wait for the records artifact to exist.
   #
   # NOTE: arena_run exits non-zero when any game failed, so a partially failed
   # run does NOT publish itself. That is deliberate — look at it first, then

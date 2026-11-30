@@ -4,6 +4,7 @@
 
 import 'package:codenames_ai/ai/provider.dart';
 
+import '../anthropic_credentials.dart';
 import '../eval_anthropic_provider.dart';
 import '../eval_config.dart';
 import '../eval_openai_provider.dart';
@@ -15,9 +16,15 @@ import 'providers.dart';
 class MissingKeyException implements Exception {
   final String envVar;
   final String configId;
-  const MissingKeyException(this.envVar, this.configId);
+
+  /// Why the credential cannot be built, when it is more than a missing
+  /// variable (federation set up in part).
+  final String? detail;
+  const MissingKeyException(this.envVar, this.configId, {this.detail});
   @override
-  String toString() => '$envVar is not set (needed for $configId).';
+  String toString() => detail == null
+      ? '$envVar is not set (needed for $configId).'
+      : '$detail (needed for $configId).';
 }
 
 /// The provider for a hosted or local [config] (never a bot: bots keep
@@ -27,11 +34,9 @@ class MissingKeyException implements Exception {
 /// value, and the trace must show what really went on the wire.
 LlmProvider providerForConfig(EvalConfig c, Map<String, String> env) {
   if (c.kind == ProviderKind.anthropic) {
-    final apiKey = env['ANTHROPIC_API_KEY'] ?? '';
-    if (apiKey.isEmpty) throw MissingKeyException('ANTHROPIC_API_KEY', c.id);
     return EvalAnthropicProvider(
       config: c,
-      apiKey: apiKey,
+      credentials: _anthropicCredentials(env, c.id),
       honorRequestedMaxTokens: true,
     );
   }
@@ -98,4 +103,26 @@ LlmProvider providerOrBot(EvalConfig c, Map<String, String> env, {int botSeed = 
   return accuracy != null
       ? BotProvider(accuracy: accuracy, seed: botSeed)
       : providerForConfig(c, env);
+}
+
+/// One set of Claude API credentials per environment, so every Anthropic
+/// config in a run shares one federated token (and one refresh) instead of
+/// each exchanging its own.
+final Expando<AnthropicCredentials> _credentialsFor = Expando();
+
+AnthropicCredentials _anthropicCredentials(
+    Map<String, String> env, String configId) {
+  final cached = _credentialsFor[env];
+  if (cached != null) return cached;
+  final AnthropicCredentials? credentials;
+  try {
+    credentials = anthropicCredentialsFromEnv(env);
+  } on CredentialsConfigException catch (e) {
+    throw MissingKeyException('ANTHROPIC_API_KEY', configId,
+        detail: e.message);
+  }
+  if (credentials == null) {
+    throw MissingKeyException('ANTHROPIC_API_KEY', configId);
+  }
+  return _credentialsFor[env] = credentials;
 }

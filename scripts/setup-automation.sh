@@ -16,11 +16,15 @@ gh label create claude-fix -R "$REPO" -c "#1D76DB" -d "Triggers automated Claude
 gh label create bug        -R "$REPO" -c "#D73A4A" -d "Something isn't working"        --force
 
 echo
-echo "==> 2/2 Secret: ANTHROPIC_API_KEY (your Anthropic API key)"
-if gh secret list -R "$REPO" | grep -q '^ANTHROPIC_API_KEY'; then
-  echo "    Already set — skipping. (Re-run 'gh secret set ANTHROPIC_API_KEY -R $REPO' to rotate.)"
+echo "==> 2/2 Claude API sign-in (workload identity federation; no key is stored)"
+vars=$(gh variable list -R "$REPO" --json name --jq '.[].name')
+if echo "$vars" | grep -qx ANTHROPIC_FEDERATION_RULE_ID \
+    && echo "$vars" | grep -qx ANTHROPIC_ORGANIZATION_ID; then
+  echo "    Already set."
 else
-  gh secret set ANTHROPIC_API_KEY -R "$REPO"
+  echo "    Not set yet. Create the federation rule in the Claude Console, then"
+  echo "    store its identifiers as repository variables. The steps and the"
+  echo "    exact values to match are in .github/AUTOMATION.md."
 fi
 
 echo

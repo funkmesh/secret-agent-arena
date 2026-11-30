@@ -27,6 +27,7 @@ import 'package:codenames_ai/ai/prompts.dart';
 import 'package:codenames_ai/ai/provider.dart';
 import 'package:http/http.dart' as http;
 
+import 'anthropic_credentials.dart';
 import 'eval_config.dart';
 
 /// Running token totals for one config (summed across every API call).
@@ -70,7 +71,10 @@ class UsageTotals {
 
 class EvalAnthropicProvider implements LlmProvider {
   final EvalConfig config;
-  final String apiKey;
+
+  /// What signs each request: an API key, or a federated access token that is
+  /// refreshed as the run goes. See anthropic_credentials.dart.
+  final AnthropicCredentials credentials;
   final String baseUrl;
   final String apiVersion;
   final int maxRetries;
@@ -98,16 +102,21 @@ class EvalAnthropicProvider implements LlmProvider {
   /// Cumulative usage across all calls made through this provider.
   final UsageTotals usage = UsageTotals();
 
+  /// Pass [credentials], or [apiKey] as shorthand for a plain API key.
   EvalAnthropicProvider({
     required this.config,
-    required this.apiKey,
+    String? apiKey,
+    AnthropicCredentials? credentials,
     this.baseUrl = 'https://api.anthropic.com',
     this.apiVersion = '2023-06-01',
     this.maxRetries = 5,
     this.honorRequestedMaxTokens = false,
     this.timeout = const Duration(seconds: 120),
     http.Client? client,
-  }) : _client = client ?? http.Client();
+  })  : assert((apiKey == null) != (credentials == null),
+            'pass exactly one of apiKey and credentials'),
+        credentials = credentials ?? ApiKeyCredentials(apiKey!),
+        _client = client ?? http.Client();
 
   @override
   String get displayName => 'Anthropic · ${config.label}';
@@ -169,15 +178,30 @@ class EvalAnthropicProvider implements LlmProvider {
     final encoded = jsonEncode(body);
 
     LlmException? lastError;
+    var reauthenticated = false;
     for (var attempt = 0; attempt <= maxRetries; attempt++) {
+      // Asked for on every attempt: a federated token is refreshed shortly
+      // before it expires, and a run outlives many of them.
+      final Map<String, String> auth;
+      try {
+        auth = await credentials.headers();
+      } on LlmException catch (e) {
+        // No credential, so no request. A refusal will not change on a retry;
+        // a network failure might.
+        lastError = e;
+        if (!_retryable(e.statusCode) || attempt == maxRetries) rethrow;
+        await _backoff(attempt, null);
+        continue;
+      }
+
       http.StreamedResponse res;
       try {
         final request = http.Request('POST', uri)
           ..headers.addAll({
             'Content-Type': 'application/json',
             'Accept': 'text/event-stream',
-            'x-api-key': apiKey,
             'anthropic-version': apiVersion,
+            ...auth,
           })
           ..body = encoded;
         res = await _client.send(request).timeout(timeout);
@@ -210,6 +234,17 @@ class EvalAnthropicProvider implements LlmProvider {
       final errorBody = await _readBody(res);
       final message = _errorMessage(errorBody);
       lastError = LlmException(message, statusCode: res.statusCode);
+
+      // A 401 on a refreshable credential usually means the token expired
+      // between being handed out and reaching the API. Get a new one and try
+      // once more; a second 401 is a real refusal.
+      if (res.statusCode == 401 &&
+          !reauthenticated &&
+          attempt < maxRetries &&
+          credentials.invalidate()) {
+        reauthenticated = true;
+        continue;
+      }
 
       // The workspace's hard spend cap is NOT transient — it won't clear until
       // the next billing window, so retrying just burns time. It is matched on

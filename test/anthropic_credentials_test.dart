@@ -124,7 +124,8 @@ void main() {
     test('an API key is sent as x-api-key', () async {
       final c = anthropicCredentialsFromEnv(const {'ANTHROPIC_API_KEY': 'k'})!;
       expect(await c.headers(), {'x-api-key': 'k'});
-      expect(c.invalidate(), isFalse, reason: 'a rejected key stays rejected');
+      expect(c.invalidate(await c.headers()), isFalse,
+          reason: 'a rejected key stays rejected');
     });
 
     test('a non-empty API key wins over federation', () {
@@ -251,6 +252,22 @@ void main() {
       expect(fake.exchanges, hasLength(1));
       expect(fake.identityTokens, 1);
       expect({for (final h in results) h['Authorization']}, {'Bearer access-1'});
+    });
+
+    test('a late 401 for an old token keeps the newer one', () async {
+      // Six games in flight: one call's 401 arrives after another call has
+      // already replaced the token. It must not throw the new one away.
+      final fake = _Fake();
+      final c = anthropicCredentialsFromEnv(_federationEnv,
+          client: fake.client)!;
+      final first = await c.headers();
+      expect(c.invalidate(first), isTrue);
+      final second = await c.headers();
+      expect(second['Authorization'], 'Bearer access-2');
+
+      expect(c.invalidate(first), isTrue, reason: 'still worth one retry');
+      expect((await c.headers())['Authorization'], 'Bearer access-2');
+      expect(fake.exchanges, hasLength(2));
     });
 
     test('a failed refresh falls back on a token that is still good', () async {
@@ -408,6 +425,39 @@ void main() {
               _config, const {'ANTHROPIC_FEDERATION_RULE_ID': 'fdrl_test'}),
           throwsA(isA<MissingKeyException>().having((e) => e.toString(), 'text',
               allOf(contains('needs both'), contains('sonnet-high')))));
+    });
+
+    test('nothing to sign in to is not a problem', () async {
+      expect(await anthropicSignInProblem(const {}), isNull);
+      // An API key is not checked up front: it makes no sign-in call.
+      final env = {'ANTHROPIC_API_KEY': 'k'};
+      providerForConfig(_config, env);
+      expect(await anthropicSignInProblem(env), isNull);
+    });
+
+    test('anthropicSignInProblem reports a refusal and leaks nothing',
+        () async {
+      final fake = _Fake()..exchangeStatus = 401;
+      final env = Map.of(_federationEnv);
+      useCredentialsForTesting(
+          env, anthropicCredentialsFromEnv(env, client: fake.client)!);
+      final problem = await anthropicSignInProblem(env);
+      expect(problem, startsWith('Claude API sign-in failed: '));
+      expect(problem, contains('fdrl_test'));
+      expect(problem, isNot(contains('jwt-1')));
+      expect(fake.messages, isEmpty);
+    });
+
+    test('a good sign-in is reused by the run', () async {
+      final fake = _Fake();
+      final env = Map.of(_federationEnv);
+      useCredentialsForTesting(
+          env, anthropicCredentialsFromEnv(env, client: fake.client)!);
+      expect(await anthropicSignInProblem(env), isNull);
+      final provider = providerForConfig(_config, env) as EvalAnthropicProvider;
+      expect((await provider.credentials.headers())['Authorization'],
+          'Bearer access-1');
+      expect(fake.exchanges, hasLength(1));
     });
 
     test('configs in one run share one set of credentials', () {

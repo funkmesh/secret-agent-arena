@@ -126,3 +126,30 @@ AnthropicCredentials _anthropicCredentials(
   }
   return _credentialsFor[env] = credentials;
 }
+
+/// Signs in to the Claude API now, if a provider built from [env] will need
+/// to, and returns what went wrong (null when all is well or nothing is
+/// needed).
+///
+/// Call it after building the providers and before the first game. Building
+/// federated credentials makes no network call, so without this a refused
+/// sign-in (a run dispatched from a branch the federation rule does not
+/// trust, say) would surface only inside the first game: every Claude game
+/// would then be voided one by one, after the other providers in those games
+/// had already been paid. The token it obtains is the one the run then uses.
+Future<String?> anthropicSignInProblem(Map<String, String> env) async {
+  final credentials = _credentialsFor[env];
+  if (credentials == null) return null;
+  try {
+    await credentials.headers();
+    return null;
+  } on LlmException catch (e) {
+    return 'Claude API sign-in failed: ${e.message}';
+  }
+}
+
+/// Test hook: makes [env] resolve to [credentials], so a test can stand a fake
+/// GitHub and a fake Claude API behind the factory.
+void useCredentialsForTesting(
+        Map<String, String> env, AnthropicCredentials credentials) =>
+    _credentialsFor[env] = credentials;

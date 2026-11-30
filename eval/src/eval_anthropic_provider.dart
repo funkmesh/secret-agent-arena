@@ -241,7 +241,7 @@ class EvalAnthropicProvider implements LlmProvider {
       if (res.statusCode == 401 &&
           !reauthenticated &&
           attempt < maxRetries &&
-          credentials.invalidate()) {
+          credentials.invalidate(auth)) {
         reauthenticated = true;
         continue;
       }

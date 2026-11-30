@@ -206,6 +206,14 @@ Future<void> main(List<String> args) async {
           'Set it or pass --dry-run for a no-cost pipeline test.');
       exit(3);
     }
+    // Sign in before the first game, so a refused sign-in stops the run
+    // instead of failing every game in turn.
+    try {
+      await credentials.headers();
+    } on LlmException catch (e) {
+      stderr.writeln('Claude API sign-in failed: ${e.message}');
+      exit(3);
+    }
   }
 
   // One provider per *underlying* model, keyed by base-config id, so usage

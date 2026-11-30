@@ -39,10 +39,10 @@ abstract class AnthropicCredentials {
   /// credential can be obtained.
   Future<Map<String, String>> headers();
 
-  /// Tells the credentials the API just rejected them (HTTP 401). Returns
-  /// true when a fresh credential may succeed, so the caller should try the
-  /// request once more.
-  bool invalidate();
+  /// Tells the credentials the API just rejected the [rejected] headers
+  /// (HTTP 401). Returns true when a fresh credential may succeed, so the
+  /// caller should try the request once more.
+  bool invalidate(Map<String, String> rejected);
 }
 
 /// A long-lived API key.
@@ -55,7 +55,7 @@ class ApiKeyCredentials implements AnthropicCredentials {
 
   /// A rejected key stays rejected.
   @override
-  bool invalidate() => false;
+  bool invalidate(Map<String, String> rejected) => false;
 }
 
 /// The audience asked for on the GitHub identity token. The federation rule
@@ -63,8 +63,11 @@ class ApiKeyCredentials implements AnthropicCredentials {
 /// here.
 const String kAnthropicOidcAudience = 'https://api.anthropic.com';
 
-/// Sent with a federated access token. Access tokens are OAuth tokens, and the
-/// Messages API takes those only with this flag.
+/// Sent with a federated access token. Access tokens are OAuth tokens, and
+/// Anthropic's notes on OAuth tokens say the Messages API takes them only with
+/// this flag. Its GitHub Actions guide shows a request without it, at a newer
+/// API version than this harness pins. NOT YET SETTLED BY A REAL CALL: if the
+/// first federated run is rejected for this header, remove it here.
 const String kOAuthBetaHeader = 'oauth-2025-04-20';
 
 /// Fetches a new GitHub Actions identity token on every call.
@@ -177,9 +180,14 @@ class FederatedCredentials implements AnthropicCredentials {
       };
 
   @override
-  bool invalidate() {
-    _token = null;
-    _expiresAt = null;
+  bool invalidate(Map<String, String> rejected) {
+    // Forget the token only if it is the one that was rejected. With several
+    // games in flight, a slower call's 401 must not throw away the token a
+    // faster call has just obtained.
+    if (_token != null && rejected['Authorization'] == 'Bearer $_token') {
+      _token = null;
+      _expiresAt = null;
+    }
     return true;
   }
 

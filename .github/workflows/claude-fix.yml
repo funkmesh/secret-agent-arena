@@ -1,0 +1,104 @@
+name: Claude Auto-Fix
+
+# Add the `claude-fix` label to an issue and this runs end-to-end in ONE job:
+# Claude writes a fix + test, opens a PR, then the same run tests it and merges if green.
+# Everything uses the built-in GITHUB_TOKEN — no PAT required.
+#
+# OWNER ONLY. The job runs with the Anthropic API key, a shell, write access
+# and an automatic merge to main, and the issue's text is its prompt. So it
+# runs only when the repository owner applies the label: a label added by
+# anyone else (a collaborator, a bot, or an issue template) does nothing.
+# Review an issue before labelling it, especially one filed by someone else.
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  fix:
+    if: github.event.label.name == 'claude-fix' && github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.3'
+          channel: stable
+      - run: flutter pub get
+
+      - uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_args: |
+            --model claude-sonnet-4-6
+            --max-turns 40
+            --allowedTools "Edit,Read,Write,Glob,Grep,Bash"
+          prompt: |
+            You are an autonomous bug-fixing agent for a Flutter web app (Codenames AI).
+
+            A bug has been filed as GitHub issue #${{ github.event.issue.number }}:
+
+            Title: ${{ github.event.issue.title }}
+
+            Body:
+            ${{ github.event.issue.body }}
+
+            Do the following, in order:
+            1. Understand the bug from the issue and the codebase (app source is in lib/, tests in
+               test/). Ignore the eval/ directory — it is a separate dev harness.
+            2. Create a branch named `claude/fix-${{ github.event.issue.number }}`.
+            3. Implement a minimal, correct fix in lib/. Match the surrounding code style.
+            4. Add or update a test under test/ that fails without your fix and passes with it.
+            5. Run `flutter analyze lib test` and `flutter test`. Both MUST pass. Iterate until they do.
+            6. Commit with a clear message and push the branch.
+            7. Open a pull request targeting `main`. The PR body MUST include the line
+               `Closes #${{ github.event.issue.number }}` so the issue closes on merge.
+
+            If you cannot produce a fix that passes `flutter analyze lib test` and `flutter test`,
+            do NOT create the branch or PR. Instead, comment on issue
+            #${{ github.event.issue.number }} explaining what is blocking you, and stop.
+
+      - name: Gate the fix, then merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          BR="claude/fix-$ISSUE"
+          if ! git ls-remote --exit-code --heads origin "$BR" >/dev/null 2>&1; then
+            echo "Claude opened no fix branch for issue #$ISSUE — nothing to merge."
+            exit 0
+          fi
+          git fetch origin "$BR"
+          git checkout -f "$BR"
+          flutter pub get
+          echo "::group::analyze"; flutter analyze lib test; echo "::endgroup::"
+          echo "::group::test";    flutter test;             echo "::endgroup::"
+          echo "::group::build";   flutter build web --release; echo "::endgroup::"
+          NUM=$(gh pr list --head "$BR" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$NUM" ]; then
+            echo "Branch $BR exists but has no open PR; leaving it for manual review."
+            exit 0
+          fi
+          echo "Gate passed — merging PR #$NUM."
+          gh pr merge "$NUM" --squash --delete-branch
+          # Explicitly close the issue. The "Closes #N" keyword in the PR body is
+          # unreliable (GitHub doesn't always register it for token-opened PRs), so
+          # don't depend on it.
+          gh issue close "$ISSUE" --reason completed \
+            --comment "Fixed automatically in #$NUM and merged to main." || true

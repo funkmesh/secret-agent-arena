@@ -1,0 +1,101 @@
+// Builds the provider that plays a config. Shared by every arena tool that
+// calls a model (arena_run, the board screen, the position bank), so a config
+// is played the same way whichever tool asked.
+
+import 'package:codenames_ai/ai/provider.dart';
+
+import '../eval_anthropic_provider.dart';
+import '../eval_config.dart';
+import '../eval_openai_provider.dart';
+import '../eval_openai_responses_provider.dart';
+import 'bots.dart';
+import 'providers.dart';
+
+/// The API key a config needs is not in the environment.
+class MissingKeyException implements Exception {
+  final String envVar;
+  final String configId;
+  const MissingKeyException(this.envVar, this.configId);
+  @override
+  String toString() => '$envVar is not set (needed for $configId).';
+}
+
+/// The provider for a hosted or local [config] (never a bot: bots keep
+/// per-game state and are created per game).
+///
+/// honorRequestedMaxTokens: the harness hands every call the config's token
+/// value, and the trace must show what really went on the wire.
+LlmProvider providerForConfig(EvalConfig c, Map<String, String> env) {
+  if (c.kind == ProviderKind.anthropic) {
+    final apiKey = env['ANTHROPIC_API_KEY'] ?? '';
+    if (apiKey.isEmpty) throw MissingKeyException('ANTHROPIC_API_KEY', c.id);
+    return EvalAnthropicProvider(
+      config: c,
+      apiKey: apiKey,
+      honorRequestedMaxTokens: true,
+    );
+  }
+  if (c.providerId != null) {
+    // A registry provider: fixed host, key from its own environment variable,
+    // and the provider's quirks carried in the always-sent body.
+    final spec = providerById(c.providerId!)!;
+    final key = env[spec.keyEnv] ?? '';
+    if (key.isEmpty) throw MissingKeyException(spec.keyEnv, c.id);
+    return spec.api == 'responses'
+        ? EvalOpenAiResponsesProvider(
+            config: c,
+            apiKey: key,
+            baseUrl: spec.baseUrl,
+          )
+        : EvalOpenAiProvider(
+            config: c,
+            apiKey: key,
+            honorRequestedMaxTokens: spec.maxTokensParam == 'max_tokens',
+            omitMaxTokens: spec.maxTokensParam != 'max_tokens',
+            extraBody: registryExtraBody(spec, c),
+            timeout: const Duration(minutes: 15),
+          );
+  }
+  return EvalOpenAiProvider(
+    config: c,
+    honorRequestedMaxTokens: true,
+  );
+}
+
+/// True when a provider has hit a quota that will not clear by retrying.
+bool providerQuotaExhausted(LlmProvider p) =>
+    (p is EvalAnthropicProvider && p.quotaExhausted) ||
+    (p is EvalOpenAiResponsesProvider && p.quotaExhausted);
+
+/// Resolves a config name for the arena's measuring tools (board screen,
+/// position bank): `bot:…`, `local:<model>[@flags]`, `provider:model[@effort]`
+/// or a named eval config. Null when unknown. (arena_run has its own resolver,
+/// which also understands self-hosted build manifests.)
+EvalConfig? resolveToolConfig(String name) {
+  final accuracy = botAccuracy(name);
+  if (accuracy != null) {
+    return EvalConfig(
+      id: name,
+      label: name,
+      model: name,
+      effortTier: 'bot',
+      effortParam: null,
+      thinking: ThinkingMode.none,
+      budgetTokens: null,
+      maxTokens: 1000,
+      inputPricePerMTok: 0,
+      outputPricePerMTok: 0,
+      kind: ProviderKind.openaiCompatible,
+    );
+  }
+  if (name.startsWith('local:')) return adHocLocalConfig(name);
+  return registryConfig(name) ?? configById(name);
+}
+
+/// The provider for [c], scripted bots included. [botSeed] seeds a bot.
+LlmProvider providerOrBot(EvalConfig c, Map<String, String> env, {int botSeed = 1}) {
+  final accuracy = botAccuracy(c.model);
+  return accuracy != null
+      ? BotProvider(accuracy: accuracy, seed: botSeed)
+      : providerForConfig(c, env);
+}

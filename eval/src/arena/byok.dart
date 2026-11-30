@@ -1,0 +1,303 @@
+// Bring-your-own-key runs: validating a stranger's request and planning it.
+//
+// This is the security core of the feature, kept free of HTTP, cloud SDKs and
+// I/O so that every rule can be tested directly. A server wraps it; it does not
+// get to relax it.
+//
+// THE RULES
+//
+//  1. Strangers' games run on strangers' credentials — never the arena's. The
+//     plan's environment holds ONLY what the caller supplied, and the job must
+//     be started with exactly that environment, inheriting nothing.
+//  2. A credential goes to its own provider and nowhere else. Credentials are
+//     keyed by provider id; a credential for a provider no team uses is
+//     rejected outright rather than carried along.
+//  3. Only registry providers can play. A registry config talks to a FIXED
+//     host (providers.dart), so a caller cannot route a model through a proxy
+//     that leaks the spymaster's view of the hidden key to the operative.
+//     This also keeps SELF-HOSTED teams (a `local:` model with a declared
+//     build) out of community runs: for now only the operator submits those,
+//     through their own arena_run. The server's publish gate checks it again.
+//  4. Credentials never appear in anything that is stored, logged or shown:
+//     [ByokPlan.describe] is the only thing meant for those, and it has none.
+//  5. Runs are bounded — a fixed eval set, a cap on teams and games — and each
+//     signed-in user is rate limited.
+//
+// SELECTION BIAS. A caller chooses the opponents, so a rating could be farmed
+// by only ever playing the weakest team. [ByokPolicy.referenceTeam], when set,
+// forces every run to include a fixed opponent — added automatically if the
+// caller left it out. The CALLER pays for that side too (see rule 1), so
+// turning it on costs the operator nothing; it only asks more of callers.
+
+import 'providers.dart';
+import 'teams.dart';
+
+/// What a provider credential may look like. Deliberately excludes quotes,
+/// braces, commas, colons and spaces — see its use in [planByokRun].
+final RegExp kCredentialShape = RegExp(r'^[A-Za-z0-9._~+/=-]{16,512}$');
+
+/// The opponent every community run must include (operator decision,
+/// 2026-09-21). Haiku 4.5 with thinking off: the cheapest stable team, so it
+/// costs callers the least, and it is ALREADY on the leaderboard (the same
+/// config as `haiku-medium`), so it anchors a newcomer from its first run.
+const String kDefaultReferenceTeam = 'anthropic:claude-haiku-4-5';
+
+class ByokPolicy {
+  /// Eval sets a community run may use.
+  final Set<String> allowedEvalSets;
+  final int maxTeams;
+
+  /// Hard cap on games in one run (pairings x boards x 2 orientations).
+  final int maxGames;
+
+  /// Runs one signed-in user may start per rolling day.
+  final int runsPerUserPerDay;
+
+  /// A team spec every run must include, or null. See SELECTION BIAS above.
+  final String? referenceTeam;
+
+  const ByokPolicy({
+    this.allowedEvalSets = const {'small-v1'},
+    this.maxTeams = 4,
+    this.maxGames = 60,
+    this.runsPerUserPerDay = 3,
+    this.referenceTeam = kDefaultReferenceTeam,
+  });
+}
+
+/// What a caller submits. [credentials] maps a registry provider id to the
+/// caller's credential for that provider.
+class ByokRequest {
+  final List<String> teams;
+  final String evalSet;
+  final int boards;
+  final Map<String, String> credentials;
+  const ByokRequest({
+    required this.teams,
+    required this.evalSet,
+    required this.boards,
+    required this.credentials,
+  });
+}
+
+/// A request that must not run. [message] is safe to show the caller: it never
+/// echoes a credential.
+class ByokRejection implements Exception {
+  final String message;
+  const ByokRejection(this.message);
+  @override
+  String toString() => 'ByokRejection: $message';
+}
+
+class ByokPlan {
+  final List<ArenaTeam> teams;
+  final String evalSet;
+  final int boards;
+  final int games;
+
+  /// The COMPLETE environment for the job: credential variable -> value, for
+  /// the providers this run uses and nothing else. Never log or store it.
+  final Map<String, String> jobEnvironment;
+
+  const ByokPlan._({
+    required this.teams,
+    required this.evalSet,
+    required this.boards,
+    required this.games,
+    required this.jobEnvironment,
+  });
+
+  /// The `--teams` argument for arena_run.
+  String get teamsArgument => teams
+      .map((t) => t.homogeneous
+          ? t.spymaster.id
+          : '${t.spymaster.id}+${t.operative.id}')
+      .join(',');
+
+  /// Everything about the plan that is safe to store, log or show.
+  Map<String, dynamic> describe() => {
+        'evalSet': evalSet,
+        'boards': boards,
+        'games': games,
+        'teams': [for (final t in teams) t.label],
+        'providers': jobEnvironment.keys.length,
+      };
+
+  @override
+  String toString() => 'ByokPlan(${describe()})';
+}
+
+/// Validates [request] against [policy] and returns a plan, or throws
+/// [ByokRejection]. [boardsInSet] is the size of the requested eval set.
+ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
+    {required int boardsInSet}) {
+  if (!policy.allowedEvalSets.contains(request.evalSet)) {
+    throw ByokRejection('Community runs may use: '
+        '${policy.allowedEvalSets.join(', ')}.');
+  }
+  if (request.boards < 1 || request.boards > boardsInSet) {
+    throw ByokRejection('Choose between 1 and $boardsInSet boards.');
+  }
+
+  // Rule 3: registry configs only. registryConfig returns null for anything
+  // else (named configs, local:, bots), and throws on a malformed spec.
+  //
+  // Messages below never echo what the caller typed: a credential pasted into
+  // the wrong box must not come back in an error, a log line or a page.
+  final teams = <ArenaTeam>[];
+  final specs = request.teams.map((t) => t.trim()).where((t) => t.isNotEmpty);
+  var position = 0;
+  for (final spec in specs) {
+    position++;
+    try {
+      teams.add(parseTeam(spec, registryConfig));
+    } on FormatException catch (e) {
+      final detail = e.message.startsWith('Unknown config') ||
+              e.message.startsWith('Bad team')
+          ? 'not a registry team'
+          : e.message;
+      throw ByokRejection('Team $position: $detail. Use '
+          'PROVIDER:MODEL[@effort][@tokN] with a provider from the registry.');
+    }
+  }
+  if (teams.map((t) => t.id).toSet().length != teams.length) {
+    throw const ByokRejection('The same team is listed more than once.');
+  }
+  if (teams.length > policy.maxTeams) {
+    throw ByokRejection('A run may have at most ${policy.maxTeams} teams.');
+  }
+
+  // The reference opponent is matched by IDENTITY, not spelling: a caller who
+  // lists it as "…@high" when the policy says "…" (the same config) has
+  // already included it. It does not count against maxTeams; the games cap
+  // below still covers everything.
+  if (policy.referenceTeam != null) {
+    final ArenaTeam reference;
+    try {
+      reference = parseTeam(policy.referenceTeam!.trim(), registryConfig);
+    } on FormatException {
+      // The operator's mistake, not the caller's — say so.
+      throw const ByokRejection('Community runs are unavailable: this arena\'s '
+          'reference opponent is misconfigured.');
+    }
+    if (!teams.any((t) => t.id == reference.id)) teams.add(reference);
+  }
+  if (teams.length < 2) {
+    throw const ByokRejection('A run needs at least two teams.');
+  }
+
+  // Round robin, every board in both orientations (see schedule.dart).
+  final pairings = teams.length * (teams.length - 1) ~/ 2;
+  final total = pairings * request.boards * 2;
+  if (total > policy.maxGames) {
+    throw ByokRejection('That is $total games; the limit is '
+        '${policy.maxGames}. Use fewer teams or boards.');
+  }
+
+  // Rules 1 and 2.
+  final needed = <String>{
+    for (final t in teams)
+      for (final c in [t.spymaster, t.operative]) c.providerId!
+  };
+  // Every side is paid for by the caller — the reference opponent included.
+  // Credentials are one variable per provider, so if the caller's team and the
+  // reference team shared a provider there would be no way to tell whose
+  // credential is whose; making the caller cover both keeps rule 1 absolute:
+  // the arena's own credentials are never part of a community run.
+  final callerNeeds = needed;
+
+  final supplied = {
+    for (final e in request.credentials.entries)
+      if (e.value.trim().isNotEmpty) e.key: e.value.trim()
+  };
+  for (final id in supplied.keys) {
+    if (providerById(id) == null) {
+      // Not echoed: a key and its value are easily swapped in a form.
+      throw ByokRejection('A credential was supplied for an unknown provider. '
+          'Known providers: ${kProviders.map((p) => p.id).join(', ')}.');
+    }
+    if (!callerNeeds.contains(id)) {
+      throw ByokRejection('A credential was supplied for "$id", but none of '
+          'your teams uses it. Remove it.');
+    }
+    // A credential is later removed from the run's output wherever it occurs.
+    // Left free-form, a caller could supply a "credential" that IS a piece of
+    // a game record — say, the JSON of their own team losing — and have the
+    // scrubber corrupt exactly those records out of the published results.
+    if (!kCredentialShape.hasMatch(supplied[id]!)) {
+      throw const ByokRejection('A credential has an unexpected shape: expected '
+          '16–512 characters from letters, digits and . _ ~ + / = -');
+    }
+  }
+  for (final id in callerNeeds) {
+    if (!supplied.containsKey(id)) {
+      throw ByokRejection(
+          'Your teams use ${providerById(id)!.name}; supply a credential for '
+          '"$id".');
+    }
+  }
+
+  final plan = ByokPlan._(
+    teams: teams,
+    evalSet: request.evalSet,
+    boards: request.boards,
+    games: total,
+    jobEnvironment: {
+      for (final id in needed)
+        if (supplied.containsKey(id)) providerById(id)!.keyEnv: supplied[id]!,
+    },
+  );
+
+  // DEFENCE IN DEPTH against spec smuggling. The runner receives
+  // [ByokPlan.teamsArgument] and splits it on ',' and '+'. Do the same here
+  // and insist it yields exactly the teams that were validated — so no future
+  // change to spec syntax can make the runner see more than the planner did.
+  final reparsed = [
+    for (final part in plan.teamsArgument.split(','))
+      parseTeam(part, registryConfig).id
+  ];
+  final validated = [for (final t in teams) t.id];
+  if (reparsed.length != validated.length ||
+      !List.generate(reparsed.length, (i) => reparsed[i] == validated[i])
+          .every((same) => same)) {
+    throw const ByokRejection('This request could not be planned safely.');
+  }
+  return plan;
+}
+
+/// Who is asking. `subject` is the identity provider's stable user id.
+class VerifiedUser {
+  final String subject;
+  final String? email;
+  const VerifiedUser({required this.subject, this.email});
+}
+
+/// Turns a sign-in token into a user, or throws [ByokRejection]. The Google
+/// implementation lives with the server; tests use a double.
+abstract class IdTokenVerifier {
+  Future<VerifiedUser> verify(String idToken);
+}
+
+/// Rolling 24-hour limit per user. In-memory: fine for a single small server,
+/// and it fails safe (a restart forgets counts, it never grants extra trust).
+class RunRateLimiter {
+  final int perDay;
+  final DateTime Function() _now;
+  final Map<String, List<DateTime>> _starts = {};
+  RunRateLimiter(this.perDay, {DateTime Function()? now})
+      : _now = now ?? DateTime.now;
+
+  /// Records a run for [subject], or throws if they are over the limit.
+  void admit(String subject) {
+    final now = _now();
+    final recent = (_starts[subject] ?? [])
+        .where((t) => now.difference(t) < const Duration(hours: 24))
+        .toList();
+    if (recent.length >= perDay) {
+      final next = recent.first.add(const Duration(hours: 24));
+      throw ByokRejection('You have started $perDay runs in the last 24 '
+          'hours. Try again after ${next.toUtc().toIso8601String()}.');
+    }
+    _starts[subject] = [...recent, now];
+  }
+}

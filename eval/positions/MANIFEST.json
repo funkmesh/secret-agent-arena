@@ -1,0 +1,10 @@
+{
+  "bank-v1": {
+    "positions": 200,
+    "sha256": "5fb84047ff6fdbc1ce803b48ccbfac49c49f3bc659ca1459c42021917d31c8f1",
+    "extractedFrom": {
+      "games": 832,
+      "seed": 20261129
+    }
+  }
+}

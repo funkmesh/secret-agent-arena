@@ -1,0 +1,21 @@
+{
+  "model": "openai/gpt-oss-20b",
+  "weightsSource": "mlx-community/gpt-oss-20b-MXFP4-Q8",
+  "weightsSha256": "3b83a2cc17420ae8081428463e33c0e6193235ad35951868f474e94c6d9238fa",
+  "format": "mlx",
+  "quantization": "MXFP4-Q8",
+  "runtime": "LM Studio",
+  "runtimeVersion": "0.4.28+2",
+  "engine": "mlx-llm-mac-arm64-apple-metal-advsimd 1.14.0",
+  "contextLength": 32768,
+  "sampling": {
+    "min_p": 0.05,
+    "repeat_penalty": 1.1,
+    "temperature": 0.8,
+    "top_k": 40,
+    "top_p": 0.8
+  },
+  "reasoning": "on",
+  "hardware": "Apple M4 Max, 64 GB, macOS 27",
+  "notes": "Loaded with lms load --parallel 1. The harness sends reasoning_effort=low (the @low flag). Sampling is the LM Studio catalog default for openai/gpt-oss-20b."
+}

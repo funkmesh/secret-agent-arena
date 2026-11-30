@@ -1,0 +1,39 @@
+name: Fetch artifact (base64 dump)
+
+# Utility for restricted environments (e.g. Claude Code remote sessions behind
+# an egress proxy) that can read Actions job logs but cannot reach the Azure
+# blob storage that artifact downloads redirect to. Dumps a small artifact as
+# base64 into the job log, bracketed by markers for easy extraction.
+#
+# Lines are 8,000 characters wide: log readers such as the GitHub MCP server
+# return at most the last 5,000 lines, which at 200 characters a line cut off
+# any artifact over ~740 KB (a 60-game arena run is ~1 MB).
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: "Numeric artifact id to dump (keep it small — logs, not blobs)"
+        required: true
+        type: string
+
+permissions:
+  actions: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download and dump artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          curl -sfL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/${ARTIFACT_ID}/zip" \
+            -o /tmp/artifact.zip
+          ls -la /tmp/artifact.zip
+          echo "===ARTIFACT_BASE64_START==="
+          base64 -w 8000 /tmp/artifact.zip
+          echo "===ARTIFACT_BASE64_END==="

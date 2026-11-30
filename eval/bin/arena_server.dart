@@ -1,0 +1,65 @@
+// Entry point for the community-runs server (see ../src/arena/server.dart).
+//
+// Configuration, all from the environment:
+//   PORT                   listen port (default 8080)
+//   ARENA_SITE_ORIGIN      the static site's origin — the only allowed caller
+//   GOOGLE_CLIENT_ID       Google Sign-In client id; unset = runs switched off
+//   ARENA_STORAGE_ACCOUNT  where deploy.sh publishes
+//   ARENA_RUN_CMD          how to invoke arena_run   (default: dart run …)
+//   ARENA_WORK_DIR         scratch space for run output (default: system temp)
+
+import 'dart:io';
+
+import '../src/arena/byok.dart';
+import '../src/arena/eval_sets.dart';
+import '../src/arena/server.dart';
+
+class _Disabled implements IdTokenVerifier {
+  @override
+  Future<VerifiedUser> verify(String idToken) async =>
+      throw const ByokRejection('Sign-in is not configured.');
+}
+
+Future<void> main() async {
+  final env = Platform.environment;
+  // An Origin header never ends in "/", so a trailing one here would make
+  // every request look cross-origin.
+  final origin = env['ARENA_SITE_ORIGIN']?.replaceFirst(RegExp(r'/+$'), '');
+  if (origin == null || origin.isEmpty) {
+    stderr.writeln('ARENA_SITE_ORIGIN must be set.');
+    exit(2);
+  }
+  final clientId = env['GOOGLE_CLIENT_ID'];
+  final runCmd = (env['ARENA_RUN_CMD'] ?? 'dart run eval/bin/arena_run.dart')
+      .split(' ')
+      .where((s) => s.isNotEmpty)
+      .toList();
+  final workDir = env['ARENA_WORK_DIR'] ??
+      Directory.systemTemp.createTempSync('arena-runs').path;
+
+  final server = ArenaServer(
+    verifier: clientId == null || clientId.isEmpty
+        ? _Disabled()
+        : GoogleIdTokenVerifier(clientId),
+    googleClientId: clientId,
+    allowedOrigin: origin,
+    boardsInSet: loadEvalSet('small-v1').boards.length,
+    launch: processLauncher(
+      workDir: workDir,
+      runCommand: [
+        ...runCmd,
+        '--set', '{set}', '--max-boards', '{boards}', '--teams', '{teams}',
+        '--concurrency', '4', '--run-id', '{runId}', '--out', '{out}',
+      ],
+      publishCommand: ['bash', 'arena/deploy.sh', '{out}'],
+    ),
+  );
+
+  final http = await HttpServer.bind(
+      InternetAddress.anyIPv4, int.parse(env['PORT'] ?? '8080'));
+  stdout.writeln('Arena server on :${http.port} for $origin — community runs '
+      '${server.enabled ? 'ON' : 'OFF (no GOOGLE_CLIENT_ID)'}');
+  await for (final req in http) {
+    server.handle(req); // each request handles its own errors
+  }
+}

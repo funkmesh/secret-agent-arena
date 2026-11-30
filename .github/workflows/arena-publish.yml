@@ -1,0 +1,163 @@
+name: Publish Secret Agent Arena
+
+# Rebuilds the public arena site from every published game record plus, when
+# given one, a new run's records, and publishes it to the Static Web App and to
+# the storage account that is the arena's database of record.
+#
+# Two ways in:
+#   * chained  — eval.yml calls this after an arena run finishes (publish: true)
+#   * manual   — dispatch it with a run id to publish an older run's artifact,
+#                or with no run id at all to rebuild the site from what is
+#                already published (safe: additive, de-duplicated by game id)
+#
+# Sign-in is federated (OIDC): no Azure key or password is stored in GitHub.
+
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        description: "Run whose eval-results artifact holds the new records (blank = rebuild only)"
+        default: ""
+        type: string
+      notice:
+        description: "Site banner. Blank keeps whatever is live."
+        default: ""
+        type: string
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run id whose eval-results artifact to publish (blank = rebuild only)"
+        default: ""
+        type: string
+      notice:
+        description: "Site banner. Blank keeps whatever is live."
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  ARENA_STORAGE_ACCOUNT: saarenad6a00ca417
+  ARENA_SWA_NAME: saarena-site
+  ARENA_RG: secret-agent-arena-rg
+  SITE_URL: https://agreeable-field-0bf6c800f.2.azurestaticapps.net
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # The federated credential is bound to this environment, not to a branch,
+    # so publishing works from the arena stack today and from main after it
+    # merges without touching Entra.
+    environment: arena-production
+    permissions:
+      id-token: write   # required to request the OIDC token for azure/login
+      contents: read
+      actions: read     # required to read another run's artifact
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.3
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # New records are optional. With none, deploy.sh still rebuilds the site
+      # from everything already published — which is exactly how this workflow
+      # is smoke-tested without spending anything on games.
+      # One path for both entries. A called workflow inherits the CALLER's
+      # github.event_name, so that cannot tell a chained publish from a manual
+      # one: eval.yml passes its own github.run_id instead, and downloading by
+      # run id works whether the artifact belongs to this run or an older one.
+      - name: Download the run's records
+        if: inputs.run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: eval-results
+          path: incoming
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Work out what to publish
+        id: plan
+        env:
+          NOTICE_INPUT: ${{ inputs.notice }}
+        run: |
+          set -euo pipefail
+          # arena_run writes records under arena/games/. Point deploy.sh at the
+          # artifact root when it exists and at an empty directory when it does
+          # not: "no new games" is a valid publish, "silently publish nothing
+          # new" must not be confused with "lost the new games".
+          if [ -d incoming ]; then
+            # Game records live under games/, position-bank runs under positions/.
+            COUNT=$(find incoming -name '*.json' \( -path '*games*' -o -path '*positions*' \) | wc -l | tr -d ' ')
+            echo "Found $COUNT new record(s) in the artifact (games and position-bank runs)"
+            if [ "$COUNT" = "0" ]; then
+              echo "::error::The artifact holds no game records or position-bank runs — refusing to publish."
+              exit 1
+            fi
+            echo "records=incoming" >> "$GITHUB_OUTPUT"
+          else
+            mkdir -p empty-records
+            echo "No artifact requested: rebuilding from the published records only"
+            echo "records=empty-records" >> "$GITHUB_OUTPUT"
+          fi
+          # Every publish rebuilds the site from scratch, so a blank --notice
+          # would silently drop the live banner. Carry the current one forward
+          # unless this run was given a new one.
+          if [ -n "$NOTICE_INPUT" ]; then
+            NOTICE="$NOTICE_INPUT"
+          else
+            # Fail CLOSED. "The live banner is empty" is fine; "could not reach
+            # the site to ask" is not — publishing anyway would drop the banner,
+            # which is the very thing carrying it forward exists to prevent.
+            if ! curl -sf --max-time 30 "$SITE_URL/data/index.json" -o live.json; then
+              echo "::error::Could not read the live site to carry its banner forward; pass a notice explicitly to publish anyway."
+              exit 1
+            fi
+            NOTICE=$(jq -r '.notice // ""' live.json)
+            [ -n "$NOTICE" ] && echo "Carrying the live banner forward"
+          fi
+          {
+            echo "notice<<ARENA_EOF"
+            echo "$NOTICE"
+            echo "ARENA_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build and publish
+        env:
+          # No account key exists for this identity: it holds Storage Blob Data
+          # Contributor, so the az CLI must authenticate as the signed-in
+          # principal rather than with a shared key.
+          ARENA_AUTH_MODE: login
+          # Passed through the environment, never interpolated into the command
+          # line: the notice is free text from a dispatch input or from the
+          # site, and `${{ }}` in a `run:` is substituted before bash sees it.
+          RECORDS: ${{ steps.plan.outputs.records }}
+          NOTICE: ${{ steps.plan.outputs.notice }}
+        run: arena/deploy.sh "$RECORDS" "$NOTICE"
+
+      - name: Report what is live
+        if: always()
+        run: |
+          set -euo pipefail
+          SUMMARY=$(curl -sf --max-time 30 "$SITE_URL/data/index.json" \
+            | jq -r '"\(.runs | length) run(s), \([.runs[].games // 0] | add // 0) game(s), built \(.generatedAt)"') \
+            || SUMMARY="could not read the published index"
+          {
+            echo "## Arena published"
+            echo ""
+            echo "$SUMMARY"
+            echo ""
+            echo "<$SITE_URL>"
+          } >> "$GITHUB_STEP_SUMMARY"

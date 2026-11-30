@@ -1,0 +1,545 @@
+{
+  "small-v1": {
+    "boards": 10,
+    "sha256": "2f2230a2bb24fe6cbd25a86b18474f1c17bf723b88bc59d8ecd1d2d7c60c2c3c"
+  },
+  "medium-v1": {
+    "boards": 30,
+    "sha256": "f2d3647cd40219ffa74f43cc02a9e970bae663f2d0831c2e33dd810d9e47848e"
+  },
+  "large-v1": {
+    "boards": 100,
+    "sha256": "00088b3ac45279bf8b0902c8b0c85ec0cdb6a0617122a3d96eb2582067ed85d7"
+  },
+  "small-v2": {
+    "boards": 10,
+    "sha256": "fdcb51253e13214ad6ab444bb077bab3adb257884268ca794350bc4dfb39caeb",
+    "screening": {
+      "harness": "arena-v2",
+      "harnessFingerprint": "b5f9a287dad204ecb31342795118888a96c122abfcb1cd5d266831b85d47b3b5",
+      "panel": [
+        {
+          "config": "opus55-high",
+          "label": "Opus 5.5 \u00b7 high",
+          "model": "claude-opus-5-5"
+        },
+        {
+          "config": "openai:gpt-6.2-astra@medium",
+          "label": "gpt-6.2-astra \u00b7 medium",
+          "model": "gpt-6.2-astra"
+        }
+      ],
+      "samples": 3,
+      "rule": {
+        "maxGap": 1.0,
+        "bigFound": 4,
+        "bigShare": 0.5
+      },
+      "prefix": "sb",
+      "seedBase": 9000,
+      "screenedAt": "2026-11-29T21:52:51.767769Z",
+      "candidates": [
+        {
+          "id": "sb-001",
+          "seed": 9000,
+          "accepted": true,
+          "starter": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.167,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              3
+            ],
+            "clues": [
+              "BEAK 2",
+              "BEAK 2",
+              "ORNITHOLOGY 2",
+              "GEOMETRY 2",
+              "GEOMETRY 2",
+              "AVIAN 3"
+            ]
+          },
+          "second": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "WARSAW 2",
+              "RIVIERA 2",
+              "BIKINI 2",
+              "SHELL 2",
+              "BIKINI 2",
+              "PEBBLE 2"
+            ]
+          },
+          "gap": 0.167
+        },
+        {
+          "id": "sb-002",
+          "seed": 9001,
+          "accepted": true,
+          "starter": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "CINEMA 2",
+              "CINEMA 2",
+              "CINEMA 2",
+              "CINEMA 2",
+              "CINEMA 2",
+              "CINEMA 2"
+            ]
+          },
+          "second": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "ELECTRORECEPTION 2",
+              "ELECTRORECEPTION 2",
+              "ELECTRORECEPTION 2",
+              "AQUATIC 2",
+              "AQUATIC 2",
+              "TOGA 2"
+            ]
+          },
+          "gap": 0.0
+        },
+        {
+          "id": "sb-003",
+          "seed": 9002,
+          "accepted": true,
+          "starter": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "COMBUSTION 2",
+              "COMBUSTION 2",
+              "FLAMMABLE 2",
+              "STATION 2",
+              "DEPARTMENT 2",
+              "DEPARTMENT 2"
+            ]
+          },
+          "second": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "CARROT 2",
+              "CARROT 2",
+              "CARROT 2",
+              "CARROT 2",
+              "CARROT 2",
+              "CARROT 2"
+            ]
+          },
+          "gap": 0.0
+        },
+        {
+          "id": "sb-004",
+          "seed": 9003,
+          "accepted": true,
+          "starter": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "BASIN 2",
+              "DRAIN 2",
+              "DRAIN 2",
+              "DRAIN 2",
+              "DRAIN 2",
+              "DRAIN 2"
+            ]
+          },
+          "second": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.167,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              3
+            ],
+            "clues": [
+              "ANTIPASTO 2",
+              "ANTIPASTO 2",
+              "ANTIPASTO 2",
+              "PIZZA 2",
+              "PIZZA 2",
+              "TAPAS 3"
+            ]
+          },
+          "gap": -0.167
+        },
+        {
+          "id": "sb-005",
+          "seed": 9004,
+          "accepted": true,
+          "starter": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 1.833,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              1
+            ],
+            "clues": [
+              "EXTINCTION 2",
+              "EUTHANASIA 2",
+              "ACOUSTICS 2",
+              "ASTEROID 2",
+              "PHONICS 2",
+              "EXTINCT 2"
+            ]
+          },
+          "second": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 1.833,
+            "found": [
+              2,
+              2,
+              2,
+              1,
+              2,
+              2
+            ],
+            "clues": [
+              "CHAIN 2",
+              "WEB 2",
+              "CHAIN 2",
+              "CHAIN 2",
+              "CARPENTRY 2",
+              "CHAIN 2"
+            ]
+          },
+          "gap": 0.0
+        },
+        {
+          "id": "sb-006",
+          "seed": 9005,
+          "accepted": true,
+          "starter": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "WEAPON 2",
+              "WEAPONRY 2",
+              "WEAPONRY 2",
+              "FLOP 2",
+              "FIASCO 2",
+              "WEAPONRY 2"
+            ]
+          },
+          "second": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "EPIDURAL 2",
+              "EPIDURAL 2",
+              "EPIDURAL 2",
+              "CACTUS 2",
+              "HEDGEHOG 2",
+              "HEDGEHOG 2"
+            ]
+          },
+          "gap": 0.0
+        },
+        {
+          "id": "sb-007",
+          "seed": 9006,
+          "accepted": true,
+          "starter": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "PORCELAIN 2",
+              "ACHE 2",
+              "PORCELAIN 2",
+              "PORCELAIN 2",
+              "ACHE 2",
+              "COMMUNIST 2"
+            ]
+          },
+          "second": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "PHONE 2",
+              "ANGLOPHONE 2",
+              "TELEPHONE 2",
+              "HEX 2",
+              "TELEPHONE 2",
+              "ONTARIO 2"
+            ]
+          },
+          "gap": 0.0
+        },
+        {
+          "id": "sb-008",
+          "seed": 9007,
+          "accepted": true,
+          "starter": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.167,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              3
+            ],
+            "clues": [
+              "QUEUE 2",
+              "DOWNLOAD 2",
+              "QUEUE 2",
+              "CLICKABLE 2",
+              "CLICK 2",
+              "CLICK 3"
+            ]
+          },
+          "second": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 1.667,
+            "found": [
+              2,
+              2,
+              0,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "DENARIUS 2",
+              "CASHIER 2",
+              "LEGIONARY 1",
+              "WALLET 2",
+              "WALLET 2",
+              "SKYSCRAPER 2"
+            ]
+          },
+          "gap": 0.5
+        },
+        {
+          "id": "sb-009",
+          "seed": 9008,
+          "accepted": true,
+          "starter": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "PYRAMID 2",
+              "PYRAMID 2",
+              "PYRAMID 2",
+              "PYRAMID 2",
+              "PYRAMID 2",
+              "PYRAMID 2"
+            ]
+          },
+          "second": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 1.833,
+            "found": [
+              2,
+              2,
+              1,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "HERALDIC 2",
+              "ROYAL 2",
+              "TROUSERS 1",
+              "AUTHENTICATION 2",
+              "AUTHENTICATION 2",
+              "ROYAL 2"
+            ]
+          },
+          "gap": 0.167
+        },
+        {
+          "id": "sb-010",
+          "seed": 9009,
+          "accepted": true,
+          "starter": {
+            "colour": "red",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              2,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "clues": [
+              "PAINTING 2",
+              "PAINTING 2",
+              "PAINTING 2",
+              "PAINT 2",
+              "PAINTER 2",
+              "PAINTING 2"
+            ]
+          },
+          "second": {
+            "colour": "blue",
+            "probes": 6,
+            "failed": 0,
+            "meanFound": 2.0,
+            "found": [
+              1,
+              2,
+              2,
+              2,
+              2,
+              3
+            ],
+            "clues": [
+              "PHILATELY 1",
+              "ARTHURIAN 2",
+              "ARMOR 2",
+              "ARMOR 2",
+              "ARTHURIAN 2",
+              "SOCCER 3"
+            ]
+          },
+          "gap": 0.0
+        }
+      ]
+    }
+  }
+}

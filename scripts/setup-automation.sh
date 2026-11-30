@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# One-time setup for the bug-fix pipeline.
+# No paid GitHub plan and no PAT required — the fix, test gate, and merge all
+# happen in a single workflow run using the built-in GITHUB_TOKEN.
+#
+#   bash scripts/setup-automation.sh
+#
+set -euo pipefail
+REPO="funkmesh/secret-agent-arena"
+
+echo "==> Repo: $REPO"
+
+echo
+echo "==> 1/2 Labels"
+gh label create claude-fix -R "$REPO" -c "#1D76DB" -d "Triggers automated Claude fix" --force
+gh label create bug        -R "$REPO" -c "#D73A4A" -d "Something isn't working"        --force
+
+echo
+echo "==> 2/2 Secret: ANTHROPIC_API_KEY (your Anthropic API key)"
+if gh secret list -R "$REPO" | grep -q '^ANTHROPIC_API_KEY'; then
+  echo "    Already set — skipping. (Re-run 'gh secret set ANTHROPIC_API_KEY -R $REPO' to rotate.)"
+else
+  gh secret set ANTHROPIC_API_KEY -R "$REPO"
+fi
+
+echo
+echo "Done. File a bug with the 'claude-fix' label to start the pipeline."

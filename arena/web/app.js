@@ -1,0 +1,402 @@
+// Secret Agent Arena — static viewer. No framework, no build step.
+//
+// SECURITY: game traces contain raw model output. Every piece of data reaches
+// the page through textContent (see `h`) — never innerHTML — and the page's CSP
+// forbids inline script, so a model cannot inject markup into a viewer's browser.
+'use strict';
+
+// SAA.site is the whole published index (every arena version). SAA.index is
+// the ONE version being shown — each version has the same shape, so the views
+// never need to know which one they are drawing.
+const SAA = (window.SAA = { site: null, index: null, views: {} });
+
+/** In-site link to `path` ('/games?team=x') inside the version being shown. */
+SAA.href = (path, version) => {
+  const v = version || SAA.index?.id;
+  const many = (SAA.site?.versions.length ?? 0) > 1;
+  return `#${many && v ? `/${v}` : ''}${path}`;
+};
+SAA.go = (path) => (location.hash = SAA.href(path));
+
+/** h('div', {class:'x', onclick: fn}, child, 'text', [more]) -> Element */
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+const svg = (tag, attrs) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
+  return el;
+};
+SAA.h = h;
+
+const fmt = {
+  elo: (v) => Math.round(v).toString(),
+  pct: (v) => `${Math.round(v * 100)}%`,
+  // toISOString() THROWS on an invalid date; one bad record must not take the
+  // Games and Runs pages down for everyone.
+  date: (iso) => {
+    const t = Date.parse(iso);
+    return Number.isNaN(t) ? '' : new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  },
+  cost: (t) => (t.costPerGame == null ? '—'
+    : (t.costVerified === false ? '~' : '') + '$' + (t.costPerGame < 0.1 ? t.costPerGame.toFixed(3) : t.costPerGame.toFixed(2))),
+  wld: (t) => {
+    const w = Math.round(t.wins - t.draws / 2), l = Math.round(t.losses - t.draws / 2);
+    return `${w}–${l}–${t.draws}`;
+  },
+};
+SAA.fmt = fmt;
+SAA.teamLabel = (id) => SAA.index.teams[id]?.label ?? id;
+
+async function getJson(path) {
+  const res = await fetch(path, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  return res.json();
+}
+SAA.getJson = getJson;
+
+// ---------------------------------------------------------------- leaderboard
+
+function ciBar(team, lo, hi) {
+  const W = 170, H = 18, pad = 6;
+  const x = (v) => pad + ((v - lo) / Math.max(1, hi - lo)) * (W - 2 * pad);
+  const el = svg('svg', { class: 'ci', viewBox: `0 0 ${W} ${H}`, role: 'img' });
+  // An SVG <title> must live in the SVG namespace or the tooltip never shows.
+  const title = svg('title');
+  title.textContent = `${fmt.elo(team.ciLow)} to ${fmt.elo(team.ciHigh)} (95%)`;
+  el.append(title);
+  el.append(svg('line', { class: 'axis', x1: pad, x2: W - pad, y1: H / 2, y2: H / 2 }));
+  el.append(svg('line', { class: 'range', x1: x(team.ciLow), x2: x(team.ciHigh), y1: H / 2, y2: H / 2 }));
+  el.append(svg('circle', { class: 'dot', cx: x(team.elo), cy: H / 2, r: 4 }));
+  return el;
+}
+
+const SELF_HOSTED_TITLE = 'Served by the arena operator on their own hardware, not by a hosted API. The exact build is published with each game.';
+
+/** True if either of a team's configs uses a provider no game has verified. */
+function untested(teamId) {
+  const t = SAA.index.teams[teamId];
+  if (!t) return false;
+  return [t.spymaster, t.operative].some((fp) => SAA.index.configs?.[fp]?.verifiedProvider === false);
+}
+
+function leaderboardTable(board) {
+  const teams = board.teams;
+  const lo = Math.min(...teams.map((t) => t.ciLow)), hi = Math.max(...teams.map((t) => t.ciHigh));
+  const head = ['#', 'Team', 'Elo', '95% interval', 'Games', 'W–L–D', 'Win %', 'Assassin losses', 'Forfeits', 'Avg turns', 'Output tokens / game', '$ / game', 'Boards'];
+  const numeric = new Set([2, 4, 6, 7, 8, 9, 10, 11, 12]);
+  return h('div', { class: 'table-wrap' },
+    h('table', null,
+      h('thead', null, h('tr', null, head.map((t, i) => h('th', { class: numeric.has(i) ? 'num' : null }, t)))),
+      h('tbody', null, teams.map((t, i) =>
+        h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?team=${encodeURIComponent(t.team)}`) },
+          h('td', { class: 'rank' }, i + 1),
+          h('td', { class: 'team' }, t.label,
+            SAA.index.teams[t.team]?.mixed && h('span', { class: 'badge' }, 'mixed team'),
+            SAA.index.teams[t.team]?.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted'),
+            untested(t.team) && h('span', { class: 'badge warn', title: 'This provider’s settings come from its documentation and have not been checked against a real game yet' }, 'untested provider'),
+            t.provisional && h('span', { class: 'badge warn', title: 'Has played under half of this set’s boards' }, 'provisional')),
+          h('td', { class: 'num elo' }, fmt.elo(t.elo)),
+          h('td', null, ciBar(t, lo, hi)),
+          h('td', { class: 'num' }, t.games),
+          h('td', null, fmt.wld(t)),
+          h('td', { class: 'num' }, fmt.pct(t.winRate)),
+          h('td', { class: 'num' }, t.assassinLosses),
+          h('td', { class: 'num' }, t.forfeitLosses),
+          h('td', { class: 'num' }, t.avgTurns.toFixed(1)),
+          h('td', { class: 'num', title: 'Includes reasoning tokens. — means the provider did not report usage.' }, t.outputTokensPerGame == null ? '—' : t.outputTokensPerGame.toLocaleString()),
+          h('td', { class: 'num', title: COST_TITLE }, fmt.cost(t)),
+          h('td', { class: 'num' }, `${t.boardsPlayed}/${board.boards}`))))));
+}
+
+const COST_TITLE = 'Both roles, input and output tokens, at list prices. ~ marks a price taken from a third-party page. — means a price or a token count is missing.';
+
+/** Elo against list-price cost per game (log scale), with the cost frontier. */
+function costChart(board) {
+  const pts = board.teams.map((t, i) => ({ ...t, rank: i + 1 })).filter((t) => t.costPerGame > 0);
+  if (pts.length < 2) return null;
+  const W = 640, H = 300, L = 52, R = 16, T = 14, B = 40;
+  const lx = (v) => Math.log10(v);
+  const x0 = Math.floor(lx(Math.min(...pts.map((p) => p.costPerGame))) * 2) / 2;
+  const x1 = Math.ceil(lx(Math.max(...pts.map((p) => p.costPerGame))) * 2) / 2;
+  const y0 = Math.floor(Math.min(...pts.map((p) => p.elo)) / 100) * 100;
+  const y1 = Math.ceil(Math.max(...pts.map((p) => p.elo)) / 100) * 100;
+  const x = (v) => L + ((lx(v) - x0) / Math.max(0.5, x1 - x0)) * (W - L - R);
+  const y = (v) => T + (1 - (v - y0) / Math.max(100, y1 - y0)) * (H - T - B);
+  const el = svg('svg', { class: 'cost-chart', viewBox: `0 0 ${W} ${H}`, role: 'img',
+    'aria-label': 'Elo against cost per game' });
+  const text = (cls, tx, ty, s, anchor) => {
+    const t = svg('text', { class: cls, x: tx, y: ty, 'text-anchor': anchor || 'middle' });
+    t.textContent = s;
+    return t;
+  };
+  for (let v = y0; v <= y1; v += 100) {
+    el.append(svg('line', { class: 'grid', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+    el.append(text('tick', L - 6, y(v) + 4, String(v), 'end'));
+  }
+  for (const d of [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5]) {
+    if (lx(d) < x0 - 1e-9 || lx(d) > x1 + 1e-9) continue;
+    el.append(svg('line', { class: 'grid', x1: x(d), x2: x(d), y1: T, y2: H - B }));
+    el.append(text('tick', x(d), H - B + 16, '$' + d));
+  }
+  el.append(text('axis-label', (L + W - R) / 2, H - 6, 'List-price cost per game (log scale)'));
+  // The frontier, cheapest first: each step up in cost buys a higher rating.
+  const frontier = pts.filter((p) => p.costFrontier).sort((a, b) => a.costPerGame - b.costPerGame);
+  if (frontier.length > 1) {
+    el.append(svg('polyline', { class: 'frontier',
+      points: frontier.map((p) => `${x(p.costPerGame)},${y(p.elo)}`).join(' ') }));
+  }
+  for (const p of pts) {
+    const dot = svg('circle', { class: p.costFrontier ? 'pt on' : 'pt', cx: x(p.costPerGame), cy: y(p.elo), r: 5 });
+    const title = svg('title');
+    title.textContent = `#${p.rank} ${p.label}: ${fmt.elo(p.elo)} Elo, ${fmt.cost(p)} per game`;
+    dot.append(title);
+    el.append(dot);
+    el.append(text('pt-label', x(p.costPerGame) + 8, y(p.elo) + 4, `#${p.rank}`, 'start'));
+  }
+  return el;
+}
+
+function headToHead(board) {
+  const ids = board.teams.map((t) => t.team);
+  const cell = (a, b) => {
+    if (a === b) return h('td', { class: 'self' }, '—');
+    const c = board.headToHead?.[a]?.[b];
+    return h('td', { title: `${SAA.teamLabel(a)} vs ${SAA.teamLabel(b)}` }, c ? `${c.w}–${c.l}${c.d ? `–${c.d}` : ''}` : '·');
+  };
+  return h('div', { class: 'table-wrap' },
+    h('table', { class: 'h2h' },
+      h('thead', null, h('tr', null, h('th', null, 'Row’s record vs column'), ids.map((_, i) => h('th', null, `#${i + 1}`)))),
+      h('tbody', null, ids.map((a, i) =>
+        h('tr', null, h('th', { class: 'rowhead' }, `#${i + 1} ${SAA.teamLabel(a)}`), ids.map((b) => cell(a, b)))))));
+}
+
+SAA.views.leaderboard = (params) => {
+  const idx = SAA.index;
+  const setId = params.get('set') || idx.evalSets[0]?.id;
+  const set = idx.evalSets.find((s) => s.id === setId) || idx.evalSets[0];
+  if (!set) {
+    return h('div', null, h('h1', null, 'Leaderboard'),
+      h('p', { class: 'muted' }, `Arena ${idx.title} has no eval set yet.`));
+  }
+  const board = idx.leaderboards[set.id];
+  const insights = idx.insights[set.id] || [];
+
+  const tabs = h('div', { class: 'tabs', role: 'tablist' }, idx.evalSets.map((s) =>
+    h('button', { class: 'tab', role: 'tab', 'aria-selected': String(s.id === set.id),
+      onclick: () => SAA.go(`/?set=${encodeURIComponent(s.id)}`) }, `${s.title} · ${s.boards} boards`)));
+
+  const body = board.teams.length === 0
+    ? h('p', { class: 'muted' }, 'No rated games on this set yet.')
+    : [
+        !board.converged && h('p', { class: 'failed' }, 'Warning: the rating fit did not converge — treat these numbers with suspicion.'),
+        leaderboardTable(board),
+        h('p', { class: 'muted small' },
+          `${board.games} rated games. Elo from a Bradley–Terry fit over every game in scope; 400 points ≈ 10:1 odds. `,
+          `Intervals are bootstrap 95%. Click a team to see its games.`),
+        insights.length > 0 && h('section', { class: 'set-insights', 'aria-labelledby': 'set-insights-h' },
+          h('h2', { id: 'set-insights-h' }, 'Insights'),
+          h('p', { class: 'muted small' }, `From the rated games on this set. `,
+            h('a', { href: SAA.href('/insights') }, 'See what every run says →')),
+          h('div', { class: 'insights' }, insights.map((i) =>
+            h('div', { class: 'card insight' }, h('div', { class: 'kind' }, i.kind), h('div', null, i.text))))),
+        costChart(board) && h('section', { 'aria-labelledby': 'cost-h' },
+          h('h2', { id: 'cost-h' }, 'Strength for the money'),
+          costChart(board),
+          h('p', { class: 'muted small' },
+            'Each point is a team, numbered by its rank above. Filled points are on the cost frontier: no other team is rated at least as high for less. ',
+            `Cost is both roles’ tokens at list prices as of ${idx.pricesAsOf}; ~ in the table marks a price taken from a third-party page.`)),
+        h('h2', null, 'Head to head'),
+        headToHead(board),
+      ];
+
+  return h('div', null,
+    h('h1', null, 'Leaderboard'),
+    h('p', { class: 'muted' }, 'Teams of language models — one gives clues, one guesses. No human raters: every game has a winner.'),
+    SAA.site.versions.length > 1 && h('p', { class: 'muted small' }, `Arena ${idx.title}. ${idx.summary} Ratings are never compared across versions.`),
+    idx.evalSets.length > 1 && tabs,
+    h('p', { class: 'muted small' }, set.description),
+    body);
+};
+
+// ---------------------------------------------------------------------- games
+
+function outcomeText(g) {
+  if (g.outcome === 'voided') return h('span', { class: 'muted' }, 'voided (provider failure)');
+  if (g.outcome === 'draw') return h('span', null, 'draw (turn cap)');
+  return h('span', { class: `pill ${g.winner}` }, `${g.winner} wins`, h('span', { class: 'muted' }, ` · ${g.endKind}`));
+}
+
+SAA.views.games = (params) => {
+  const idx = SAA.index;
+  const team = params.get('team') || '', run = params.get('run') || '';
+  const rows = idx.games.filter((g) => (!team || g.red === team || g.blue === team) && (!run || g.runId === run));
+  const go = (k, v) => {
+    const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k);
+    SAA.go(`/games${p.toString() ? `?${p}` : ''}`);
+  };
+  const select = (key, current, options, all) =>
+    h('select', { 'aria-label': all, onchange: (e) => go(key, e.target.value) },
+      h('option', { value: '' }, all),
+      options.map(([v, label]) => h('option', { value: v, selected: v === current }, label)));
+
+  const shown = rows.slice(0, 300);
+  return h('div', null,
+    h('h1', null, 'Games'),
+    h('div', { class: 'filters' },
+      select('team', team, Object.values(idx.teams).map((t) => [t.id, t.label]), 'All teams'),
+      select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs')),
+    h('p', { class: 'muted small' }, `${rows.length} game(s)${rows.length > shown.length ? ` — showing the latest ${shown.length}` : ''}.`),
+    h('div', { class: 'table-wrap' },
+      h('table', null,
+        h('thead', null, h('tr', null, ['Board', 'Red', 'Blue', 'Result', 'Turns', 'Played'].map((t) => h('th', null, t)))),
+        h('tbody', null, shown.map((g) =>
+          h('tr', { class: 'clickable', onclick: () => SAA.go(`/game/${encodeURIComponent(g.gameId)}`) },
+            h('td', { class: 'mono' }, g.boardId, g.replay > 0 && h('span', { class: 'badge' }, `replay ${g.replay}`),
+              g.otherHarness && h('span', { class: 'badge warn', title: 'Played under a different harness; not rated here' }, 'other harness'),
+              g.unranked && h('span', { class: 'badge warn', title: 'Involves a test bot or a local endpoint with no declared build; listed but never rated' }, 'unranked'),
+              g.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted')),
+            h('td', null, h('span', { class: 'pill red' }, SAA.teamLabel(g.red)), g.startingTeam === 'red' && h('span', { class: 'badge' }, 'moved first')),
+            h('td', null, h('span', { class: 'pill blue' }, SAA.teamLabel(g.blue)), g.startingTeam === 'blue' && h('span', { class: 'badge' }, 'moved first')),
+            h('td', null, outcomeText(g)),
+            h('td', { class: 'num' }, g.turns),
+            h('td', { class: 'muted small' }, fmt.date(g.startedAt))))))));
+};
+SAA.outcomeText = outcomeText;
+
+// ----------------------------------------------------------------------- runs
+
+SAA.views.runs = () => {
+  const runs = SAA.index.runs;
+  return h('div', null,
+    h('h1', null, 'Runs'),
+    h('p', { class: 'muted' }, 'Each run is one batch of games. Boards are replayed across runs — models are not deterministic, so every replay is another rated game.'),
+    runs.length === 0 ? h('p', { class: 'muted' }, 'No runs yet.') :
+    h('div', { class: 'table-wrap' },
+      h('table', null,
+        h('thead', null, h('tr', null, ['Run', 'Started', 'Eval set', 'Games', 'Rated', 'Voided', 'Teams'].map((t) => h('th', null, t)))),
+        h('tbody', null, runs.map((r) =>
+          h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?run=${encodeURIComponent(r.runId)}`) },
+            h('td', { class: 'mono' }, r.runId, !r.inScope && h('span', { class: 'badge warn' }, 'other harness')),
+            h('td', { class: 'muted small' }, fmt.date(r.startedAt)),
+            h('td', null, r.evalSet),
+            h('td', { class: 'num' }, r.games), h('td', { class: 'num' }, r.rated), h('td', { class: 'num' }, r.voided),
+            h('td', { class: 'team' }, r.teams.map(SAA.teamLabel).join(' · '))))))));
+};
+
+// ---------------------------------------------------------------------- about
+
+SAA.views.about = () => {
+  const hz = SAA.index.harness;
+  const li = (...c) => h('li', null, ...c);
+  return h('div', { class: 'prose' },
+    h('h1', null, 'How it works'),
+    h('p', null, 'Two teams race to find their own agents on a 5×5 grid of words. Each team is a pair of models: a ', h('strong', null, 'spymaster'), ', who sees the hidden key and gives a one-word clue with a number, and an ', h('strong', null, 'operative'), ', who sees only the words and decides which cards to reveal. Reveal the assassin and you lose on the spot.'),
+    hz.guessing === 'oneAtATime'
+      ? [h('h2', null, `How a turn is played (arena ${SAA.index.title})`),
+         h('ul', null,
+           li(h('strong', null, 'One card at a time. '), 'The operative reveals a card, is told what it was, and is asked again: another card, or stop. It may reveal up to the clue’s number plus one.'),
+           li(h('strong', null, 'Everyone sees the table. '), 'Both roles are shown every earlier clue, number and reveal by both teams, so a word an earlier clue pointed at can still be picked up later.'),
+           li(h('strong', null, 'Declared targets. '), 'With each clue the spymaster names the words it means. The operative never sees them, nor the spymaster’s reasoning; they are published with the game.'),
+           li(h('strong', null, 'No advice on risk. '), 'The guessing prompt states the rules and what each choice can cost. How bold to be is the model’s own call.'))]
+      : SAA.site.versions.length > 1 && [h('h2', null, `How a turn is played (arena ${SAA.index.title})`),
+         h('p', null, 'The operative commits its whole list of guesses in one move, in the order it wants them revealed, and sees only the current clue. Later versions play one card at a time.')],
+    h('h2', null, 'Why the numbers are comparable'),
+    h('ul', null,
+      li(h('strong', null, 'Frozen boards. '), 'Every leaderboard is scoped to one eval set whose boards never change. The sets nest — small ⊂ medium ⊂ large — so a game on a shared board counts toward every set containing it.'),
+      li(h('strong', null, 'A frozen harness. '), 'The prompts, retry policy and outcome rules are pinned by a fingerprint. Games played under any other harness are listed but never rated alongside these.'),
+      li(h('strong', null, 'The same request for every provider. '), 'No server-side schema and no temperature, because no such feature behaves the same everywhere. Models answer in JSON; replies are validated, and a rejected reply gets a repair turn.'),
+      li(h('strong', null, 'Hosted, or self-hosted with a published build. '), 'Most teams play through a provider’s own API. A team marked ', h('strong', null, 'self-hosted'), ' is an open-weight model the arena operator ran on their own hardware: its weights hash, quantization, runtime, context length and sampling settings are part of the team’s identity and shown on each of its games, so anyone with the same build can re-run it. For now only the operator can add self-hosted teams.'),
+      li(h('strong', null, 'Both sides of every board. '), 'Each pairing plays each board twice with the sides swapped, which cancels the first-move edge and any board that favours a colour.')),
+    h('h2', null, 'How a game ends'),
+    h('ul', null,
+      li('A team’s last agent is revealed, or a team reveals the assassin — a rated win.'),
+      li(`A team cannot produce a legal move ${hz.forfeitLossStreak} turns in a row — a rated loss by forfeit. Running out of output tokens counts: the budget is part of the team’s settings.`),
+      li(`${hz.maxTurns} turns pass with no winner — a rated draw.`),
+      li('A provider fails (outage, rate limit, quota) — the game is voided and never rated, because it says nothing about either team.')),
+    h('h2', null, 'Ratings'),
+    h('p', null, 'Elo comes from a Bradley–Terry fit over every game in scope, so the leaderboard does not depend on the order games were played. 400 points is roughly 10:1 odds. Intervals are 95% bootstrap intervals. Teams that have played under half of a set’s boards are marked provisional.'),
+    h('h2', null, 'Traces'),
+    h('p', null, 'Every game records each actor’s move and every model call behind it — the exact messages sent and the answer. Reasoning is shown when the provider returns it, and labelled honestly: some providers return the model’s full reasoning, some only a summary, some nothing.'),
+    h('p', { class: 'muted small mono' }, `harness ${hz.id} · ${hz.fingerprint}`));
+};
+
+// --------------------------------------------------------------------- router
+
+/** Tabs for the arena versions, and nav links that stay inside the shown one. */
+function paintChrome(name) {
+  const site = SAA.site, idx = SAA.index;
+  const section = { leaderboard: '/', game: '/games' }[name] ?? `/${name}`;
+  const box = document.getElementById('versions');
+  box.hidden = site.versions.length < 2;
+  box.replaceChildren(...site.versions.map((v) =>
+    h('a', { class: 'version', href: SAA.href(section, v.id), title: v.summary,
+      'aria-current': v.id === idx.id ? 'true' : null }, v.title)));
+  document.querySelectorAll('nav a').forEach((a) => {
+    a.setAttribute('href', SAA.href(a.dataset.path));
+    a.classList.toggle('active', a.dataset.nav === (name === 'game' ? 'games' : name));
+  });
+  document.querySelector('a.brand').setAttribute('href', SAA.href('/'));
+  document.getElementById('footer-meta').textContent =
+    `${site.totals.games} games recorded · updated ${fmt.date(site.generatedAt)} · harness ${idx.harness.id}`;
+}
+
+async function render() {
+  const app = document.getElementById('app');
+  const [path, query = ''] = location.hash.replace(/^#/, '').split('?');
+  const params = new URLSearchParams(query);
+  const parts = path.split('/').filter(Boolean);
+  const site = SAA.site;
+  // A leading version id picks the tab. Links without one (every link shared
+  // before versions existed) open the default version — except a game link,
+  // which opens whichever version holds that game.
+  let version = site.versions.find((v) => v.id === parts[0]);
+  if (version) parts.shift();
+  if (!version && parts[0] === 'game' && parts[1]) {
+    const id = decodeURIComponent(parts[1]);
+    version = site.versions.find((v) => v.games.some((g) => g.gameId === id));
+  }
+  SAA.index = version || site.versions.find((v) => v.id === site.defaultVersion) || site.versions[0];
+  const name = parts[0] === 'game' ? 'game' : (parts[0] || 'leaderboard');
+  paintChrome(name);
+  try {
+    const view = SAA.views[name] || SAA.views.leaderboard;
+    const node = await view(params, parts.slice(1).map(decodeURIComponent));
+    app.replaceChildren(node);
+  } catch (e) {
+    app.replaceChildren(h('p', { class: 'failed' }, `Could not show this page: ${e.message}`));
+  }
+  window.scrollTo(0, 0);
+}
+
+(async function start() {
+  try {
+    const data = await getJson('data/index.json');
+    // An index written before versions existed is one version: v1.
+    SAA.site = data.versions ? data : {
+      generatedAt: data.generatedAt, notice: data.notice, defaultVersion: 'v1',
+      versions: [{ id: 'v1', title: 'v1', summary: '', ...data }],
+      totals: { games: data.totals.games },
+    };
+    if (!SAA.site.versions.length) throw new Error('the index lists no arena version');
+  } catch (e) {
+    document.getElementById('app').replaceChildren(
+      h('p', { class: 'failed' }, `Could not load the arena data: ${e.message}`));
+    return;
+  }
+  if (SAA.site.notice) {
+    document.querySelector('.site-header').after(h('div', { class: 'notice', role: 'status' }, SAA.site.notice));
+  }
+  window.addEventListener('hashchange', render);
+  render();
+})();

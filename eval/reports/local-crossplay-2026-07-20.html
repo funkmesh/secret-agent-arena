@@ -1,0 +1,453 @@
+<title>Local-Model Codenames Cross-Play — Field Report</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  --ground:#e9eaed; --panel:#f5f5f2; --panel-2:#ffffff;
+  --ink:#1a1c22; --ink-soft:#4a4e59; --ink-faint:#7b8090;
+  --line:#d3d4d0; --line-soft:#e2e2df;
+  --brass:#a9781f; --brass-bright:#c1902f;
+  --red:#c33f32; --blue:#3f74b8; --assassin:#242424;
+  --good:#3f8a54; --warn:#b9791d;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --ground:#131519; --panel:#1a1d23; --panel-2:#20242b;
+  --ink:#e7e8ea; --ink-soft:#b0b4bd; --ink-faint:#767c88;
+  --line:#2b2f37; --line-soft:#23272e;
+  --brass:#c79a3d; --brass-bright:#e0b954;
+  --red:#e06456; --blue:#6296d6; --assassin:#0c0d0f;
+  --good:#5aa871; --warn:#d69a3e;
+}}
+:root[data-theme="light"]{
+  --ground:#e9eaed; --panel:#f5f5f2; --panel-2:#ffffff;
+  --ink:#1a1c22; --ink-soft:#4a4e59; --ink-faint:#7b8090;
+  --line:#d3d4d0; --line-soft:#e2e2df;
+  --brass:#a9781f; --brass-bright:#c1902f;
+  --red:#c33f32; --blue:#3f74b8; --assassin:#242424; --good:#3f8a54; --warn:#b9791d;
+}
+:root[data-theme="dark"]{
+  --ground:#131519; --panel:#1a1d23; --panel-2:#20242b;
+  --ink:#e7e8ea; --ink-soft:#b0b4bd; --ink-faint:#767c88;
+  --line:#2b2f37; --line-soft:#23272e;
+  --brass:#c79a3d; --brass-bright:#e0b954;
+  --red:#e06456; --blue:#6296d6; --assassin:#0c0d0f; --good:#5aa871; --warn:#d69a3e;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--sans);
+  line-height:1.55;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.wrap{max-width:960px;margin:0 auto;padding:clamp(20px,4vw,52px) clamp(16px,4vw,32px) 80px}
+.mono{font-family:var(--mono)}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--ink-faint);font-weight:600}
+h1,h2,h3{margin:0;text-wrap:balance;font-weight:750;letter-spacing:-.01em}
+p{margin:0}
+a{color:var(--brass)}
+.rule{height:1px;background:var(--line);border:0;margin:0}
+
+/* ---- masthead ---- */
+.mast{border:1px solid var(--line);background:var(--panel);border-radius:4px;overflow:hidden}
+.mast-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:12px 20px;border-bottom:1px solid var(--line);background:
+  repeating-linear-gradient(45deg,transparent,transparent 9px,var(--line-soft) 9px,var(--line-soft) 10px)}
+.mast-bar .eyebrow{background:var(--panel);padding:3px 8px;border:1px solid var(--line);border-radius:3px}
+.stamp{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--brass);border:1.5px solid var(--brass);border-radius:3px;padding:4px 9px;
+  transform:rotate(-2.5deg);font-weight:700}
+.mast-body{padding:clamp(22px,4vw,40px)}
+.mast-body h1{font-size:clamp(28px,5.4vw,46px);line-height:1.04}
+.dek{margin-top:16px;color:var(--ink-soft);font-size:clamp(15px,1.9vw,17px);max-width:64ch}
+.meta{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-family:var(--mono);font-size:11px;letter-spacing:.05em;color:var(--ink-soft);
+  background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:4px 11px}
+.chip b{color:var(--ink);font-weight:700}
+
+section{margin-top:clamp(38px,6vw,60px)}
+.sec-head{display:flex;align-items:baseline;gap:14px;margin-bottom:22px}
+.sec-head .n{font-family:var(--mono);font-size:12px;color:var(--brass);font-weight:700;
+  letter-spacing:.1em;padding-top:4px}
+.sec-head h2{font-size:clamp(20px,3vw,27px)}
+.sec-head .sub{color:var(--ink-faint);font-size:13px;margin-left:auto;font-family:var(--mono);
+  letter-spacing:.04em;text-align:right}
+
+/* ---- verdict cards ---- */
+.verdict{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+@media(max-width:720px){.verdict{grid-template-columns:1fr}}
+.vcard{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:18px 18px 20px;
+  position:relative}
+.vcard .big{font-size:clamp(30px,5vw,40px);font-weight:780;letter-spacing:-.02em;line-height:1}
+.vcard .lbl{font-family:var(--mono);font-size:11px;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--ink-faint);margin-top:10px}
+.vcard .note{margin-top:9px;color:var(--ink-soft);font-size:13.5px;line-height:1.45}
+.vcard.win{border-top:3px solid var(--good)}
+.vcard.risk{border-top:3px solid var(--red)}
+.vcard.slow{border-top:3px solid var(--brass)}
+
+/* ---- leaderboard ---- */
+.board{display:flex;flex-direction:column;gap:12px}
+.player{background:var(--panel);border:1px solid var(--line);border-radius:4px;
+  display:grid;grid-template-columns:44px 1fr;overflow:hidden}
+.rank{display:flex;align-items:center;justify-content:center;font-family:var(--mono);
+  font-size:20px;font-weight:750;background:var(--panel-2);border-right:1px solid var(--line);color:var(--ink-faint)}
+.player.lead .rank{color:var(--brass-bright)}
+.pbody{padding:16px 18px}
+.prow{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.pname{font-size:17px;font-weight:730}
+.pname .effort{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+  padding:2px 7px;border-radius:3px;margin-left:8px;vertical-align:middle;border:1px solid var(--line)}
+.effort.low{color:var(--good);border-color:color-mix(in srgb,var(--good) 45%,transparent)}
+.effort.high{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.effort.none{color:var(--ink-faint)}
+.wr{font-family:var(--mono);font-size:22px;font-weight:750;letter-spacing:-.01em}
+.wr .wl{font-size:12px;color:var(--ink-faint);margin-left:8px;font-weight:600}
+.bar{margin-top:13px;height:9px;background:var(--panel-2);border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.bar > i{display:block;height:100%;border-radius:999px}
+.pstats{margin-top:13px;display:flex;flex-wrap:wrap;gap:18px}
+.stat{display:flex;flex-direction:column;gap:1px}
+.stat .v{font-family:var(--mono);font-size:15px;font-weight:700}
+.stat .k{font-family:var(--mono);font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-faint)}
+.stat .v.bad{color:var(--red)}
+.stat .v.ok{color:var(--good)}
+
+/* ---- generic panel + table ---- */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:clamp(18px,3vw,26px)}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:520px}
+th,td{padding:11px 14px;text-align:right;border-bottom:1px solid var(--line-soft)}
+th:first-child,td:first-child{text-align:left}
+thead th{font-family:var(--mono);font-size:10.5px;letter-spacing:.11em;text-transform:uppercase;
+  color:var(--ink-faint);font-weight:600;background:var(--panel-2)}
+tbody tr:last-child td{border-bottom:0}
+td.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.lead-row td{background:color-mix(in srgb,var(--good) 8%,transparent)}
+
+/* ---- timing bars ---- */
+.tbar-row{display:grid;grid-template-columns:150px 1fr auto;align-items:center;gap:14px;padding:9px 0}
+.tbar-row + .tbar-row{border-top:1px solid var(--line-soft)}
+.tbar-name{font-family:var(--mono);font-size:12.5px;font-weight:600}
+.tbar-track{height:22px;background:var(--panel-2);border:1px solid var(--line);border-radius:3px;overflow:hidden;position:relative}
+.tbar-track > i{display:block;height:100%}
+.tbar-val{font-family:var(--mono);font-size:13px;font-weight:700;min-width:112px;text-align:right}
+@media(max-width:600px){.tbar-row{grid-template-columns:1fr auto;grid-template-areas:"n v" "b b"}
+  .tbar-name{grid-area:n}.tbar-val{grid-area:v}.tbar-track{grid-area:b}}
+
+/* ---- big stat ---- */
+.thesis{display:grid;grid-template-columns:auto 1fr;gap:clamp(20px,4vw,40px);align-items:center;
+  background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:clamp(22px,4vw,36px);
+  border-left:4px solid var(--assassin)}
+@media(max-width:640px){.thesis{grid-template-columns:1fr}}
+.thesis .num{font-size:clamp(58px,12vw,104px);font-weight:800;line-height:.86;letter-spacing:-.03em}
+.thesis .num small{display:block;font-family:var(--mono);font-size:13px;font-weight:600;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin-top:12px;line-height:1.4}
+.thesis .body p + p{margin-top:12px}
+.thesis .body{color:var(--ink-soft);font-size:15px}
+.thesis .body b{color:var(--ink)}
+
+/* ---- mechanism list ---- */
+.mechs{display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:4px;
+  overflow:hidden;background:var(--panel)}
+.mech{display:grid;grid-template-columns:34px 1fr;gap:14px;padding:17px 18px}
+.mech + .mech{border-top:1px solid var(--line-soft)}
+.mech .k{font-family:var(--mono);font-size:12px;font-weight:750;color:var(--brass);padding-top:2px}
+.mech h3{font-size:15.5px;font-weight:700;margin-bottom:5px}
+.mech p{color:var(--ink-soft);font-size:14px}
+.quote{font-family:var(--mono);font-size:12.5px;background:var(--panel-2);border:1px solid var(--line-soft);
+  border-radius:3px;padding:8px 11px;margin-top:9px;color:var(--ink-soft);line-height:1.5}
+.quote b{color:var(--red);font-weight:700}
+
+/* ---- gemma callout ---- */
+.gemma{background:var(--panel);border:1px dashed var(--brass);border-radius:4px;padding:clamp(20px,3.5vw,30px)}
+.gemma .big{font-size:clamp(26px,4.6vw,38px);font-weight:780;letter-spacing:-.02em}
+.gemma .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px}
+@media(max-width:640px){.gemma .grid{grid-template-columns:1fr}}
+.gemma .cell .v{font-family:var(--mono);font-size:20px;font-weight:750;color:var(--brass-bright)}
+.gemma .cell .k{font-size:13px;color:var(--ink-soft);margin-top:3px}
+.pending{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--warn);margin-top:16px}
+.pending::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--warn)}
+
+/* ---- footnotes ---- */
+.foot{margin-top:14px;color:var(--ink-faint);font-size:12.5px;line-height:1.6}
+.foot code{font-family:var(--mono);font-size:11.5px;background:var(--panel);padding:1px 5px;border-radius:3px;border:1px solid var(--line-soft)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:16px;font-family:var(--mono);font-size:11px;color:var(--ink-faint)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:2px;display:inline-block}
+.callname{font-weight:700;color:var(--ink)}
+</style>
+
+<div class="wrap">
+
+  <header class="mast">
+    <div class="mast-bar">
+      <span class="eyebrow">Codenames · Model Eval</span>
+      <span class="stamp">Local Inference · $0.00</span>
+    </div>
+    <div class="mast-body">
+      <span class="eyebrow" style="color:var(--brass)">Field Report — 20 Jul 2026</span>
+      <h1 style="margin-top:14px">Three local models sat down to play Codenames. The one that thought least, won.</h1>
+      <p class="dek">A head-to-head tournament among <b>Gemma&nbsp;4&nbsp;12B</b>, <b>Qwen&nbsp;3.5&nbsp;9B</b>, and
+        <b>GPT-OSS&nbsp;20B</b> (at low vs high reasoning effort), run through the app's real game engine, prompts,
+        and agents on an Apple M4 Max. 48 clean games, zero errored, zero undecided.</p>
+      <div class="meta">
+        <span class="chip"><b>48</b>&nbsp;games</span>
+        <span class="chip"><b>1,263</b>&nbsp;model calls</span>
+        <span class="chip"><b>2h&nbsp;19m</b>&nbsp;wall-clock</span>
+        <span class="chip"><b>0</b>&nbsp;errored · <b>0</b>&nbsp;undecided</span>
+        <span class="chip">8 boards × 2 orientations</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- VERDICT -->
+  <section>
+    <div class="sec-head"><span class="n">01</span><h2>The verdict</h2></div>
+    <div class="verdict">
+      <div class="vcard win">
+        <div class="big">GPT-OSS<br>· low</div>
+        <div class="lbl">Strongest player</div>
+        <div class="note">62.5% win rate, and it beats its own <em>high</em>-effort self <b>11–5</b>. More reasoning made it play worse.</div>
+      </div>
+      <div class="vcard risk">
+        <div class="big">Qwen<br>3.5 9B</div>
+        <div class="lbl">Fastest · riskiest</div>
+        <div class="note">~7× faster per move than GPT-OSS, but detonated the assassin in <b>half its games</b>. Middle of the table.</div>
+      </div>
+      <div class="vcard slow">
+        <div class="big">Gemma<br>4 12B</div>
+        <div class="lbl">Not viable here</div>
+        <div class="note">An always-on reasoner: <b>~5 minutes</b> to write a single clue. No working effort knob. Measured, not ranked.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STANDINGS -->
+  <section>
+    <div class="sec-head"><span class="n">02</span><h2>Standings</h2>
+      <span class="sub">round-robin · 32 games each</span></div>
+    <div class="board">
+
+      <div class="player lead">
+        <div class="rank">1</div>
+        <div class="pbody">
+          <div class="prow">
+            <div class="pname">GPT-OSS 20B<span class="effort low">low</span></div>
+            <div class="wr">62.5%<span class="wl">20–12</span></div>
+          </div>
+          <div class="bar"><i style="width:62.5%;background:var(--good)"></i></div>
+          <div class="pstats">
+            <div class="stat"><span class="v ok">8 / 32</span><span class="k">assassin losses</span></div>
+            <div class="stat"><span class="v">19</span><span class="k">forfeited turns</span></div>
+            <div class="stat"><span class="v">18.4 s</span><span class="k">per call</span></div>
+            <div class="stat"><span class="v">3.7</span><span class="k">avg clue #</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="player">
+        <div class="rank">2</div>
+        <div class="pbody">
+          <div class="prow">
+            <div class="pname">Qwen 3.5 9B<span class="effort none">no effort knob</span></div>
+            <div class="wr">46.9%<span class="wl">15–17</span></div>
+          </div>
+          <div class="bar"><i style="width:46.9%;background:var(--blue)"></i></div>
+          <div class="pstats">
+            <div class="stat"><span class="v bad">16 / 32</span><span class="k">assassin losses</span></div>
+            <div class="stat"><span class="v">19</span><span class="k">forfeited turns</span></div>
+            <div class="stat"><span class="v ok">2.6 s</span><span class="k">per call</span></div>
+            <div class="stat"><span class="v bad">1.58</span><span class="k">guesses / clue</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="player">
+        <div class="rank">3</div>
+        <div class="pbody">
+          <div class="prow">
+            <div class="pname">GPT-OSS 20B<span class="effort high">high</span></div>
+            <div class="wr">40.6%<span class="wl">13–19</span></div>
+          </div>
+          <div class="bar"><i style="width:40.6%;background:var(--warn)"></i></div>
+          <div class="pstats">
+            <div class="stat"><span class="v bad">13 / 32</span><span class="k">assassin losses</span></div>
+            <div class="stat"><span class="v bad">27</span><span class="k">forfeited turns</span></div>
+            <div class="stat"><span class="v">17.6 s</span><span class="k">per call</span></div>
+            <div class="stat"><span class="v">3.9</span><span class="k">avg clue #</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:18px" class="tbl-wrap">
+      <table>
+        <thead><tr><th>Head-to-head (row beat column)</th><th>vs Qwen</th><th>vs OSS·low</th><th>vs OSS·high</th></tr></thead>
+        <tbody>
+          <tr class="lead-row"><td>GPT-OSS · low</td><td class="num">9–7</td><td class="num">—</td><td class="num">11–5</td></tr>
+          <tr><td>Qwen 3.5 9B</td><td class="num">—</td><td class="num">7–9</td><td class="num">8–8</td></tr>
+          <tr><td>GPT-OSS · high</td><td class="num">8–8</td><td class="num">5–11</td><td class="num">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="foot">16 games per pairing. The low-beats-high 11–5 split is directional (binomial two-sided p≈0.10), not conclusive — read gaps under ~10 points as ties.</p>
+  </section>
+
+  <!-- TIMING -->
+  <section>
+    <div class="sec-head"><span class="n">03</span><h2>Run time &amp; throughput</h2>
+      <span class="sub">"model time" = time inside model calls</span></div>
+    <div class="panel">
+      <p style="color:var(--ink-soft);font-size:14.5px;margin-bottom:6px">Seconds per model call — lower is faster.
+        Qwen's reasoning is bounded and lands in a few hundred tokens; GPT-OSS spends most of every call in its
+        hidden Harmony reasoning channel, so it looks quiet on output tokens yet burns ~7× the wall-time.</p>
+      <div style="margin-top:18px">
+        <div class="tbar-row">
+          <span class="tbar-name">Qwen 3.5 9B</span>
+          <span class="tbar-track"><i style="width:14%;background:var(--blue)"></i></span>
+          <span class="tbar-val">2.6 s</span>
+        </div>
+        <div class="tbar-row">
+          <span class="tbar-name">GPT-OSS · high</span>
+          <span class="tbar-track"><i style="width:95.6%;background:var(--warn)"></i></span>
+          <span class="tbar-val">17.6 s</span>
+        </div>
+        <div class="tbar-row">
+          <span class="tbar-name">GPT-OSS · low</span>
+          <span class="tbar-track"><i style="width:100%;background:var(--good)"></i></span>
+          <span class="tbar-val">18.4 s</span>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:14px" class="tbl-wrap">
+      <table>
+        <thead><tr><th>Config</th><th>API calls</th><th>Input tok</th><th>Output tok</th><th>Model time</th><th>Out tok / call</th></tr></thead>
+        <tbody>
+          <tr><td>Qwen 3.5 9B</td><td class="num">391</td><td class="num">406,862</td><td class="num">43,013</td><td class="num">17m 11s</td><td class="num">110</td></tr>
+          <tr><td>GPT-OSS · low</td><td class="num">413</td><td class="num">441,935</td><td class="num">25,113</td><td class="num">2h 06m</td><td class="num">61</td></tr>
+          <tr><td>GPT-OSS · high</td><td class="num">459</td><td class="num">496,307</td><td class="num">31,700</td><td class="num">2h 14m</td><td class="num">69</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="foot">Model time is summed across the two concurrently-running games, so it exceeds the 2h 19m wall-clock.
+      All configs cost <b>$0</b> — this is local inference; the meaningful cost here is latency, not dollars.</p>
+  </section>
+
+  <!-- ASSASSIN THESIS -->
+  <section>
+    <div class="sec-head"><span class="n">04</span><h2>Why: the assassin decides everything</h2></div>
+    <div class="thesis">
+      <div class="num">77%<small>of games ended on<br>an assassin detonation</small></div>
+      <div class="body">
+        <p><b>37 of 48 games</b> ended with a team walking its operative into the assassin — only 11 ended by anyone
+          actually finding all their agents. The standings are essentially a ranking of <b>assassin avoidance</b>.</p>
+        <p>Detonations track the table exactly: GPT-OSS·low <b>8</b>, GPT-OSS·high <b>13</b>, Qwen <b>16</b>.
+          Whoever keeps their operative out of the black card wins. Word-association skill is nearly a wash between
+          these models — <b>risk control is the differentiator.</b></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- MECHANISMS -->
+  <section>
+    <div class="sec-head"><span class="n">05</span><h2>The mechanisms behind it</h2></div>
+    <div class="mechs">
+      <div class="mech">
+        <div class="k">A</div>
+        <div>
+          <h3>More reasoning made GPT-OSS bolder, not better</h3>
+          <p>At high effort it gave bigger clues (avg 3.9 vs 3.7) and forfeited more turns (27 vs 19), while guess
+            accuracy stayed flat (54.9% vs 55.1%). Bigger clues mean more guesses per turn — more chances to hit the
+            assassin. The extra deliberation converted into <b>risk</b>, and lost 11–5.</p>
+        </div>
+      </div>
+      <div class="mech">
+        <div class="k">B</div>
+        <div>
+          <h3>Qwen is fast but reckless as an operative</h3>
+          <p>It guessed <b>1.58 words per clue</b> — the most aggressive in the field — and kept guessing into danger.
+            Its weakest clue habit: repeatedly offering a word already on the board as the clue.</p>
+          <div class="quote">CITY · 3 → "AZTEC, INDIA and LONDON are all names of cities" → guessed <b>LONDON — assassin.</b></div>
+        </div>
+      </div>
+      <div class="mech">
+        <div class="k">C</div>
+        <div>
+          <h3>Spymasters point straight at the assassin</h3>
+          <p>Over-broad clues force the operative toward danger — the single biggest quality gap across all three models.</p>
+          <div class="quote">STICK · 1 → "'stick' most directly evokes 'carrot' (carrot-stick)" → guessed <b>CARROT — assassin.</b></div>
+        </div>
+      </div>
+      <div class="mech">
+        <div class="k">D</div>
+        <div>
+          <h3>Going first was a slight disadvantage</h3>
+          <p>With board effects cancelled by orientation-swap, the starting team went <b>20–28</b>. With assassin-prone
+            models, the side that acts more often detonates more often.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GEMMA -->
+  <section>
+    <div class="sec-head"><span class="n">06</span><h2>Gemma 4 12B — measured, benched</h2></div>
+    <div class="gemma">
+      <div class="big">One clue. Five minutes.</div>
+      <p style="color:var(--ink-soft);font-size:14.5px;margin-top:10px;max-width:66ch">Gemma-4-12B is a heavy always-on
+        reasoner. On the real spymaster prompt it writes ~23,000 characters of chain-of-thought before answering, and
+        neither <code style="font-family:var(--mono)">reasoning_effort</code> nor
+        <code style="font-family:var(--mono)">enable_thinking:false</code> reduces it — both are ignored by the build.
+        A full round-robin would run 8–12+ hours, so it can't join the main table.</p>
+      <div class="grid">
+        <div class="cell"><div class="v">168 s</div><div class="k">avg per model call — ~65× Qwen</div></div>
+        <div class="cell"><div class="v">~4–5 min</div><div class="k">per spymaster clue, alone on the GPU</div></div>
+        <div class="cell"><div class="v">1 game</div><div class="k">killed by exceeding the 300 s timeout</div></div>
+      </div>
+      <p style="color:var(--ink-soft);font-size:14px;margin-top:20px;border-top:1px solid var(--line-soft);padding-top:18px">
+        <b style="color:var(--ink)">Directional 4-game slice (N=4, anecdotal):</b> Gemma went <b style="color:var(--ink)">2–1</b>
+        in the three decisive games — beating both Qwen and GPT-OSS-low once — and the fourth game aborted when a Gemma
+        clue blew past the 5-minute call timeout. The intriguing part: <b style="color:var(--ink)">Gemma detonated the
+        assassin zero times</b>, the only config that never did. Its slow, heavy deliberation may actually buy the
+        risk-control that wins these games — worth a larger, patient run to confirm.</p>
+    </div>
+  </section>
+
+  <!-- DATA QUALITY -->
+  <section>
+    <div class="sec-head"><span class="n">07</span><h2>Data-quality controls</h2>
+      <span class="sub">not every rejection is a model mistake</span></div>
+    <div class="panel">
+      <p style="color:var(--ink-soft);font-size:14.5px;margin-bottom:18px">Rejected outputs split into two very different
+        causes. <span class="callname">Engine garble</span> is LM Studio's schema decoder colliding with GPT-OSS's
+        Harmony control tokens and stamping <code>?</code> into the JSON — a known tooling bug, <b>not</b> a reasoning
+        failure. Counting it against GPT-OSS would defame it, so it's isolated. On <span class="callname">genuine</span>
+        rule-breaks, Qwen is actually the least disciplined.</p>
+      <div class="tbl-wrap" style="border:0">
+        <table>
+          <thead><tr><th>Config</th><th>Total rejected</th><th>Engine garble</th><th>Genuine rule-breaks</th><th>Genuine rate</th></tr></thead>
+          <tbody>
+            <tr><td>GPT-OSS · high</td><td class="num">170</td><td class="num">104</td><td class="num">66</td><td class="num">13.6%</td></tr>
+            <tr><td>GPT-OSS · low</td><td class="num">128</td><td class="num">64</td><td class="num">64</td><td class="num">14.8%</td></tr>
+            <tr><td>Qwen 3.5 9B</td><td class="num">103</td><td class="num">0</td><td class="num">103</td><td class="num">25.1%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--warn)"></i> garble is a decoder/format artifact</span>
+        <span><i class="dot" style="background:var(--blue)"></i> genuine = real Codenames rule broken</span>
+      </div>
+      <p class="foot" style="margin-top:18px">GPT-OSS was kept on schema-constrained decoding for <b>both</b> efforts:
+        without the schema it never terminates at high effort (16k tokens of reasoning, no answer). The small garble
+        cost is disclosed rather than hidden. Every rejected output was verified to carry a real, inspectable
+        clue/guess — no empty-answer logging gaps. Four eval-harness defects were found and fixed during validation
+        (per-config latency tracking, answer-stranded-in-reasoning, retry-escalation runaway, and a
+        <code>max_tokens</code>-as-verbosity-target confound), all covered by new unit tests.</p>
+    </div>
+  </section>
+
+  <hr class="rule" style="margin-top:52px">
+  <p class="foot" style="margin-top:20px">Apple M4 Max · 64 GB · LM Studio / llama.cpp, all models GPU-resident at 32k
+    context. GPT-OSS 20B MXFP4-Q8 · Qwen 3.5 9B MLX-4bit · Gemma 4 12B GGUF Q4_K_M. Harness reuses the shipped
+    <code>GameEngine</code>, prompts and agents; the fixed 10-board committed set. Reasoning-effort axis (low vs high)
+    applies to GPT-OSS only — Qwen and Gemma ignore the knob.</p>
+
+</div>

@@ -1,0 +1,473 @@
+// Harness v2 plays one card at a time, shows both roles the public history,
+// and has spymasters declare their targets. These tests pin:
+//
+//   * its FINGERPRINT (everything it can put in front of a model);
+//   * what a fingerprint cannot see: the one-at-a-time loop, the attempts each
+//     decision gets, the count+1 cap, what a failure costs, and that nothing
+//     private (targets, spymaster reasoning) ever reaches an operative.
+//
+// The golden value may be re-pinned UNTIL the first rated v2 game is
+// published. After that it is frozen, exactly like v1's: a change is harness
+// v3. Harness v1's own golden lives in arena_harness_test.dart and must never
+// move because of anything done here.
+
+import 'dart:convert';
+
+import 'package:codenames_ai/ai/provider.dart';
+import 'package:codenames_ai/game/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../eval/src/arena/arena_runner.dart';
+import '../eval/src/arena/bots.dart';
+import '../eval/src/arena/game_record.dart';
+import '../eval/src/arena/harness.dart';
+import '../eval/src/arena/harness_v2.dart';
+import '../eval/src/arena/record_validation.dart';
+import '../eval/src/boards.dart';
+
+/// Golden fingerprint of harness v2. See the file header before touching this.
+const _v2Fingerprint =
+    'b5f9a287dad204ecb31342795118888a96c122abfcb1cd5d266831b85d47b3b5';
+
+const _red = ['APPLE', 'BREAD', 'CHAIR', 'DOOR', 'EAGLE', 'FLAME', 'GRAPE', 'HOUSE', 'IGLOO'];
+const _blue = ['JUICE', 'KNIFE', 'LEMON', 'MOUSE', 'NURSE', 'OCEAN', 'PIANO', 'QUEEN'];
+const _grey = ['RIVER', 'STONE', 'TIGER', 'UNCLE', 'VIOLIN', 'WAGON', 'XRAY'];
+
+/// Red starts; YACHT is the assassin.
+final _board = EvalBoard(
+  id: 'v2-test',
+  words: [..._red, ..._blue, ..._grey, 'YACHT'],
+  kinds: [
+    for (final _ in _red) 'redAgent',
+    for (final _ in _blue) 'blueAgent',
+    for (final _ in _grey) 'bystander',
+    'assassin',
+  ],
+  startingTeam: 'red',
+);
+
+List<String> _line(String text, String marker) {
+  final at = text.indexOf(marker);
+  if (at < 0) return const [];
+  final line = text.substring(at + marker.length).split('\n').first.trim();
+  return line.isEmpty || line == '(none)' ? const [] : [for (final w in line.split(',')) w.trim()];
+}
+
+String _clue(int count, List<String> targets, {String word = 'ZEPHYR', String why = 'r'}) =>
+    jsonEncode({'reasoning': why, 'word': word, 'count': count, 'targets': targets});
+String _guess(String word) => jsonEncode({'reasoning': 'g', 'guess': word});
+final _stop = jsonEncode({'reasoning': 's', 'stop': true});
+
+/// A scripted team. By default its spymaster points at its first [size] hidden
+/// words and its operative reveals exactly those, then stops. [spy] and [op]
+/// override a reply; returning null falls back to the default.
+class _Team implements LlmProvider {
+  final int size;
+  final String? Function(List<String> own, int call)? spy;
+  final String? Function(String user, List<String> targets, int call)? op;
+  _Team({this.size = 1, this.spy, this.op});
+
+  final spyPrompts = <List<ChatMessage>>[], opPrompts = <List<ChatMessage>>[];
+  List<String> targets = const [];
+
+  @override
+  String get displayName => 'scripted';
+
+  @override
+  Future<LlmResponse> complete(List<ChatMessage> messages,
+      {double? temperature,
+      int? maxTokens,
+      Map<String, dynamic>? jsonSchema,
+      String schemaName = 'response'}) async {
+    final user = messages[1].content;
+    if (messages.first.content.contains('Spymaster in')) {
+      spyPrompts.add(messages);
+      final own = _line(user, 'make them guess ALL of these:');
+      final scripted = spy?.call(own, spyPrompts.length - 1);
+      if (scripted != null) {
+        final t = (jsonDecode(scripted) as Map)['targets'];
+        if (t is List) targets = t.cast<String>();
+        return LlmResponse(content: scripted);
+      }
+      targets = own.take(size).toList();
+      return LlmResponse(content: _clue(targets.length, targets));
+    }
+    opPrompts.add(messages);
+    final scripted = op?.call(user, targets, opPrompts.length - 1);
+    if (scripted != null) return LlmResponse(content: scripted);
+    final hidden = _line(user, 'Remaining words on the board:');
+    final next = targets.where(hidden.contains);
+    return LlmResponse(content: next.isEmpty ? _stop : _guess(next.first));
+  }
+}
+
+class _Throws implements LlmProvider {
+  final LlmProvider inner;
+  final bool Function(List<ChatMessage>) when;
+  final LlmException error;
+  _Throws(this.inner, this.when, this.error);
+  @override
+  String get displayName => inner.displayName;
+  @override
+  Future<LlmResponse> complete(List<ChatMessage> messages,
+      {double? temperature,
+      int? maxTokens,
+      Map<String, dynamic>? jsonSchema,
+      String schemaName = 'response'}) {
+    if (when(messages)) throw error;
+    return inner.complete(messages);
+  }
+}
+
+ArenaSide _side(String id, LlmProvider p) => ArenaSide(
+      teamId: id,
+      spymaster: ArenaActor(configId: id, provider: p, maxTokens: 32000),
+      operative: ArenaActor(configId: id, provider: p, maxTokens: 32000),
+    );
+
+Future<ArenaGameRecord> _play(LlmProvider red, LlmProvider blue) => playArenaGame(
+      harness: kHarnessV2,
+      gameId: 'g1',
+      evalSetId: 'test',
+      board: _board,
+      red: _side('red-team', red),
+      blue: _side('blue-team', blue),
+    );
+
+List<ArenaEvent> _of(ArenaGameRecord r, String team, String role) =>
+    [for (final e in r.events) if (e.team == team && e.role == role) e];
+
+String _text(List<ChatMessage> m) => m.map((x) => x.content).join('\n');
+
+void main() {
+  group('fingerprint', () {
+    test('matches the pinned golden value', () {
+      expect(kHarnessV2.fingerprint(), _v2Fingerprint,
+          reason: 'Harness v2 changed. Before a rated v2 game is published '
+              'this may be re-pinned; after, add harness v3 instead.');
+    });
+
+    test('is not v1, and v1 is registered unchanged beside it', () {
+      expect(kHarnessV2.fingerprint(), isNot(kHarnessV1.fingerprint()));
+      expect(harnessById('arena-v2'), same(kHarnessV2));
+      expect(harnessById('arena-v1'), same(kHarnessV1));
+      expect(kHarnessV1.policy.containsKey('guessing'), isFalse);
+      expect(kHarnessV2.policy['guessing'], 'oneAtATime');
+    });
+
+    test('covers the history, the later-guess prompt and every v2 rejection', () {
+      final parts = arenaV2FingerprintParts().join('\n');
+      for (final needle in [
+        'EARLIER TURNS (both teams saw every clue and every reveal):',
+        'Your targets were ANCHOR, BRIDGE.', // a spymaster sees its own
+        'then stopped',
+        'gave no clue; the turn was lost.',
+        'Nothing was revealed; the turn was lost.',
+        'THIS TURN SO FAR: no reveals yet',
+        'THIS TURN SO FAR: you revealed FOREST (your agent).',
+        'Reveal another card, or stop?',
+        'opponent agent',
+        'the assassin',
+        const ArenaPromptsV2().noTargetsReason,
+        const ArenaPromptsV2().bothDecisionReason,
+        const ArenaPromptsV2().noDecisionReason,
+        const ArenaPromptsV2().stopBeforeFirstReason,
+        'is not a word still on the board',
+        'must list exactly as many words as the count',
+        'must be one of YOUR agents',
+      ]) {
+        expect(parts, contains(needle));
+      }
+    });
+  });
+
+  group('one card at a time', () {
+    test('each reveal is its own decision, shown back before the next', () async {
+      final red = _Team(size: 2), blue = _Team();
+      final r = await _play(red, blue);
+      final first = _of(r, 'red', 'operative').first;
+
+      // APPLE, BREAD, then a decision to stop: three calls, three steps.
+      expect([for (final g in first.guesses) g.word], ['APPLE', 'BREAD']);
+      expect(first.stop, 'pass');
+      expect(first.ok, isTrue);
+      expect([for (final c in first.calls) c.step], [0, 1, 2]);
+      expect(first.guesses.first.reasoning, 'g');
+      expect(first.statedReasoning, 's');
+
+      final prompts = red.opPrompts.take(3).map((m) => m[1].content).toList();
+      expect(prompts[0], contains('no reveals yet — you must reveal a card'));
+      expect(prompts[0], contains('up to 3 more card(s)')); // 2 + the extra
+      expect(prompts[0], contains('Which card do you reveal first?'));
+      expect(prompts[1], contains('you revealed APPLE (your agent).'));
+      expect(prompts[1], contains('up to 2 more card(s)'));
+      expect(prompts[1], isNot(contains('Remaining words on the board: APPLE')));
+      expect(prompts[2], contains('you revealed APPLE (your agent), BREAD (your agent).'));
+      expect(prompts[2], contains('Reveal another card, or stop?'));
+
+      expect(_of(r, 'red', 'spymaster').first.targets, ['APPLE', 'BREAD']);
+      expect(validateGameRecord(jsonDecode(jsonEncode(r.toJson()))), isNull);
+    });
+
+    test('a turn is capped at the clue number plus one, with no further call', () async {
+      // Clue for 1, then keep revealing own agents: 2 reveals and the turn ends.
+      final red = _Team(op: (user, _, _) {
+        final hidden = _line(user, 'Remaining words on the board:');
+        return _guess(hidden.firstWhere(_red.contains));
+      });
+      final r = await _play(red, _Team());
+      final first = _of(r, 'red', 'operative').first;
+      expect(first.guesses.length, 2);
+      expect(first.stop, 'limit');
+      expect(first.calls.length, 2);
+    });
+
+    test('a wrong reveal ends the turn; the assassin ends the game', () async {
+      final red = _Team(op: (_, _, call) => _guess(call == 0 ? 'APPLE' : 'RIVER'));
+      final miss = await _play(red, _Team());
+      expect(_of(miss, 'red', 'operative').first.stop, 'miss');
+
+      final r = await _play(_Team(op: (_, _, _) => _guess('YACHT')), _Team());
+      expect(_of(r, 'red', 'operative').single.stop, 'game_over');
+      expect(r.endKind, 'assassin');
+      expect(r.winner, 'blue');
+    });
+
+    test('stopping before the first reveal is rejected and repaired', () async {
+      final red = _Team(op: (_, t, call) => call == 0 ? _stop : null);
+      final r = await _play(red, _Team());
+      final first = _of(r, 'red', 'operative').first;
+      expect(first.rejections, [const ArenaPromptsV2().stopBeforeFirstReason]);
+      expect(first.guesses.first.word, 'APPLE');
+      // The repair turn showed the model its reply and the reason.
+      expect(red.opPrompts[1].length, 4);
+      expect(red.opPrompts[1].last.content, contains('You may not stop yet'));
+    });
+
+    test('a guess and a stop together, neither, or a word off the board are '
+        'each rejected', () async {
+      final replies = [
+        jsonEncode({'reasoning': 'x', 'guess': 'APPLE', 'stop': true}),
+        jsonEncode({'reasoning': 'x'}),
+        _guess('ZZZZ'),
+      ];
+      const p = ArenaPromptsV2();
+      final wants = [p.bothDecisionReason, p.noDecisionReason, p.notOnBoardReason('ZZZZ')];
+      for (var i = 0; i < replies.length; i++) {
+        final red = _Team(op: (_, _, call) => call == 0 ? replies[i] : null);
+        final r = await _play(red, _Team());
+        expect(_of(r, 'red', 'operative').first.rejections, [wants[i]]);
+      }
+    });
+
+    test('no legal FIRST decision forfeits the turn: three attempts each, and '
+        'three such turns running lose the game', () async {
+      final red = _Team(op: (_, _, _) => 'not json at all');
+      final r = await _play(red, _Team());
+      expect(r.outcome, ArenaOutcome.win);
+      expect(r.endKind, 'forfeit');
+      expect(r.winner, 'blue');
+      final ops = _of(r, 'red', 'operative');
+      expect(ops.length, kHarnessV2.forfeitLossStreak);
+      for (final e in ops) {
+        expect(e.ok, isFalse);
+        expect(e.stop, 'failed');
+        expect(e.guesses, isEmpty);
+        expect(e.calls.length, kHarnessV2.attemptsPerAction);
+        expect(e.errorKind, 'output');
+      }
+    });
+
+    test('a LATER decision failing just ends the turn: nothing is forfeited', () async {
+      // Every turn: one legal reveal, then garbage.
+      final red = _Team(
+          size: 2, op: (user, _, _) => user.contains('no reveals yet') ? null : 'garbage');
+      final r = await _play(red, _Team());
+      final ops = _of(r, 'red', 'operative');
+      expect(ops.length, greaterThan(kHarnessV2.forfeitLossStreak));
+      for (final e in ops.take(4)) {
+        expect(e.ok, isTrue);
+        expect(e.stop, 'failed');
+        expect(e.guesses.length, 1);
+        expect(e.calls.length, 1 + kHarnessV2.attemptsPerAction);
+      }
+      expect(r.endKind, isNot('forfeit'));
+    });
+
+    test('a provider failure mid-turn voids the game', () async {
+      final inner = _Team(size: 2);
+      final red = _Throws(inner, (m) => m[1].content.contains('you revealed APPLE'),
+          LlmException('503 from provider'));
+      final r = await _play(red, _Team());
+      expect(r.outcome, ArenaOutcome.voided);
+      expect(r.endKind, 'api_error');
+      final last = r.events.last;
+      expect(last.guesses.single.word, 'APPLE');
+      expect(last.errorKind, 'api');
+    });
+
+    test('running out of tokens is the model\'s failure and gets a repair turn', () async {
+      var thrown = false;
+      final inner = _Team();
+      final red = _Throws(inner, (m) {
+        if (thrown || m.first.content.contains('Spymaster in')) return false;
+        return thrown = true;
+      }, LlmException('max_tokens', modelFault: ModelFault.truncated));
+      final r = await _play(red, _Team());
+      final first = _of(r, 'red', 'operative').first;
+      expect(first.ok, isTrue);
+      expect(first.rejections.single, contains('ran out of output tokens'));
+      expect(r.outcome, ArenaOutcome.win);
+    });
+  });
+
+  group('targets', () {
+    test('must be own hidden agents, as many as the count', () async {
+      const p = ArenaPromptsV2();
+      final cases = <String, String>{
+        jsonEncode({'reasoning': 'r', 'word': 'ZEPHYR', 'count': 1}): p.noTargetsReason,
+        _clue(2, ['APPLE']): p.targetsCountReason(2, 1),
+        _clue(1, ['JUICE']): p.targetsNotOwnReason(['JUICE']), // the opponent's
+        _clue(2, ['APPLE', 'apple']): p.targetsNotOwnReason(['apple']), // a repeat
+        _clue(1, ['MANGO']): p.targetsNotOwnReason(['MANGO']), // not on the board
+      };
+      for (final entry in cases.entries) {
+        final red = _Team(spy: (_, call) => call == 0 ? entry.key : null);
+        final r = await _play(red, _Team());
+        final first = _of(r, 'red', 'spymaster').first;
+        expect(first.rejections, [entry.value], reason: entry.key);
+        expect(first.ok, isTrue);
+        expect(first.calls.length, 2);
+      }
+    });
+
+    test('are recorded in board spelling', () async {
+      final red = _Team(spy: (_, call) => call == 0 ? _clue(2, [' apple', 'Bread']) : null);
+      final r = await _play(red, _Team());
+      expect(_of(r, 'red', 'spymaster').first.targets, ['APPLE', 'BREAD']);
+    });
+
+    test('a spymaster with no legal clue loses the turn; three attempts', () async {
+      final red = _Team(spy: (_, _) => _clue(1, ['APPLE'], word: 'APPLE'));
+      final r = await _play(red, _Team());
+      expect(r.endKind, 'forfeit');
+      final clues = _of(r, 'red', 'spymaster');
+      expect(clues.length, kHarnessV2.forfeitLossStreak);
+      // The very same rejected word again ends the attempts early.
+      expect(clues.first.calls.length, 2);
+      expect(clues.first.targets, isNull);
+    });
+  });
+
+  group('what each role is shown', () {
+    test('both roles get every earlier clue and reveal', () async {
+      final red = _Team(size: 2), blue = _Team();
+      await _play(red, blue);
+      // Blue's first turn comes after red's.
+      final blueSpy = blue.spyPrompts.first[1].content;
+      final blueOp = blue.opPrompts.first[1].content;
+      for (final text in [blueSpy, blueOp]) {
+        expect(text, contains('1. Red (opponent): clue "ZEPHYR" for 2. '
+            'Revealed APPLE (opponent agent), BREAD (opponent agent), then stopped.'));
+      }
+      expect(red.spyPrompts.first[1].content, contains('EARLIER TURNS: none'));
+      // Red's second turn sees its own first turn and blue's reply.
+      final redOp = red.opPrompts[3][1].content;
+      expect(redOp, contains('1. Red (your team): clue "ZEPHYR" for 2.'));
+      expect(redOp, contains('2. Blue (opponent): clue "ZEPHYR" for 1. Revealed JUICE (opponent agent)'));
+    });
+
+    test('an operative NEVER sees targets or its spymaster\'s reasoning', () async {
+      // The spymaster's reasoning and targets carry a marker; the operative
+      // deliberately misses, so a target stays unrevealed and "in play".
+      final red = _Team(
+        spy: (own, _) => _clue(2, own.take(2).toList(), why: 'SECRETMARK ${own.take(2).join(' ')}'),
+        op: (user, _, _) => user.contains('no reveals yet') ? _guess('RIVER') : null,
+      );
+      final blue = _Team(spy: (own, _) => _clue(1, [own.first], why: 'SECRETMARK'));
+      final r = await _play(red, blue);
+      expect(red.opPrompts, isNotEmpty);
+      for (final prompt in [...red.opPrompts, ...blue.opPrompts]) {
+        expect(_text(prompt), isNot(contains('SECRETMARK')));
+        expect(_text(prompt), isNot(contains('targets were')));
+      }
+      // Its own spymaster is reminded of them; the opposing one is not.
+      expect(_text(red.spyPrompts[1]), contains('Your targets were APPLE, BREAD.'));
+      for (final prompt in blue.spyPrompts) {
+        expect(_text(prompt), isNot(contains('targets were APPLE')));
+        expect(_text(prompt), isNot(contains('SECRETMARK APPLE')));
+      }
+      // And the recorded calls agree with what the fakes saw.
+      for (final e in r.events.where((e) => e.role == 'operative')) {
+        for (final c in e.calls) {
+          expect(c.messages.map((m) => m['content']).join(), isNot(contains('SECRETMARK')));
+        }
+      }
+    });
+  });
+
+  group('bots', () {
+    Future<ArenaGameRecord> botGame(String a, String b, int seed) {
+      ArenaSide side(String id, int s) =>
+          _side(id, BotProvider(accuracy: botAccuracy(id)!, seed: s));
+      return playArenaGame(
+        harness: kHarnessV2,
+        gameId: 'bot-$seed',
+        evalSetId: 'test',
+        board: _board,
+        red: side(a, seed),
+        blue: side(b, seed + 100),
+      );
+    }
+
+    test('play complete v2 games: multi-word clues, passes, misses, the extra guess', () async {
+      final stops = <String, int>{};
+      var bonus = 0, multi = 0;
+      for (var seed = 1; seed <= 12; seed++) {
+        final r = await botGame('bot:p75', 'bot:p50', seed);
+        expect(r.outcome, ArenaOutcome.win, reason: 'seed $seed: ${r.endReason}');
+        expect(validateGameRecord(jsonDecode(jsonEncode(r.toJson()))), isNull);
+        for (var i = 0; i + 1 < r.events.length; i += 2) {
+          final spy = r.events[i], op = r.events[i + 1];
+          expect(spy.role, 'spymaster');
+          expect(op.role, 'operative');
+          expect(spy.targets!.length, spy.clueCount);
+          if (spy.clueCount! > 1) multi++;
+          if (op.guesses.length > spy.clueCount!) bonus++;
+          stops[op.stop!] = (stops[op.stop!] ?? 0) + 1;
+        }
+      }
+      expect(multi, greaterThan(20));
+      expect(bonus, greaterThan(0), reason: 'the extra guess was never taken');
+      expect(stops.keys, containsAll(['pass', 'miss', 'limit', 'game_over']));
+    });
+
+    test('the careful bot never misses, so it beats the random bot', () async {
+      var wins = 0;
+      for (var seed = 1; seed <= 6; seed++) {
+        final r = await botGame('bot:careful', 'bot:random', seed);
+        if (r.winner == 'red') wins++;
+        for (final e in r.events.where((e) => e.team == 'red' && e.role == 'operative')) {
+          expect(e.guesses.every((g) => g.correct), isTrue);
+        }
+      }
+      expect(wins, 6);
+    });
+  });
+
+  test('extractJsonV2 reads bare, fenced and embedded objects', () {
+    expect(extractJsonV2('{"a":1}'), {'a': 1});
+    expect(extractJsonV2('Sure!\n```json\n{"a": 2}\n```'), {'a': 2});
+    expect(extractJsonV2('<think>{"a":0}</think> so {"a": {"b": "}"}} done'), {
+      'a': {'b': '}'}
+    });
+    expect(extractJsonV2('no json here'), isNull);
+    expect(extractJsonV2('[1,2]'), isNull);
+  });
+
+  test('a v2 game on the app\'s Team enum labels', () {
+    // The prompts say "Red"/"Blue"; the history lines in the tests rely on it.
+    expect(Team.red.label, 'Red');
+    expect(Team.blue.label, 'Blue');
+  });
+}

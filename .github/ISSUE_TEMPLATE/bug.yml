@@ -1,0 +1,34 @@
+name: Bug report
+description: File a bug. The maintainer reviews it and may start an automated fix.
+title: "[bug]: "
+# Filing a bug does NOT start the automated fix. Once the repository is public,
+# anyone can file an issue, and its text becomes the fixing agent's prompt.
+# The repository owner starts a fix by adding the `claude-fix` label after
+# reviewing the issue (see .github/workflows/claude-fix.yml).
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong?
+      description: Describe the bug clearly. The more specific, the better the fix.
+      placeholder: When I click "New Game" as the AI spymaster, the clue is blank.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start a game
+        2. Set red spymaster to AI
+        3. ...
+    validations:
+      required: false
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+      placeholder: Expected a one-word clue; got an empty string.
+    validations:
+      required: false

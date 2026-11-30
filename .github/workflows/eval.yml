@@ -1,0 +1,312 @@
+name: Codenames model eval
+
+# Manual, cost-gated runs. The eval calls the Anthropic API, so it never runs on
+# push/PR — only when someone explicitly dispatches it.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Config ids (comma-separated) or 'all'"
+        default: "all"
+        type: string
+      max_boards:
+        # NOTE: max-effort games take 20-50 min EACH. Default is small on purpose;
+        # raise it deliberately. 15 pairs x N boards x orientations = total games.
+        description: "First N boards (max 10). Keep small — max-effort games are slow."
+        default: "2"
+        type: string
+      orientations:
+        description: "Team arrangements per pair (1 = fast, 2 = fair / 2x games)"
+        default: "1"
+        type: choice
+        options: ["1", "2"]
+      concurrency:
+        description: "Parallel games (raise to absorb per-call thinking latency)"
+        default: "6"
+        type: string
+      self_play:
+        description: "Also pit each config against itself"
+        default: false
+        type: boolean
+      roles_matrix:
+        description: "Mixed-teams mode: round-robin every (spymaster × operative) lineup"
+        default: false
+        type: boolean
+      limit_games:
+        description: "Hard cap on total games (blank = no cap). Use to fit CPU runs under the 5h job limit."
+        default: ""
+        type: string
+      qwen_effort:
+        description: "reasoning_effort for qwen-local (low/medium/high, GPT-OSS-style), or blank"
+        default: ""
+        type: string
+      local_model:
+        # Lets 'gemma-local' play in CI: downloads llama.cpp's llama-server and
+        # this GGUF from Hugging Face, serves it OpenAI-compatible on :1234
+        # (the same API LM Studio exposes locally). CPU inference — slow; keep
+        # the game count tiny.
+        description: "HF GGUF for gemma-local (owner/repo/file.gguf), or empty to skip"
+        default: ""
+        type: string
+      local_model2:
+        # Second local server on :1235 for 'qwen-local' (a thinking model), so
+        # local-vs-local and mixed local lineups can play. Even slower — two CPU
+        # models contend for the runner; keep game counts tiny.
+        description: "HF GGUF for qwen-local on :1235 (owner/repo/file.gguf), or empty to skip"
+        default: ""
+        type: string
+      arena:
+        # Secret Agent Arena mode. When set, the job runs eval/bin/arena_run.dart
+        # with these arguments INSTEAD of the legacy eval, and every other input
+        # above is ignored. Example:
+        #   --set small-v1 --teams haiku-medium,haiku-high --max-boards 5
+        # Games = pairs x boards x 2 orientations x repeats. Records (full
+        # traces) land in the eval-results artifact under arena/.
+        description: "Arena mode: arguments for arena_run (blank = legacy eval)"
+        default: ""
+        type: string
+      screen:
+        # Board screening mode. When set, the job runs eval/bin/screen_boards.dart
+        # with these arguments INSTEAD of anything else, writing the candidate
+        # set, its pin and the probe report to the eval-results artifact under
+        # screen/. Nothing is committed: a person copies the set into eval/sets.
+        # Example:
+        #   --set small-v2 --count 10 --panel opus55-high,openai:gpt-6.2-astra@medium
+        description: "Screening mode: arguments for screen_boards (blank = off)"
+        default: ""
+        type: string
+      positions:
+        # Position bank mode. When set, the job runs
+        # `eval/bin/position_bank.dart run` with these arguments INSTEAD of
+        # anything else. The run lands in the eval-results artifact under
+        # positions/, and is published like a game run: dispatch
+        # arena-publish.yml with this run's id. Example:
+        #   --bank bank-v1 --config opus5-high --panel opus55-high,openai:gpt-6.2-astra@medium
+        description: "Position bank mode: arguments for position_bank run (blank = off)"
+        default: ""
+        type: string
+      publish:
+        # Only meaningful with `arena` set. The games are already paid for by
+        # the time this matters, so publishing is a separate, explicit choice:
+        # a run can be inspected first and published later by dispatching
+        # arena-publish.yml with this run's id.
+        description: "Arena mode: publish the run to the public site when it finishes"
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.3
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Start local model server(s) (llama-server, OpenAI-compatible)
+        if: inputs.local_model != '' || inputs.local_model2 != ''
+        env:
+          LOCAL_MODEL: ${{ inputs.local_model }}
+          LOCAL_MODEL2: ${{ inputs.local_model2 }}
+        run: |
+          set -euo pipefail
+          # Latest llama.cpp prebuilt for ubuntu x64 — resolve the real asset
+          # URL from the release JSON (names change across releases).
+          RELEASE=$(curl -sfL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest)
+          ASSET_URL=$(echo "$RELEASE" | jq -r \
+            '[.assets[] | select(.name | test("bin-ubuntu-x64\\.(zip|tar\\.gz)$"))][0].browser_download_url')
+          if [ -z "$ASSET_URL" ] || [ "$ASSET_URL" = "null" ]; then
+            echo "::error::No ubuntu x64 asset in latest llama.cpp release. Assets:"
+            echo "$RELEASE" | jq -r '.assets[].name'
+            exit 1
+          fi
+          echo "Downloading $ASSET_URL"
+          mkdir -p /tmp/llama
+          case "$ASSET_URL" in
+            *.tar.gz) curl -sfL "$ASSET_URL" | tar xz -C /tmp/llama ;;
+            *) curl -sfL -o /tmp/llama.zip "$ASSET_URL"; unzip -q /tmp/llama.zip -d /tmp/llama ;;
+          esac
+          BIN=$(find /tmp/llama -name llama-server -type f | head -1)
+          if [ -z "$BIN" ]; then
+            echo "::error::llama-server binary not found in the release zip"; exit 1
+          fi
+          # Serve one HF GGUF ("owner/repo/file.gguf") on a port. CPU inference;
+          # threads are split when two servers run so they don't oversubscribe.
+          serve() {
+            # NB: one `local a=$1 b=${a}` line breaks under `set -u` — bash
+            # expands every value before any assignment lands.
+            local spec="$1" port="$2" threads="$3"
+            local gguf="/tmp/model-${port}.gguf"
+            local owner_repo file
+            owner_repo=$(dirname "$spec"); file=$(basename "$spec")
+            curl -sfL -o "$gguf" "https://huggingface.co/${owner_repo}/resolve/main/${file}"
+            ls -la "$gguf"
+            nohup "$BIN" -m "$gguf" --port "$port" --host 127.0.0.1 \
+              -c 8192 --threads "$threads" --jinja \
+              > "/tmp/llama-${port}.log" 2>&1 &
+            for i in $(seq 1 150); do
+              if curl -sf "http://127.0.0.1:${port}/v1/models" > /dev/null; then
+                echo "llama-server up on :${port}"; break; fi
+              if [ "$i" = "150" ]; then
+                echo "::error::llama-server on :${port} never became healthy"
+                tail -50 "/tmp/llama-${port}.log"; exit 1; fi
+              sleep 2
+            done
+          }
+          NPROC=$(nproc)
+          BOTH=0; [ -n "$LOCAL_MODEL" ] && [ -n "$LOCAL_MODEL2" ] && BOTH=1
+          THREADS=$NPROC; [ "$BOTH" = 1 ] && THREADS=$(( NPROC > 1 ? NPROC/2 : 1 ))
+          # `if` (not `[ ] &&`): a false condition on the script's last line
+          # would otherwise become the step's exit status and fail the job.
+          if [ -n "$LOCAL_MODEL" ];  then serve "$LOCAL_MODEL"  1234 "$THREADS"; fi
+          if [ -n "$LOCAL_MODEL2" ]; then serve "$LOCAL_MODEL2" 1235 "$THREADS"; fi
+
+      - name: Run eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Registry teams read their key from the provider's own variable
+          # (`openai:<model>` -> OPENAI_API_KEY). An unset secret arrives as an
+          # empty string, and arena_run then refuses to start the run.
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MODELS: ${{ inputs.models }}
+          MAX_BOARDS: ${{ inputs.max_boards }}
+          ORIENTATIONS: ${{ inputs.orientations }}
+          CONCURRENCY: ${{ inputs.concurrency }}
+          SELF_PLAY: ${{ inputs.self_play }}
+          ROLES_MATRIX: ${{ inputs.roles_matrix }}
+          LIMIT_GAMES: ${{ inputs.limit_games }}
+          LOCAL_MODEL: ${{ inputs.local_model }}
+          LOCAL_MODEL2: ${{ inputs.local_model2 }}
+          EVAL_LOCAL_BASE_URL: "http://127.0.0.1:1234/v1"
+          EVAL_QWEN_BASE_URL: "http://127.0.0.1:1235/v1"
+          EVAL_QWEN_EFFORT: ${{ inputs.qwen_effort }}
+          # Passed through the environment and word-split below; never
+          # interpolated into the script, so the input cannot inject shell.
+          ARENA_ARGS: ${{ inputs.arena }}
+          SCREEN_ARGS: ${{ inputs.screen }}
+          POSITIONS_ARGS: ${{ inputs.positions }}
+        run: |
+          if [ -n "$POSITIONS_ARGS" ]; then
+            # shellcheck disable=SC2086  # deliberate word splitting
+            set +e
+            dart run eval/bin/position_bank.dart run $POSITIONS_ARGS --out eval/results | tee positions.log
+            status=${PIPESTATUS[0]}
+            set -e
+            {
+              echo "## Position bank run"
+              echo ""
+              echo '```'
+              tail -6 positions.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+          if [ -n "$SCREEN_ARGS" ]; then
+            # shellcheck disable=SC2086  # deliberate word splitting
+            # The step's shell has no pipefail, so read the tool's own status.
+            set +e
+            # A calibration run (--check-set) writes a report only.
+            case "$SCREEN_ARGS" in
+              *--check-set*) where="--report eval/results/screen/check.json" ;;
+              *) where="--out eval/results/screen" ;;
+            esac
+            dart run eval/bin/screen_boards.dart $SCREEN_ARGS $where | tee screen.log
+            status=${PIPESTATUS[0]}
+            set -e
+            {
+              echo "## Board screening"
+              echo ""
+              echo '```'
+              tail -40 screen.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+          if [ -n "$ARENA_ARGS" ]; then
+            # shellcheck disable=SC2086  # deliberate word splitting
+            # arena_run exits 1 when a game failed but still writes its
+            # leaderboard. Under `bash -e` that exit used to skip the summary
+            # below, hiding the results of every game that DID finish.
+            status=0
+            dart run eval/bin/arena_run.dart $ARENA_ARGS --out eval/results/arena || status=$?
+            if [ -f eval/results/arena/leaderboard.md ]; then
+              {
+                echo "## Secret Agent Arena run"
+                echo ""
+                cat eval/results/arena/leaderboard.md
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$status"
+          fi
+          # The key is only mandatory when an Anthropic model plays; a purely
+          # local run is keyless. run_eval enforces it.
+          # llama-server ignores the request's model field, so any readable name works.
+          [ -n "$LOCAL_MODEL" ]  && export EVAL_LOCAL_MODEL=$(basename "$LOCAL_MODEL" .gguf)
+          [ -n "$LOCAL_MODEL2" ] && export EVAL_QWEN_MODEL=$(basename "$LOCAL_MODEL2" .gguf)
+          FLAGS=""
+          [ "$SELF_PLAY" = "true" ] && FLAGS="$FLAGS --self-play"
+          [ "$ROLES_MATRIX" = "true" ] && FLAGS="$FLAGS --roles-matrix"
+          [ -n "$LIMIT_GAMES" ] && FLAGS="$FLAGS --limit-games $LIMIT_GAMES"
+          dart run eval/bin/run_eval.dart \
+            --models "$MODELS" \
+            --max-boards "$MAX_BOARDS" \
+            --orientations "$ORIENTATIONS" \
+            --concurrency "$CONCURRENCY" \
+            $FLAGS \
+            --out eval/results
+
+      - name: Dump local server logs on failure
+        if: failure() && (inputs.local_model != '' || inputs.local_model2 != '')
+        run: tail -100 /tmp/llama-*.log || true
+
+      - name: Point to the dashboard from the run summary
+        if: always()
+        run: |
+          if [ -f eval/results/dashboard.html ]; then
+            {
+              echo ""
+              echo "_Interactive dashboard: download the **eval-results** artifact and open \`dashboard.html\`._"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: eval/results
+          if-no-files-found: warn
+
+  # Publishing is its own job so that a failed publish never hides the games,
+  # and so the eval job keeps its narrow permissions: only this job may mint an
+  # OIDC token. `needs` makes it wait for the records artifact to exist.
+  #
+  # NOTE: arena_run exits non-zero when any game failed, so a partially failed
+  # run does NOT publish itself. That is deliberate — look at it first, then
+  # publish it by dispatching arena-publish.yml with the run id.
+  publish:
+    needs: eval
+    if: inputs.arena != '' && inputs.publish
+    # A called workflow can only NARROW the caller's permissions, never widen
+    # them. Without these here, the id-token: write that arena-publish.yml asks
+    # for is silently reduced to this file's top-level `contents: read` and the
+    # Azure sign-in fails — but only on the chained path, never on a direct
+    # dispatch of arena-publish.yml.
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    uses: ./.github/workflows/arena-publish.yml
+    with:
+      run_id: ${{ github.run_id }}
+    secrets: inherit

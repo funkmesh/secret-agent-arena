@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secret Agent Arena</title>
+  <meta name="description" content="A public leaderboard for language-model teams playing a word-deduction game. No human raters: every game has a winner.">
+  <!-- Traces contain raw model output. Nothing here may run as script. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#/">
+      <span class="brand-mark" aria-hidden="true">◆</span>
+      <span>Secret Agent Arena</span>
+    </a>
+    <div id="versions" class="versions" role="group" aria-label="Arena version" hidden></div>
+    <nav aria-label="Main">
+      <a href="#/" data-nav="leaderboard" data-path="/">Leaderboard</a>
+      <a href="#/insights" data-nav="insights" data-path="/insights">Insights</a>
+      <a href="#/games" data-nav="games" data-path="/games">Games</a>
+      <a href="#/runs" data-nav="runs" data-path="/runs">Runs</a>
+      <a href="#/about" data-nav="about" data-path="/about">How it works</a>
+    </nav>
+  </header>
+  <main id="app" tabindex="-1"><p class="muted">Loading…</p></main>
+  <footer class="site-footer">
+    <span id="footer-meta"></span>
+  </footer>
+  <script src="app.js" defer></script>
+  <script src="game.js" defer></script>
+  <script src="insights.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,533 @@
+// Plays rated Secret Agent Arena games and writes one full record per game.
+//
+//   dart run eval/bin/arena_run.dart --set small-v1 --teams bot:careful,bot:random
+//   ANTHROPIC_API_KEY=... dart run eval/bin/arena_run.dart \
+//       --set small-v1 --teams haiku-medium,haiku-high --max-boards 5
+//
+// Flags:
+//   --set ID            Eval set (small-v1 | medium-v1 | large-v1 | …). Required.
+//                       The set decides the harness: each arena version pairs
+//                       one harness with its own sets (src/arena/versions.dart).
+//   --harness ID        Play under another harness (arena-v1 | arena-v2) than
+//                       the set's own. For smoke tests only: the public board
+//                       rates a game only when its board belongs to a set of
+//                       the SAME version as its harness, so these games are
+//                       listed but never rated.
+//   --teams a,b,c       Teams, round-robin. A team is CONFIG (one model plays
+//                       both roles) or SPYMASTER+OPERATIVE. Configs are the eval
+//                       config ids, local:<model>[@flags], bot:random, bot:careful, bot:pNN.
+//   --role-grid a,b,c   Adds every SPYMASTER+OPERATIVE pairing of these configs
+//                       as a team (a, a+b, a+c, b+a, b, …). With --versus REF it
+//                       plays each pairing against a fixed reference team, which
+//                       is what lets clue-giving and guessing be rated apart.
+//   --local-build F,G   Build manifests (eval/bin/arena_local_build.dart) for
+//                       local: teams. A local:<model> whose model id matches a
+//                       manifest becomes a SELF-HOSTED team: its declared build
+//                       joins the fingerprint and its games are rated. Without
+//                       one, local: teams play but are never rated.
+//   --versus x,y        Play only --teams vs --versus pairs (no in-group games).
+//   --repeats N         Play the whole schedule N times (default 1). Models are
+//                       not deterministic; every replay is another rated game.
+//   --max-boards N      Only the first N boards of the set (after --skip-boards).
+//   --skip-boards N     Skip the first N boards: `--skip-boards 5 --max-boards 5`
+//                       plays boards 6-10 without replaying 1-5.
+//   --concurrency N     Games in parallel (default 4).
+//   --out DIR           Output directory (default eval/results/arena-<runId>).
+//   --run-id ID         Override the generated run id.
+//
+// Output: games/<gameId>.json (full traces), run.json, leaderboard.json,
+// leaderboard.md. Ratings here cover THIS run only; the public leaderboard is
+// computed by the server over every game in scope.
+
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:codenames_ai/ai/provider.dart';
+
+import '../src/arena/arena_runner.dart';
+import '../src/arena/bots.dart';
+import '../src/arena/eval_sets.dart';
+import '../src/arena/game_record.dart';
+import '../src/arena/harness.dart';
+import '../src/arena/provider_factory.dart';
+import '../src/arena/providers.dart';
+import '../src/arena/ratings.dart';
+import '../src/arena/schedule.dart';
+import '../src/arena/teams.dart';
+import '../src/arena/versions.dart';
+import '../src/eval_config.dart';
+import '../src/self_hosted_build.dart';
+
+/// Declared builds from --local-build, by the model id they are for.
+final Map<String, SelfHostedBuild> _builds = {};
+final Set<String> _buildsUsed = {};
+
+EvalConfig? _resolve(String alias) {
+  final accuracy = botAccuracy(alias);
+  if (accuracy != null) {
+    return EvalConfig(
+      id: alias,
+      label: switch (alias) {
+        'bot:careful' => 'Careful bot',
+        'bot:random' => 'Random bot',
+        _ => 'Bot (${(accuracy * 100).round()}% accurate)',
+      },
+      model: alias,
+      effortTier: 'bot',
+      effortParam: null,
+      thinking: ThinkingMode.none,
+      budgetTokens: null,
+      maxTokens: 1000,
+      inputPricePerMTok: 0,
+      outputPricePerMTok: 0,
+      kind: ProviderKind.openaiCompatible,
+    );
+  }
+  if (alias.startsWith('local:')) {
+    final local = adHocLocalConfig(alias);
+    final build = local == null ? null : _builds[local.model];
+    if (build == null) return local;
+    _buildsUsed.add(local!.model);
+    return withSelfHostedBuild(local, build);
+  }
+  // `provider:model[@effort][@tokN]`, bound to the registry's fixed host.
+  return registryConfig(alias) ?? configById(alias);
+}
+
+const _flags = {
+  'set',
+  'harness',
+  'teams',
+  'role-grid',
+  'versus',
+  'local-build',
+  'repeats',
+  'max-boards',
+  'skip-boards',
+  'concurrency',
+  'out',
+  'run-id',
+  'providers',
+  'help',
+};
+
+/// Exits with a clear message instead of guessing. A mistyped flag must never
+/// be silently ignored: `--max-board 1` (no "s") used to play EVERY board,
+/// which with paid models is an accidental full-set run.
+Never _usageError(String message) {
+  stderr.writeln(
+    'arena_run: $message\n'
+    'Run with --help for usage.',
+  );
+  exit(2);
+}
+
+int _positiveInt(Map<String, String> opts, String flag, int fallback) {
+  final raw = opts[flag];
+  if (raw == null) return fallback;
+  final n = int.tryParse(raw);
+  if (n == null || n < 1) {
+    _usageError('--$flag must be a whole number of at least 1 (got "$raw").');
+  }
+  return n;
+}
+
+Future<void> main(List<String> args) async {
+  final opts = _parseArgs(args);
+  for (final key in opts.keys) {
+    if (!_flags.contains(key)) _usageError('unknown flag --$key.');
+  }
+  for (final flag in ['set', 'harness', 'teams', 'role-grid', 'versus', 'local-build', 'out', 'run-id']) {
+    if (opts[flag] == 'true') _usageError('--$flag needs a value.');
+  }
+  if (opts.containsKey('providers')) {
+    stdout.writeln('Registry providers — use as PROVIDER:MODEL[@effort][@tokN]\n');
+    for (final p in kProviders) {
+      stdout.writeln('  ${p.id.padRight(11)} ${p.name.padRight(30)} '
+          '${p.keyEnv.padRight(20)} '
+          '${p.verified ? 'verified' : 'UNTESTED'}'
+          '${p.effortParam == null ? '' : '  effort: ${p.effortValues.join('|')}'}');
+    }
+    stdout.writeln('\nUNTESTED = compiled from vendor docs; no game has been '
+        'played through it yet.\nIf its first call fails the game is voided, '
+        'never rated.');
+    exit(0);
+  }
+  if (opts.containsKey('help') ||
+      opts['set'] == null ||
+      (opts['teams'] == null && opts['role-grid'] == null)) {
+    stdout.writeln(
+      'Usage: dart run eval/bin/arena_run.dart --set small-v1 '
+      '--teams a,b[,c] [--versus x,y] [--local-build FILE[,FILE]] [--repeats N] [--skip-boards N] [--max-boards N] '
+      '[--concurrency N] [--out DIR]\nSets: ${listEvalSetIds().join(', ')}',
+    );
+    exit(opts.containsKey('help') ? 0 : 2);
+  }
+
+  if (!listEvalSetIds().contains(opts['set'])) {
+    _usageError(
+      'unknown eval set "${opts['set']}". '
+      'Available: ${listEvalSetIds().join(', ')}.',
+    );
+  }
+  final set = loadEvalSet(opts['set']!);
+  final version = versionForSet(set.id);
+  final Harness harness;
+  if (opts['harness'] != null) {
+    final named = harnessById(opts['harness']!);
+    if (named == null) {
+      _usageError('unknown harness "${opts['harness']}". '
+          'Available: ${kHarnesses.map((h) => h.id).join(', ')}.');
+    }
+    harness = named;
+  } else if (version != null) {
+    harness = version.harness;
+  } else {
+    _usageError('eval set "${set.id}" belongs to no arena version; '
+        'name a harness with --harness.');
+  }
+  final offVersion = version == null || version.harness.id != harness.id;
+  final maxBoards = _positiveInt(opts, 'max-boards', set.boards.length);
+  final skipRaw = opts['skip-boards'] ?? '0';
+  final skipBoards = int.tryParse(skipRaw);
+  if (skipBoards == null || skipBoards < 0) {
+    _usageError('--skip-boards must be a whole number of at least 0 '
+        '(got "$skipRaw").');
+  }
+  if (skipBoards >= set.boards.length) {
+    _usageError('--skip-boards $skipBoards leaves no boards: '
+        '${set.id} has ${set.boards.length}.');
+  }
+  final repeats = _positiveInt(opts, 'repeats', 1);
+  final concurrency = _positiveInt(opts, 'concurrency', 4);
+  final boards = selectBoards(set.boards, skip: skipBoards, max: maxBoards);
+
+  for (final path in (opts['local-build'] ?? '').split(',')) {
+    if (path.trim().isEmpty) continue;
+    final SelfHostedBuild build;
+    try {
+      build = SelfHostedBuild.load(path.trim());
+    } on FormatException catch (e) {
+      _usageError('--local-build ${path.trim()}: ${e.message}.');
+    }
+    if (_builds.containsKey(build.model)) {
+      _usageError('--local-build names two builds for "${build.model}". '
+          'One server exposes one build per model id.');
+    }
+    _builds[build.model] = build;
+  }
+
+  List<ArenaTeam> teamsOf(String? csv) => [
+    for (final s in (csv ?? '').split(','))
+      if (s.trim().isNotEmpty) parseTeam(s, _resolve),
+  ];
+  final List<ArenaTeam> teams, versus;
+  try {
+    final grid = [
+      for (final s in (opts['role-grid'] ?? '').split(','))
+        if (s.trim().isNotEmpty) s.trim(),
+    ];
+    final seen = <String>{};
+    teams = [
+      ...teamsOf(opts['teams']),
+      for (final spy in grid)
+        for (final op in grid) parseTeam('$spy+$op', _resolve),
+    ].where((t) => seen.add(t.id)).toList();
+    versus = teamsOf(opts['versus']);
+  } on FormatException catch (e) {
+    stderr.writeln(e.message);
+    exit(2);
+  }
+
+  // A manifest nobody plays is almost certainly a mistyped model id, and the
+  // team it was meant for would silently play unrated.
+  final unused = _builds.keys.where((m) => !_buildsUsed.contains(m)).toList();
+  if (unused.isNotEmpty) {
+    _usageError('--local-build has a manifest for ${unused.map((m) => '"$m"').join(', ')} '
+        'but no local: team uses that model id.');
+  }
+
+  final started = DateTime.now().toUtc();
+  // Second-resolution timestamps collide when CI jobs start together, and a
+  // shared run id means shared game ids. A short random suffix fixes that.
+  final runId =
+      opts['run-id'] ??
+      'r${started.toIso8601String().replaceAll(RegExp(r'[-:T]'), '').substring(0, 14)}'
+          '-${Random.secure().nextInt(0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+  final outDir = opts['out'] ?? 'eval/results/arena-$runId';
+  final matches = buildSchedule(
+    runId: runId,
+    teams: teams,
+    versus: versus,
+    boards: boards,
+    repeats: repeats,
+  );
+  if (matches.isEmpty) {
+    stderr.writeln('Nothing to play: need at least two different teams.');
+    exit(2);
+  }
+
+  // Every config that plays, by fingerprint.
+  final configs = <String, EvalConfig>{
+    for (final t in [...teams, ...versus])
+      for (final c in [t.spymaster, t.operative]) configFingerprint(c): c,
+  };
+  final described = {
+    for (final e in configs.entries) e.key: describeConfig(e.value),
+  };
+
+  // One shared provider per hosted/local config (usage accumulates there).
+  // honorRequestedMaxTokens: the harness hands every call the config's token
+  // value, and the trace must show what really went on the wire.
+  // Bots keep per-game state, so they are created per game instead.
+  final shared = <String, LlmProvider>{};
+  for (final e in configs.entries) {
+    final c = e.value;
+    if (botAccuracy(c.model) != null) continue;
+    try {
+      shared[e.key] = providerForConfig(c, Platform.environment);
+    } on MissingKeyException catch (missing) {
+      stderr.writeln('$missing');
+      exit(3);
+    }
+  }
+  bool quotaExhausted() => shared.values.any(providerQuotaExhausted);
+
+  final gamesDir = Directory('$outDir/games');
+  if (gamesDir.existsSync() && gamesDir.listSync().isNotEmpty) {
+    _usageError(
+      '$outDir/games already holds game records. Stale files would '
+      'be published alongside this run\'s — choose an empty --out.',
+    );
+  }
+  gamesDir.createSync(recursive: true);
+  final unrated = [
+    for (final c in configs.values)
+      if (c.model.startsWith('bot:') == false && !isRanked(c)) c.label,
+  ];
+  if (unrated.isNotEmpty) {
+    stdout.writeln('Note: ${unrated.join(', ')} will play but not be rated on '
+        'the public board (no --local-build manifest).');
+  }
+  if (offVersion) {
+    stdout.writeln('Note: ${harness.id} is not the harness ${set.id} is rated '
+        'under. These games are listed on the site but never rated.');
+  }
+  stdout.writeln(
+    'Secret Agent Arena run $runId\n'
+    '  set:      ${set.id} (${boards.length} of ${set.boards.length} boards)\n'
+    '  harness:  ${harness.id} ${harness.fingerprint().substring(0, 12)}\n'
+    '  teams:    ${[...teams, ...versus].map((t) => t.label).join(' | ')}\n'
+    '  games:    ${matches.length}\n'
+    '  out:      $outDir\n',
+  );
+
+  var seed = 0;
+  ArenaSide sideFor(ArenaTeam t) {
+    // A team's two bot roles share ONE instance (the careful bot's spymaster
+    // hands its target to its operative); hosted configs share per config.
+    final bots = <String, LlmProvider>{};
+    ArenaActor actor(EvalConfig c) {
+      final fp = configFingerprint(c);
+      final provider =
+          shared[fp] ??
+          bots.putIfAbsent(
+            fp,
+            () => BotProvider(accuracy: botAccuracy(c.model)!, seed: ++seed),
+          );
+      return ArenaActor(
+        configId: fp,
+        provider: provider,
+        maxTokens: c.maxTokens,
+      );
+    }
+
+    return ArenaSide(
+      teamId: t.id,
+      spymaster: actor(t.spymaster),
+      operative: actor(t.operative),
+    );
+  }
+
+  final queue = Queue<ArenaMatch>.of(matches);
+  final summaries = <Map<String, dynamic>>[];
+  final rated = <RatedGame>[];
+  final failed = <Map<String, String>>[];
+  var done = 0;
+  var skipped = 0;
+
+  Future<void> worker() async {
+    while (queue.isNotEmpty) {
+      if (quotaExhausted()) {
+        skipped += queue.length;
+        queue.clear();
+        break;
+      }
+      final m = queue.removeFirst();
+      try {
+        final record = await playArenaGame(
+          harness: harness,
+          gameId: m.gameId,
+          evalSetId: set.id,
+          board: m.board,
+          red: sideFor(m.red),
+          blue: sideFor(m.blue),
+          replay: m.replay,
+          runId: runId,
+          configs: {
+            for (final t in [m.red, m.blue])
+              for (final c in [t.spymaster, t.operative])
+                configFingerprint(c): described[configFingerprint(c)]!,
+          },
+        );
+        // The full record goes to disk immediately; only a summary stays in
+        // memory, so a long run does not hold every prompt it ever sent.
+        File(
+          '$outDir/games/${m.gameId}.json',
+        ).writeAsStringSync(jsonEncode(record.toJson()));
+        final summary = record.toJson(withCalls: false)..remove('events');
+        summaries.add(summary);
+        final r = record.toRatedGame();
+        if (r != null) rated.add(r);
+        done++;
+        final result = switch (record.outcome) {
+          ArenaOutcome.win => '${record.winner} wins (${record.endKind})',
+          ArenaOutcome.draw => 'draw',
+          ArenaOutcome.voided => 'VOID: ${record.endReason}',
+        };
+        stdout.writeln(
+          '[$done/${matches.length}] ${m.board.id} '
+          '${m.red.label} vs ${m.blue.label} -> $result, ${record.turns} turns',
+        );
+      } catch (e, st) {
+        // One game failing (a full disk, an engine bug) must not take the whole
+        // run — and every game already paid for — down with it. It is reported
+        // in run.json and the run carries on.
+        failed.add({'gameId': m.gameId, 'boardId': m.board.id, 'error': '$e'});
+        stderr.writeln(
+          '!! ${m.gameId} (${m.board.id}) failed and was skipped: '
+          '$e\n$st',
+        );
+      }
+    }
+  }
+
+  await Future.wait(
+    List.generate(min(concurrency, matches.length), (_) => worker()),
+  );
+
+  final ratings = computeRatings(rated);
+  final labels = {
+    for (final t in [...teams, ...versus]) t.id: t.label,
+  };
+  final leaderboard = {
+    'evalSet': set.id,
+    'harness': harness.toJson(),
+    'scope': 'this run only',
+    ...ratings.toJson(),
+    'labels': labels,
+  };
+  const pretty = JsonEncoder.withIndent('  ');
+  File(
+    '$outDir/leaderboard.json',
+  ).writeAsStringSync(pretty.convert(leaderboard));
+  File(
+    '$outDir/leaderboard.md',
+  ).writeAsStringSync(_markdown(ratings, labels, set.id, harness.id));
+  File('$outDir/run.json').writeAsStringSync(
+    pretty.convert({
+      'schema': 'saa.run.v1',
+      'runId': runId,
+      'evalSet': set.id,
+      'boards': [for (final b in boards) b.id],
+      'harness': harness.toJson(),
+      'startedAt': started.toIso8601String(),
+      'finishedAt': DateTime.now().toUtc().toIso8601String(),
+      'args': args,
+      'planned': matches.length,
+      'played': done,
+      'skipped': skipped,
+      'failed': failed,
+      'rated': rated.length,
+      'voided': summaries.where((s) => s['outcome'] == 'voided').length,
+      'aborted': quotaExhausted(),
+      'configs': described,
+      'teams': labels,
+      'games': summaries,
+    }),
+  );
+
+  stdout.writeln('\n${_markdown(ratings, labels, set.id, harness.id)}');
+  if (quotaExhausted()) {
+    stdout.writeln(
+      '!! Aborted: a provider quota (Anthropic workspace usage limit or '
+      'OpenAI insufficient_quota) is exhausted. $skipped game(s) were '
+      'skipped, not voided.',
+    );
+  }
+  stdout.writeln(
+    'Wrote $outDir/{games/*.json, run.json, leaderboard.json, '
+    'leaderboard.md}',
+  );
+  if (failed.isNotEmpty) {
+    stderr.writeln(
+      '${failed.length} game(s) failed — see "failed" in run.json.',
+    );
+    exit(1);
+  }
+  exit(0);
+}
+
+String _markdown(
+  RatingResult r,
+  Map<String, String> labels,
+  String setId,
+  String harnessId,
+) {
+  final b = StringBuffer()
+    ..writeln('## Leaderboard — $setId · $harnessId (this run only)')
+    ..writeln()
+    ..writeln('| # | Team | Elo | 95% CI | Games | W–L–D |')
+    ..writeln('|---|---|---:|---|---:|---|');
+  for (var i = 0; i < r.teams.length; i++) {
+    final t = r.teams[i];
+    final wins = (t.wins - t.draws / 2).round();
+    final losses = (t.losses - t.draws / 2).round();
+    b.writeln(
+      '| ${i + 1} | ${labels[t.team] ?? t.team} | '
+      '${t.elo.toStringAsFixed(0)} | '
+      '${t.ciLow.toStringAsFixed(0)}–${t.ciHigh.toStringAsFixed(0)} | '
+      '${t.games} | $wins–$losses–${t.draws} |',
+    );
+  }
+  b
+    ..writeln()
+    ..writeln(
+      '${r.games} rated games · first mover won '
+      '${(r.firstMoveWinProb * 100).toStringAsFixed(0)}% between equal teams'
+      '${r.components > 1 ? ' · WARNING: ${r.components} groups of teams '
+                'never played each other' : ''}'
+      '${r.converged ? '' : ' · WARNING: fit did not converge'}',
+    );
+  return b.toString();
+}
+
+Map<String, String> _parseArgs(List<String> args) {
+  final map = <String, String>{};
+  for (var i = 0; i < args.length; i++) {
+    final a = args[i];
+    if (!a.startsWith('--')) continue;
+    final key = a.substring(2);
+    final eq = key.indexOf('=');
+    if (eq >= 0) {
+      map[key.substring(0, eq)] = key.substring(eq + 1);
+    } else if (i + 1 < args.length && !args[i + 1].startsWith('--')) {
+      map[key] = args[++i];
+    } else {
+      map[key] = 'true';
+    }
+  }
+  return map;
+}

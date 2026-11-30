@@ -1,0 +1,23 @@
+name: CI
+
+# The test gate. auto-merge.yml watches this workflow and merges labeled PRs when it passes.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.3'
+          channel: stable
+      - run: flutter pub get
+      # Scope analysis to the app + its tests; the eval/ dev harness is analyzed separately.
+      - run: flutter analyze lib test
+      - run: flutter test
+      # Compile-check the web target so web-only breakage is caught.
+      - run: flutter build web --release

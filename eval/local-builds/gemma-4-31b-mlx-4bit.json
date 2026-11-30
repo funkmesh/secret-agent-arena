@@ -1,0 +1,19 @@
+{
+  "model": "local/gemma-4-31b-mlx",
+  "weightsSource": "lmstudio-community/gemma-4-31B-it-MLX-4bit",
+  "weightsSha256": "1227e9420ed8c0e473eb9ae2354873fea24bae2d0df9acb50fc0f0b070439b1b",
+  "format": "mlx",
+  "quantization": "4bit",
+  "runtime": "LM Studio",
+  "runtimeVersion": "0.4.28+2",
+  "engine": "mlx-llm-mac-arm64-apple-metal-advsimd 1.14.0",
+  "contextLength": 32768,
+  "sampling": {
+    "temperature": 1,
+    "top_k": 64,
+    "top_p": 0.95
+  },
+  "reasoning": "on",
+  "hardware": "Apple M4 Max, 64 GB, macOS 27",
+  "notes": "lms load --parallel 1, via local hub entry local/gemma-4-31b-mlx copied from catalog google/gemma-4-31b (thinking on, thought channel parsed)."
+}

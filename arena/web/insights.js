@@ -1,0 +1,192 @@
+// Overall insights: what every rated game says, across all runs.
+'use strict';
+
+(function () {
+  const { h } = window.SAA;
+  const num = (v, d = 2) => (v == null ? '—' : Number(v).toFixed(d));
+  const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
+  const signed = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`;
+
+  const table = (head, rows) =>
+    h('div', { class: 'table-wrap' },
+      h('table', null,
+        h('thead', null, h('tr', null, head.map(([t, n]) => h('th', { class: n ? 'num' : null }, t)))),
+        h('tbody', null, rows)));
+
+  const KINDS = {
+    strengths: 'What each model is good at',
+    clues: 'Giving clues',
+    guessing: 'Guessing',
+    game: 'How games are won',
+    teamwork: 'Same model vs a different partner',
+    thinking: 'What more thinking buys',
+    boards: 'Boards',
+    caution: 'How much to trust this',
+  };
+
+  // Clue-giving and guessing rated apart. Shown only for models whose split
+  // rests on mixed-team games; for the rest it would be an assumption.
+  const rolesSection = (roles) => {
+    if (!roles) return null;
+    const rows = roles.configs.filter((c) => c.separated);
+    const span = (v, lo, hi) => [signed(v), h('span', { class: 'muted small' }, ` (${signed(lo)} to ${signed(hi)})`)];
+    return [
+      h('h2', null, 'Clue-giving and guessing, rated apart'),
+      h('p', { class: 'muted small' },
+        'A team rating cannot say whether a model wins by its clues or by its guesses. ',
+        h('strong', null, 'Mixed teams'), ' (one model’s clues, another’s guesses) can: they show how models differ as clue-givers and how they differ as guessers. ',
+        'Read each column on its own. Points are Elo-scaled and relative to the average of the models listed in the same group; a model’s two columns are not comparable with each other. ',
+        `A model needs ${roles.minMixedGames} mixed-team games to be listed.`),
+      rows.length === 0
+        ? h('p', { class: 'muted' }, `No model has played ${roles.minMixedGames} mixed-team games yet, so nothing can be separated.`)
+        : table(
+            [['Model'], ['Clue-giving', 1], ['Guessing', 1], ['Mixed-team games', 1]],
+            [...rows].sort((a, b) => a.group - b.group || b.clue - a.clue).map((c) => h('tr', null,
+              h('td', { class: 'team' }, c.label,
+                new Set(rows.map((r) => r.group)).size > 1 && h('span', { class: 'badge' }, `group ${c.group + 1}`)),
+              h('td', { class: 'num' }, span(c.clue, c.clueLow, c.clueHigh)),
+              h('td', { class: 'num' }, span(c.guess, c.guessLow, c.guessHigh)),
+              h('td', { class: 'num' }, c.mixedGames)))),
+    ];
+  };
+
+  // Clue quality on the position bank: one table per comparable group of
+  // runs (same bank, same positions, same guessing panel).
+  const positionsSection = (runs) => {
+    if (!runs || runs.length === 0) return null;
+    const groups = new Map();
+    for (const r of runs) {
+      // The newest run of a config stands for it.
+      const g = groups.get(r.group) || groups.set(r.group, new Map()).get(r.group);
+      if (!g.has(r.config.id)) g.set(r.config.id, r);
+    }
+    return [
+      h('h2', null, 'Clue quality on fixed positions'),
+      h('p', { class: 'muted small' },
+        'Every model here was asked for a clue from the same frozen mid-game positions, and the same panel of models guessed each clue. ',
+        'Only the clue-giver differs between rows, so this isolates clue quality in a way whole games cannot. It says nothing about guessing or about winning games. ',
+        'A clue is scored on the guesses made under it — as many reveals as its number. “Net” is own agents found minus opponent agents handed over. ',
+        'The panel may then take the one extra guess the rules allow, for a word an earlier clue pointed at; that is shown apart and counts for nothing else.'),
+      [...groups.values()].map((g) => {
+        const rows = [...g.values()].sort((a, b) => (b.summary.netPerClue ?? -9) - (a.summary.netPerClue ?? -9));
+        const first = rows[0];
+        return [
+          h('p', { class: 'muted small' },
+            `Bank ${first.bank.id}: ${first.bank.positions}${first.bank.positions < first.bank.of ? ` of ${first.bank.of}` : ''} positions. `,
+            `Guessing panel: ${first.panel.map((p) => p.label).join(' and ')}.`),
+          table(
+            [['Clue-giver'], ['Asks for', 1], ['Found per clue', 1], ['Net per clue', 1], ['Delivered in full', 1],
+             ['Targets found', 1], ['Bad turns', 1], ['Assassin', 1], ['No legal clue', 1], ['Panel took the extra guess', 1]],
+            rows.map((r) => h('tr', null,
+              h('td', { class: 'team' }, r.config.label),
+              h('td', { class: 'num' }, num(r.summary.askedPerClue)),
+              h('td', { class: 'num' }, num(r.summary.foundPerClue)),
+              h('td', { class: 'num' }, num(r.summary.netPerClue)),
+              h('td', { class: 'num' }, pct(r.summary.deliveredInFull)),
+              h('td', { class: 'num' }, pct(r.summary.targetsFound)),
+              h('td', { class: 'num', title: 'Guessing turns that revealed an opponent agent or the assassin' }, pct(r.summary.badTurnRate)),
+              h('td', { class: 'num' }, pct(r.summary.assassinRate)),
+              h('td', { class: 'num' }, r.summary.noClue),
+              h('td', { class: 'num', title: 'Not part of the clue’s score' }, pct(r.summary.extraGuessRate))))),
+        ];
+      }),
+    ];
+  };
+
+  window.SAA.views.insights = () => {
+    const o = window.SAA.index.overall;
+    if (!o || o.ratedGames === 0) {
+      return h('div', null, h('h1', null, 'Insights'), h('p', { class: 'muted' }, 'No rated games yet.'));
+    }
+    const groups = Object.keys(KINDS)
+      .map((k) => [k, o.findings.filter((f) => f.kind === k)])
+      .filter(([, list]) => list.length);
+
+    return h('div', null,
+      h('h1', null, 'Insights'),
+      h('p', { class: 'muted' },
+        `What all ${o.ratedGames} rated games say — across every run, not just the latest. `,
+        `Updated on days that bring new games; last updated ${o.asOf}.`),
+
+      groups.map(([kind, list]) => [
+        h('h2', null, KINDS[kind]),
+        h('div', { class: 'insights' }, list.map((f) => h('div', { class: 'card insight' }, f.text))),
+      ]),
+
+      h('h2', null, 'By role'),
+      h('p', { class: 'muted small' },
+        'A model that gives sharp clues is not necessarily one that guesses well. ',
+        '“Agents per clue” is what a spymaster’s clues actually delivered; compare it with what they asked for. ',
+        '“Guesses on target” is the share of its team’s guesses that hit a word the spymaster named in its reasoning ',
+        '(same-model teams, clues whose named words match the number). “Stops early” is the share of clues for 2 or more ',
+        'where the operative stopped with every guess right and guesses unused.'),
+      table(
+        [['Model'], ['Clues', 1], ['Asks for', 1], ['Agents per clue', 1], ['Guesses', 1],
+         ['Guesses on target', 1], ['Guess accuracy', 1], ['First guess right', 1], ['Stops early', 1],
+         ['Assassin reveals', 1], ['Agents handed to opponent', 1], ['Forfeited turns', 1]],
+        o.models.map((m) => h('tr', null,
+          h('td', { class: 'team' }, m.label),
+          h('td', { class: 'num' }, m.asSpymaster.clues),
+          h('td', { class: 'num' }, num(m.asSpymaster.avgClueNumber)),
+          h('td', { class: 'num' }, num(m.asSpymaster.agentsPerClue)),
+          h('td', { class: 'num' }, m.asOperative.guesses),
+          h('td', { class: 'num' }, pct(m.asSpymaster.onTarget)),
+          h('td', { class: 'num' }, pct(m.asOperative.accuracy)),
+          h('td', { class: 'num' }, pct(m.asOperative.firstGuessAccuracy)),
+          h('td', { class: 'num' }, pct(m.asOperative.stopsEarly)),
+          h('td', { class: 'num' }, m.asOperative.assassinReveals),
+          h('td', { class: 'num' }, m.asOperative.agentsGivenToOpponent),
+          h('td', { class: 'num' }, m.asSpymaster.forfeits + m.asOperative.forfeits)))),
+
+      (o.clueSizes || []).length > 0 && [
+        h('h2', null, 'Clue size'),
+        h('p', { class: 'muted small' }, 'What a clue for each number actually delivered, across every model.'),
+        table(
+          [['Number'], ['Clues', 1], ['Agents found per clue', 1], ['Delivered in full', 1], ['Turn ended on a wrong guess', 1]],
+          o.clueSizes.map((c) => h('tr', null,
+            h('td', null, `${c.number}${c.orMore ? '+' : ''}`),
+            h('td', { class: 'num' }, c.clues),
+            h('td', { class: 'num' }, num(c.foundPerClue)),
+            h('td', { class: 'num' }, pct(c.deliveredInFull)),
+            h('td', { class: 'num' }, pct(c.endedOnMiss))))),
+      ],
+
+      rolesSection(window.SAA.index.roles),
+      positionsSection(window.SAA.index.positions),
+
+      h('h2', null, 'Mixed teams'),
+      o.teamwork.length === 0
+        ? h('p', { class: 'muted' }, 'No mixed team has been rated alongside both of its same-model counterparts yet.')
+        : [
+            h('p', { class: 'muted small' },
+              'Synergy is a mixed team’s Elo minus the average of the two same-model teams it is built from. ',
+              'Positive means the pair is better than its parts. “Within error” means the mixed team’s ',
+              'interval still contains that average. Clue figures describe the pair: a clue only counts for what its operative found.'),
+            table(
+              [['Clues from'], ['Guesses from'], ['Team Elo', 1], ['Clue-giver alone', 1], ['Guesser alone', 1], ['Synergy', 1], ['Games', 1]],
+              o.teamwork.map((t) => h('tr', null,
+                h('td', { class: 'team' }, t.spymaster),
+                h('td', { class: 'team' }, t.operative),
+                h('td', { class: 'num elo' }, Math.round(t.elo)),
+                h('td', { class: 'num' }, Math.round(t.spymasterAloneElo)),
+                h('td', { class: 'num' }, Math.round(t.operativeAloneElo)),
+                h('td', { class: 'num' }, signed(t.synergy),
+                  t.settled === false && h('span', { class: 'badge warn' }, 'within error')),
+                h('td', { class: 'num' }, t.games, t.early && h('span', { class: 'badge warn' }, 'early'))))),
+          ],
+
+      h('h2', null, 'Boards'),
+      h('p', { class: 'muted small' },
+        'Colour skew is the share of decisive games won by the more successful colour. Teams swap colours in every pairing, ',
+        'so a value far above 50% means the board — not the players — is deciding.'),
+      table(
+        [['Board'], ['Games', 1], ['Ended on the assassin', 1], ['Avg turns', 1], ['Colour skew', 1], ['First mover won', 1]],
+        o.boards.map((b) => h('tr', null,
+          h('td', { class: 'mono' }, b.board),
+          h('td', { class: 'num' }, b.games),
+          h('td', { class: 'num' }, pct(b.assassinRate)),
+          h('td', { class: 'num' }, num(b.avgTurns, 1)),
+          h('td', { class: 'num' }, pct(b.colourSkew)),
+          h('td', { class: 'num' }, `${b.starterWins}/${b.red + b.blue}`)))));
+  };
+})();

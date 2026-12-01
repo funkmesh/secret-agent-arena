@@ -349,12 +349,13 @@ APP_ID=$(az ad app create --display-name secret-agent-arena-ci-publish \
 az ad sp create --id "$APP_ID"
 
 # Trust exactly one thing: this repo's arena-production environment.
-# The subject carries GitHub's numeric owner and repository ids. That is the
-# form this repository's identity tokens use; a credential written without
-# them (repo:funkmesh/secret-agent-arena:environment:...) fails sign-in with
-# AADSTS700213. The "Sign in to Azure" step logs the subject it presented.
+# The subject carries the owner's and the repository's numeric ids: GitHub
+# issues that form to every repository created after 2026-07-15. The older
+# form (repo:funkmesh/secret-agent-arena:...) is refused with AADSTS700213.
+# Read the prefix GitHub actually uses with:
+#   gh api repos/funkmesh/secret-agent-arena/actions/oidc/customization/sub --jq .sub_claim_prefix
 az ad app federated-credential create --id "$APP_ID" --parameters '{
-  "name": "github-arena-production",
+  "name": "github-secret-agent-arena-production",
   "issuer": "https://token.actions.githubusercontent.com",
   "subject": "repo:funkmesh@42812348/secret-agent-arena@1477109845:environment:arena-production",
   "audiences": ["api://AzureADTokenExchange"]

@@ -63,11 +63,19 @@ One-time setup, by an organization admin in the Claude Console:
    choose **Connect workload**, then **GitHub Actions**.
 2. Match only this repository's default branch:
    - subject `repo:funkmesh@42812348/secret-agent-arena@1477109845:ref:refs/heads/main`
-     (this repository's identity tokens carry GitHub's numeric owner and
-     repository ids in the subject; the form without them does not match)
    - audience `https://api.anthropic.com`
-   - claim `repository_owner` = `funkmesh`
    - scope `workspace:developer`, in the workspace whose spend limit should apply
+
+   The subject carries the owner's and the repository's numeric ids. GitHub
+   issues this form to every repository created after 2026-07-15, and this one
+   was. A rule written in the older form
+   (`repo:funkmesh/secret-agent-arena:...`) matches nothing. The ids already
+   pin the owner, so no extra claim is needed. To read the prefix GitHub
+   actually uses:
+
+   ```bash
+   gh api repos/funkmesh/secret-agent-arena/actions/oidc/customization/sub --jq .sub_claim_prefix
+   ```
 3. Store the identifiers it gives you as repository variables. They are not
    secrets:
 

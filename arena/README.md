@@ -121,10 +121,18 @@ teams stay unrated.
 A rating is only meaningful relative to what it was earned on, so every
 leaderboard is scoped to exactly one **eval set** and one **harness version**.
 
+An **arena version** ties the two together (`eval/src/arena/versions.dart`):
+naming a set picks its harness, and the site shows each version on its own tab.
+
+| Version | Harness | Eval sets | What is distinctive |
+|---|---|---|---|
+| `v1` | `arena-v1` | `small-v1`, `medium-v1`, `large-v1` | The operative commits its whole list of guesses in one move. |
+| `v2` | `arena-v2` | `small-v2` | One card at a time, public history, declared targets, screened boards. See [Version 2](#version-2). |
+
 | Constant | What it pins | How it is enforced |
 |---|---|---|
 | Eval set | The boards (words, hidden key, who starts) | `eval/sets/MANIFEST.json` SHA-256 pins, checked in `test/arena_sets_test.dart` |
-| Harness version | Prompts, retry/repair policy, turn limits, outcome rules | Version + content hash stamped on every game record *(PR 2)* |
+| Harness version | Prompts, retry/repair policy, turn limits, outcome rules | Id + content hash stamped on every game record; golden hashes in `test/arena_harness_test.dart` and `test/arena_harness_v2_test.dart` |
 
 Neither is ever edited in place. New boards ship as `small-v2`; a prompt change
 ships as a new harness version. Old leaderboards stay valid.
@@ -136,9 +144,10 @@ ships as a new harness version. Old leaderboards stay valid.
 | `small-v1` | 10 | 20 | about ±150 Elo |
 | `medium-v1` | 30 | 60 | about ±90 Elo |
 | `large-v1` | 100 | 200 | about ±50 Elo |
+| `small-v2` | 10 | 20 | about ±150 Elo |
 
 Each board is played twice per pairing with the sides swapped, cancelling the
-first-move edge. The sets are **nested** (small ⊂ medium ⊂ large): a game on a
+first-move edge. The v1 sets are **nested** (small ⊂ medium ⊂ large): a game on a
 shared board counts toward every set containing it, so a large run also rates
 the team on small and medium. Boards may be replayed any number of times —
 models are nondeterministic, and every replay is another rated game.
@@ -151,6 +160,55 @@ so it is continuous with every pre-arena report.
 boards it refuses, whatever flags it is given. The pins also live as literals in
 `test/arena_sets_test.dart`, so rewriting a set and its manifest together still
 fails CI.
+
+### Version 2
+
+v2 changes how a game is played, so it is a new harness (`arena-v2`,
+`eval/src/arena/harness_v2.dart`) on new boards, with its own leaderboard. The
+evidence for each change is in
+`eval/reports/insights-brainstorm-2026-11-29.md`.
+
+- **One card at a time.** The operative reveals a card, is told what it was,
+  and is asked again: another card, or stop. Each decision is its own call.
+- **Public history.** Both roles see every earlier clue, number and reveal by
+  both teams, so the extra guess has something to act on.
+- **Neutral guessing guidance.** The prompt states the rules and what each
+  choice risks. It no longer tells operatives to stop while ahead.
+- **Declared targets.** With each clue the spymaster names the words of its own
+  the clue points at, exactly as many as the number. They are private during
+  the game (the operative prompt is built from the public history alone) and
+  published with the record.
+- **Screened boards.** `eval/bin/screen_boards.dart` probes each candidate
+  board's opening clue for both colours with a small panel and rejects a board
+  where one colour starts clearly ahead. The probes behind `small-v2` are in
+  `eval/sets/MANIFEST.json` under `small-v2.screening`, and written up in
+  `eval/reports/arena-v2-board-screen-2026-11-29.md`.
+
+```bash
+dart run eval/bin/arena_run.dart --set small-v2 --teams bot:careful,bot:p50
+```
+
+**The v2 wording is not frozen yet.** `harness_v2.dart` may still be re-pinned
+while no rated v2 game is published. Publishing the first one freezes it: after
+that, a wording change is harness v3. The six smoke games of 2026-11-29
+(`eval/reports/arena-v2-smoke-2026-11-29.md`) were deliberately not published.
+
+### The position bank
+
+Whole games are a noisy way to compare clue-givers. The position bank
+(`eval/bin/position_bank.dart`, `eval/positions/bank-v1.json`) asks every config
+for a clue at the same 200 frozen mid-game positions, and a fixed panel of
+operatives guesses each clue under the v2 loop. Runs are comparable only when
+they share a bank, a panel and a harness. It complements the ratings; it says
+nothing about guessing skill or tempo.
+
+```bash
+dart run eval/bin/position_bank.dart run --bank bank-v1 --config opus5-high \
+    --panel opus55-high,openai:gpt-6.2-astra@medium --out eval/results/positions
+```
+
+A run is published like a game run: dispatch `arena-publish.yml` with its
+eval run id.
 
 ### Ratings
 
@@ -291,10 +349,14 @@ APP_ID=$(az ad app create --display-name secret-agent-arena-ci-publish \
 az ad sp create --id "$APP_ID"
 
 # Trust exactly one thing: this repo's arena-production environment.
+# The subject carries GitHub's numeric owner and repository ids. That is the
+# form this repository's identity tokens use; a credential written without
+# them (repo:funkmesh/secret-agent-arena:environment:...) fails sign-in with
+# AADSTS700213. The "Sign in to Azure" step logs the subject it presented.
 az ad app federated-credential create --id "$APP_ID" --parameters '{
   "name": "github-arena-production",
   "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:funkmesh/secret-agent-arena:environment:arena-production",
+  "subject": "repo:funkmesh@42812348/secret-agent-arena@1477109845:environment:arena-production",
   "audiences": ["api://AzureADTokenExchange"]
 }'
 

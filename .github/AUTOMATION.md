@@ -62,7 +62,9 @@ One-time setup, by an organization admin in the Claude Console:
 1. Open **Workload identity** (`platform.claude.com/settings/workload-identity-federation`),
    choose **Connect workload**, then **GitHub Actions**.
 2. Match only this repository's default branch:
-   - subject `repo:funkmesh/secret-agent-arena:ref:refs/heads/main`
+   - subject `repo:funkmesh@42812348/secret-agent-arena@1477109845:ref:refs/heads/main`
+     (this repository's identity tokens carry GitHub's numeric owner and
+     repository ids in the subject; the form without them does not match)
    - audience `https://api.anthropic.com`
    - claim `repository_owner` = `funkmesh`
    - scope `workspace:developer`, in the workspace whose spend limit should apply

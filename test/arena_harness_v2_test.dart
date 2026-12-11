@@ -28,7 +28,7 @@ import '../eval/src/boards.dart';
 
 /// Golden fingerprint of harness v2. See the file header before touching this.
 const _v2Fingerprint =
-    'c3390f97dc52c61980c0ce377add75e9e419f9490f7d1b818f4ac46728378832';
+    'a423e93cf9de85d19a7daf753b90ab38406c0f7045b3af57e477f5d1ac23d611';
 
 const _red = ['APPLE', 'BREAD', 'CHAIR', 'DOOR', 'EAGLE', 'FLAME', 'GRAPE', 'HOUSE', 'IGLOO'];
 const _blue = ['JUICE', 'KNIFE', 'LEMON', 'MOUSE', 'NURSE', 'OCEAN', 'PIANO', 'QUEEN'];
@@ -229,7 +229,7 @@ void main() {
         'There is no zero clue, no unlimited clue and no pass.',
         'exactly as many as the number',
         'wins, whichever team revealed them',
-        'A proper noun (a real name of a person,\n   place, brand and so on) is allowed if it is one word.',
+        'A proper noun (the name of a person,\n   place, brand and so on) is allowed if it is one word.',
         'There are 25 cards: 9 belong to the team that moves first, 8 to the other team, 7 are '
             'bystanders and 1 is the assassin.',
         'giving again a\nclue word that was just rejected ends them at once',

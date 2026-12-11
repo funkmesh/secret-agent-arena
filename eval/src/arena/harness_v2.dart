@@ -292,7 +292,7 @@ A game with no winner after $maxTurns turns is a draw.
 
 === LEGAL-CLUE RULES ===
 1. The clue is EXACTLY ONE word: letters only. No spaces, no hyphens, no compound or
-   made-up words, no digits, no punctuation. A proper noun (a real name of a person,
+   made-up words, no digits, no punctuation. A proper noun (the name of a person,
    place, brand and so on) is allowed if it is one word.
 2. The clue must relate to the MEANING of the words, never their spelling, sound,
    position on the table, rhyme, or number of letters.
@@ -368,7 +368,7 @@ A game with no winner after $maxTurns turns is a draw.
   at most that many cards plus one this turn. The extra reveal exists so that a word an
   EARLIER clue pointed at, and that is still hidden, can be picked up now.
 - A clue is one word, about the MEANING of the words it points at. It may be a proper noun
-  (a real name of a person, place, brand and so on).
+  (the name of a person, place, brand and so on).
 - Every clue and every reveal so far, by both teams, is listed for you. The opponent's
   clues are information too.
 - How much risk to take is yours to judge. Stopping gives up the chance to find another

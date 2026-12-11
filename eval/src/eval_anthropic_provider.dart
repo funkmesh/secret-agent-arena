@@ -105,6 +105,15 @@ class EvalAnthropicProvider implements LlmProvider {
   /// Cumulative usage across all calls made through this provider.
   final UsageTotals usage = UsageTotals();
 
+  /// How long a cached system prompt lives: null for the API's five minutes,
+  /// or `1h`. Five minutes is enough when a config's calls are a minute or so
+  /// apart, as they are against standard-tier opponents; an opponent on a
+  /// slow discounted tier can stretch the gap past it.
+  final String? cacheTtl;
+
+  /// Hashes of the system prompts already sent (see the request body).
+  final Set<int> _sentBefore = {};
+
   /// Pass [credentials], or [apiKey] as shorthand for a plain API key.
   EvalAnthropicProvider({
     required this.config,
@@ -115,6 +124,7 @@ class EvalAnthropicProvider implements LlmProvider {
     this.maxRetries = 5,
     this.honorRequestedMaxTokens = false,
     this.timeout = const Duration(seconds: 120),
+    this.cacheTtl,
     http.Client? client,
   })  : assert((apiKey == null) != (credentials == null),
             'pass exactly one of apiKey and credentials'),
@@ -136,6 +146,7 @@ class EvalAnthropicProvider implements LlmProvider {
         .where((m) => m.role == ChatRole.system)
         .map((m) => m.content)
         .toList();
+    final system = systemParts.isEmpty ? null : systemParts.join('\n\n');
     final turns = [
       for (final m in messages.where((m) => m.role != ChatRole.system))
         {
@@ -151,18 +162,28 @@ class EvalAnthropicProvider implements LlmProvider {
           : config.maxTokens,
       'stream': true,
       'messages': turns,
-      // The system prompt is the same on every call a config makes in a
-      // role, so it is marked cacheable: later calls read it at the cache
-      // rate. This changes the bill, not the prompt. A model whose minimum
-      // cacheable length the prompt does not reach ignores the marker.
-      if (systemParts.isNotEmpty)
-        'system': [
-          {
-            'type': 'text',
-            'text': systemParts.join('\n\n'),
-            'cache_control': {'type': 'ephemeral'},
-          }
-        ],
+      // A system prompt this provider has sent before is marked cacheable, so
+      // later calls read it at the cache rate. This changes the bill, not the
+      // prompt: an unmarked prompt goes as the plain string it always was.
+      //
+      // Only a REPEATED prompt is marked, because writing to the cache costs
+      // more than a plain read. Harness v2's system prompt is the same all
+      // run, so it is marked from its second call on; harness v1's carries
+      // the position, never repeats, and is never marked. A model whose
+      // minimum cacheable length the prompt does not reach ignores the marker.
+      if (system != null)
+        'system': _sentBefore.add(system.hashCode)
+            ? system
+            : [
+                {
+                  'type': 'text',
+                  'text': system,
+                  'cache_control': {
+                    'type': 'ephemeral',
+                    'ttl': ?cacheTtl,
+                  },
+                }
+              ],
     };
 
     if (config.effortParam != null) {

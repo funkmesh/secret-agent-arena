@@ -119,6 +119,60 @@ EvalAnthropicProvider _provider(
     );
 
 void main() {
+  group('prompt cache', () {
+    Future<List<Object?>> systems(List<String> prompts, {String? ttl}) async {
+      final sent = <Object?>[];
+      final provider = EvalAnthropicProvider(
+        config: _sonnetHigh,
+        apiKey: 'test-key',
+        cacheTtl: ttl,
+        client: MockClient.streaming((req, _) async {
+          sent.add((jsonDecode((req as http.Request).body) as Map)['system']);
+          return _streamOk(_sse(_goodEvents()));
+        }),
+      );
+      for (final prompt in prompts) {
+        await provider.complete(
+            [ChatMessage.system(prompt), const ChatMessage.user('go')]);
+      }
+      return sent;
+    }
+
+    Map<String, dynamic> marked(String text, [String? ttl]) => {
+          'type': 'text',
+          'text': text,
+          'cache_control': {'type': 'ephemeral', 'ttl': ?ttl},
+        };
+
+    test('a repeated system prompt is marked cacheable from its second call',
+        () async {
+      expect(await systems(['rules', 'rules', 'rules']), [
+        'rules',
+        [marked('rules')],
+        [marked('rules')],
+      ]);
+    });
+
+    test('a prompt that never repeats (harness v1) is never marked', () async {
+      expect(await systems(['turn 1', 'turn 2', 'turn 3']),
+          ['turn 1', 'turn 2', 'turn 3']);
+    });
+
+    test('each distinct prompt is tracked on its own (red and blue)', () async {
+      expect(await systems(['red', 'blue', 'red', 'blue']), [
+        'red',
+        'blue',
+        [marked('red')],
+        [marked('blue')],
+      ]);
+    });
+
+    test('the lifetime asked for is sent', () async {
+      expect((await systems(['rules', 'rules'], ttl: '1h')).last,
+          [marked('rules', '1h')]);
+    });
+  });
+
   test('streams the request and assembles text/thinking/usage from SSE',
       () async {
     late Map<String, dynamic> sent;
@@ -144,15 +198,8 @@ void main() {
     expect(sent['thinking'], {'type': 'adaptive', 'display': 'summarized'});
     expect(sent['output_config'], {'effort': 'high'});
     expect(sent.containsKey('temperature'), isFalse);
-    // One cacheable block: the system prompt repeats on every call, so later
-    // calls read it at the cache rate. The text itself is unchanged.
-    expect(sent['system'], [
-      {
-        'type': 'text',
-        'text': 'sys',
-        'cache_control': {'type': 'ephemeral'},
-      }
-    ]);
+    // A system prompt not sent before goes as the plain string.
+    expect(sent['system'], 'sys');
     expect(sentReq.headers['x-api-key'], 'test-key');
 
     expect(res.content, '{"word":"RIVER","count":2}');

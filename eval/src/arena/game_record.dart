@@ -36,6 +36,13 @@ class ArenaCall {
   final int? inputTokens;
   final int? outputTokens;
 
+  /// Of [inputTokens], how many the provider read from its prompt cache and
+  /// how many it wrote to it; and the processing tier it reported. They say
+  /// what a call was billed, not how it was played. Null when not reported.
+  final int? cachedInputTokens;
+  final int? cacheWriteTokens;
+  final String? serviceTier;
+
   /// Set when the call itself failed: the provider's message.
   final String? error;
 
@@ -55,6 +62,9 @@ class ArenaCall {
     required this.latencyMs,
     this.inputTokens,
     this.outputTokens,
+    this.cachedInputTokens,
+    this.cacheWriteTokens,
+    this.serviceTier,
     this.error,
     this.fault,
     this.step,
@@ -68,6 +78,9 @@ class ArenaCall {
         latencyMs: latencyMs,
         inputTokens: inputTokens,
         outputTokens: outputTokens,
+        cachedInputTokens: cachedInputTokens,
+        cacheWriteTokens: cacheWriteTokens,
+        serviceTier: serviceTier,
         error: error,
         fault: fault,
         step: step,
@@ -82,6 +95,9 @@ class ArenaCall {
         'latencyMs': latencyMs,
         if (inputTokens != null) 'inputTokens': inputTokens,
         if (outputTokens != null) 'outputTokens': outputTokens,
+        if (cachedInputTokens != null) 'cachedInputTokens': cachedInputTokens,
+        if (cacheWriteTokens != null) 'cacheWriteTokens': cacheWriteTokens,
+        if (serviceTier != null) 'serviceTier': serviceTier,
         if (error != null) 'error': error,
         if (fault != null) 'fault': fault,
       };

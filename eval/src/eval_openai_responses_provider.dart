@@ -115,8 +115,12 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
         final res = await _post(body);
         final reply = parseResponse(res);
         usage.add({
-          'input_tokens': reply.inputTokens ?? 0,
+          // OpenAI's input count includes the cached tokens; the totals keep
+          // the two apart.
+          'input_tokens':
+              (reply.inputTokens ?? 0) - (reply.cachedInputTokens ?? 0),
           'output_tokens': reply.outputTokens ?? 0,
+          'cache_read_input_tokens': reply.cachedInputTokens ?? 0,
         }, latencyMs: DateTime.now().difference(startedAt).inMilliseconds);
         return reply;
       } on LlmException catch (e) {
@@ -235,12 +239,18 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
     final reasoning =
         (rawReasoning.isNotEmpty ? rawReasoning : summaries).join('\n\n');
     final u = json['usage'];
+    final inputDetails = u is Map ? u['input_tokens_details'] : null;
     return LlmResponse(
       content: content,
       reasoning: reasoning.isEmpty ? null : reasoning,
       raw: res.body,
       inputTokens: u is Map ? (u['input_tokens'] as num?)?.toInt() : null,
       outputTokens: u is Map ? (u['output_tokens'] as num?)?.toInt() : null,
+      cachedInputTokens: inputDetails is Map
+          ? (inputDetails['cached_tokens'] as num?)?.toInt()
+          : null,
+      serviceTier:
+          json['service_tier'] is String ? json['service_tier'] as String : null,
     );
   }
 

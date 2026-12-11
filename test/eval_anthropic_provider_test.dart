@@ -144,7 +144,15 @@ void main() {
     expect(sent['thinking'], {'type': 'adaptive', 'display': 'summarized'});
     expect(sent['output_config'], {'effort': 'high'});
     expect(sent.containsKey('temperature'), isFalse);
-    expect(sent['system'], 'sys');
+    // One cacheable block: the system prompt repeats on every call, so later
+    // calls read it at the cache rate. The text itself is unchanged.
+    expect(sent['system'], [
+      {
+        'type': 'text',
+        'text': 'sys',
+        'cache_control': {'type': 'ephemeral'},
+      }
+    ]);
     expect(sentReq.headers['x-api-key'], 'test-key');
 
     expect(res.content, '{"word":"RIVER","count":2}');

@@ -54,6 +54,9 @@ class UsageTotals {
         (usage['cache_creation_input_tokens'] as num?)?.toInt() ?? 0;
   }
 
+  /// List-price cost: every input token at the input rate, cached or not.
+  /// What a run is billed can be lower; the cache counts are kept so that can
+  /// be worked out.
   double costUsd(EvalConfig c) =>
       (inputTokens + cacheReadTokens + cacheWriteTokens) / 1e6 *
           c.inputPricePerMTok +
@@ -148,7 +151,18 @@ class EvalAnthropicProvider implements LlmProvider {
           : config.maxTokens,
       'stream': true,
       'messages': turns,
-      if (systemParts.isNotEmpty) 'system': systemParts.join('\n\n'),
+      // The system prompt is the same on every call a config makes in a
+      // role, so it is marked cacheable: later calls read it at the cache
+      // rate. This changes the bill, not the prompt. A model whose minimum
+      // cacheable length the prompt does not reach ignores the marker.
+      if (systemParts.isNotEmpty)
+        'system': [
+          {
+            'type': 'text',
+            'text': systemParts.join('\n\n'),
+            'cache_control': {'type': 'ephemeral'},
+          }
+        ],
     };
 
     if (config.effortParam != null) {
@@ -394,6 +408,11 @@ class EvalAnthropicProvider implements LlmProvider {
       raw: rawEvents.toString(),
       inputTokens: input.isEmpty ? null : input.reduce((a, b) => a + b),
       outputTokens: tokens('output_tokens'),
+      cachedInputTokens: tokens('cache_read_input_tokens'),
+      cacheWriteTokens: tokens('cache_creation_input_tokens'),
+      serviceTier: usageJson['service_tier'] is String
+          ? usageJson['service_tier'] as String
+          : null,
     );
   }
 

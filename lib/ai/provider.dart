@@ -68,12 +68,25 @@ class LlmResponse {
   final int? inputTokens;
   final int? outputTokens;
 
+  /// How many of [inputTokens] the provider read from its prompt cache, and
+  /// how many it wrote to it. Both are INCLUDED in [inputTokens]; providers
+  /// bill them at their own rates. Null means "not reported".
+  final int? cachedInputTokens;
+  final int? cacheWriteTokens;
+
+  /// The processing tier the provider says it used (`default`, `flex`, …),
+  /// when it says.
+  final String? serviceTier;
+
   const LlmResponse({
     required this.content,
     this.reasoning,
     this.raw = '',
     this.inputTokens,
     this.outputTokens,
+    this.cachedInputTokens,
+    this.cacheWriteTokens,
+    this.serviceTier,
   });
 }
 

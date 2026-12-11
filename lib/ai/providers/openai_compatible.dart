@@ -150,6 +150,10 @@ class OpenAiCompatibleProvider implements LlmProvider {
         raw: res.body,
         inputTokens: usage is Map ? (usage['prompt_tokens'] as num?)?.toInt() : null,
         outputTokens: usage is Map ? outputTokensFrom(usage) : null,
+        cachedInputTokens: usage is Map ? cachedTokensFrom(usage) : null,
+        serviceTier: json['service_tier'] is String
+            ? json['service_tier'] as String
+            : null,
       );
     } on LlmException {
       rethrow;
@@ -166,6 +170,13 @@ class OpenAiCompatibleProvider implements LlmProvider {
   /// the thinking visible only in `total_tokens`. Taking the larger of the two
   /// readings is right for both: where reasoning is already included,
   /// `total_tokens - prompt_tokens` equals `completion_tokens`.
+  /// Prompt tokens served from the provider's cache
+  /// (`prompt_tokens_details.cached_tokens`), when reported.
+  static int? cachedTokensFrom(Map usage) {
+    final details = usage['prompt_tokens_details'];
+    return details is Map ? (details['cached_tokens'] as num?)?.toInt() : null;
+  }
+
   static int? outputTokensFrom(Map usage) {
     final completion = (usage['completion_tokens'] as num?)?.toInt();
     final total = (usage['total_tokens'] as num?)?.toInt();

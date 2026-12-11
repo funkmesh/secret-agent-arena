@@ -1,0 +1,84 @@
+# Hand entries for tool/build_clue_families.py. One deck word per line:
+#
+#   CARD ! part ...   the card is a compound of these parts: ban each part, its
+#                     forms, and everything derived from the part
+#   CARD + word ...   also ban this word and its regular forms
+#   CARD - word ...   never ban this word (overrides every source)
+#
+# When in doubt, leave a word out: an unlisted clue is allowed.
+
+# Compound cards and their parts.
+HORSESHOE ! horse shoe
+SNOWMAN ! snow man
+SKYSCRAPER ! sky scraper
+SKYSCRAPER + scrape
+SUPERHERO ! super hero
+UNDERTAKER ! under taker
+UNDERTAKER + undertake undertaking take
+HOLLYWOOD ! holly wood
+MICROSCOPE + micro scope
+TELESCOPE + tele scope
+
+# Cards derived from a shorter word: ban the base.
+CONDUCTOR + conduct
+FIGHTER + fight fought
+LAWYER + law
+MILLIONAIRE + million
+PRINCESS + prince
+RULER + rule
+SCIENTIST + science
+SERVER + serve
+SMUGGLER + smuggle
+TEACHER + teach taught
+WASHER + wash
+
+# Cards that are plurals.
+ALPS + alp
+HIMALAYAS + himalaya
+PANTS + pant
+
+# Plain forms the dictionary lists elsewhere than under "Derived terms".
+ICE + icy
+HORSE + unhorse
+HORSESHOE + unhorse
+AFRICA + african
+AMERICA + american
+AUSTRALIA + australian
+CANADA + canadian
+EGYPT + egyptian
+EUROPE + european
+INDIA + indian
+MEXICO + mexican
+
+# Removed after reading the table: the dictionary lists these, but the
+# everyday word of that spelling is a different word, or comes from elsewhere.
+APPLE - apply
+ARM - army
+BEAR - bare bore
+BOW - bower
+BUCK - buckram buckwheat
+BUG - bugger
+CAP - recap
+CAST - castor castling
+COVER - recover
+DATE - mandate
+FALL - fell
+FAN - fen
+HAWK - hawker
+IRON - irony
+JET - jetty
+PAN - pen
+PRESS - express suppress repress
+RING - rung coring
+ROSE - rosemary
+SHIP - dogship knightship rivalship twinship
+SKYSCRAPER - skier skied
+SNOWMAN - mandate
+SPELL - spelt
+STAR - starboard
+STATE - prostate
+STRIKE - stroke strake
+TUBE - tuber
+WAVE - waver
+WELL - best better
+WIND - wound

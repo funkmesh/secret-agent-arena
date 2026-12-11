@@ -80,11 +80,18 @@ class GameEngine {
   /// Validates: correct phase, non-empty single word, count in range, and that
   /// the clue word does not appear on the board (case-insensitive, and not a
   /// sub/superstring of any unrevealed word — the standard restriction).
-  static GameState giveClue(GameState state, Clue clue) {
+  ///
+  /// [wordRuleApplied]: the caller has already applied its own rule for which
+  /// clue words are legal beside the board (arena harness v2 does, from a
+  /// table of forms and compounds), so only the clue's shape and number are
+  /// checked here, not its spelling against the board.
+  static GameState giveClue(GameState state, Clue clue,
+      {bool wordRuleApplied = false}) {
     if (state.phase != Phase.awaitingClue) {
       throw GameRuleException('Not waiting for a clue.');
     }
-    final validation = validateClue(state, clue);
+    final validation =
+        wordRuleApplied ? validateClueShape(clue) : validateClue(state, clue);
     if (validation != null) {
       throw GameRuleException(validation);
     }
@@ -102,6 +109,25 @@ class GameEngine {
     );
   }
 
+  /// The part of [validateClue] that does not look at the board: one word of
+  /// letters, and a legal number.
+  static String? validateClueShape(Clue clue) {
+    final word = clue.word.trim();
+    if (word.isEmpty) return 'Clue word cannot be empty.';
+    // A single token of letters only: rejects spaces, hyphenated compounds,
+    // digits, and punctuation in one check.
+    if (!RegExp(r'^[A-Za-z]+$').hasMatch(word)) {
+      return 'Clue must be a single word with letters only '
+          '(no spaces, hyphens, digits, or punctuation).';
+    }
+    // -1 is the "unlimited" sentinel; 0 is the legal "zero" clue.
+    if (clue.count < -1) {
+      return 'Clue number is invalid (use -1 for unlimited, 0 for zero).';
+    }
+    if (clue.count > 9) return 'Clue number is unreasonably large.';
+    return null;
+  }
+
   /// Returns an error string if [clue] is illegal, or null if it is legal.
   ///
   /// Enforces the official Codenames clue restrictions as far as is mechanically
@@ -116,20 +142,9 @@ class GameEngine {
   ///   with any UNREVEALED board word. This covers the spelling restriction
   ///   ("BUGS" for "BUG") and shared-root collisions ("STORIES" for "STORY").
   static String? validateClue(GameState state, Clue clue) {
+    final shape = validateClueShape(clue);
+    if (shape != null) return shape;
     final word = clue.word.trim();
-    if (word.isEmpty) return 'Clue word cannot be empty.';
-    // A single token of letters only: rejects spaces, hyphenated compounds,
-    // digits, and punctuation in one check.
-    if (!RegExp(r'^[A-Za-z]+$').hasMatch(word)) {
-      return 'Clue must be a single word with letters only '
-          '(no spaces, hyphens, digits, or punctuation).';
-    }
-    // -1 is the "unlimited" sentinel; 0 is the legal "zero" clue.
-    if (clue.count < -1) {
-      return 'Clue number is invalid (use -1 for unlimited, 0 for zero).';
-    }
-    if (clue.count > 9) return 'Clue number is unreasonably large.';
-
     final lower = word.toLowerCase();
     final clueStem = _stem(lower);
     for (final card in state.cards) {

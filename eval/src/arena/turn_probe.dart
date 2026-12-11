@@ -131,7 +131,7 @@ Future<ClueProbe> probeClue({
     clue: clue,
     targets: d.targets,
     rejections: d.rejections,
-    state: GameEngine.giveClue(state, clue),
+    state: GameEngine.giveClue(state, clue, wordRuleApplied: true),
   );
 }
 

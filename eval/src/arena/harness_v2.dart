@@ -32,6 +32,13 @@
 //     game's rule and was never enforced), and, for the operative as for the
 //     spymaster, the turn cap and that a team wins
 //     whichever side reveals its last agent.
+//     WHICH CLUE WORDS ARE LEGAL is the published rule too: not a word on
+//     the table, a form of one, part of a compound on the table, or a
+//     compound made with one. v1 tested that by spelling and refused any clue
+//     sharing a run of letters with a board word (PLANET for PLANE); v2 looks
+//     the clue up in a table and allows whatever is not listed
+//     (clue_rule_v2.dart). Rule 1 no longer says "no compound words": the
+//     game has no such rule, and nothing ever enforced it.
 //  4. SPYMASTERS DECLARE THEIR TARGETS in a "targets" field: the words of
 //     theirs the clue points at, exactly as many as the number. Targets are
 //     private — the operative prompt is built from the public history alone,
@@ -213,6 +220,16 @@ class ArenaPromptsV2 extends PromptSet {
       'hidden, spelled exactly as shown, with no repeats. Not valid: '
       '${_capList(bad)}.';
 
+  String get clueShapeReason => 'The clue must be EXACTLY ONE word, letters '
+      'only: no spaces, hyphens, digits or punctuation.';
+
+  /// [card] is the hidden board word that rules [word] out.
+  String clueBlockedReason(String word, String card) =>
+      word.trim().toUpperCase() == card.toUpperCase()
+          ? 'Your clue "$word" is a word still hidden on the board.'
+          : 'Your clue "$word" is a form of the hidden board word "$card", '
+              'or a compound word that shares a part with it.';
+
   String get noDecisionReason => 'Your JSON had neither a "guess" word nor '
       '"stop": true. Give exactly one of them.';
 
@@ -291,14 +308,17 @@ A game with no winner after $maxTurns turns is a draw.
   picked up on a later turn.
 
 === LEGAL-CLUE RULES ===
-1. The clue is EXACTLY ONE word: letters only. No spaces, no hyphens, no compound or
-   made-up words, no digits, no punctuation. A proper noun (the name of a person,
-   place, brand and so on) is allowed if it is one word.
+1. The clue is EXACTLY ONE real word: letters only. No spaces, no hyphens, no digits, no
+   punctuation, no made-up words. A proper noun (the name of a person, place, brand and
+   so on) is allowed if it is one word.
 2. The clue must relate to the MEANING of the words, never their spelling, sound,
    position on the table, rhyme, or number of letters.
-3. The clue word may NOT be, contain, be contained by, or share a root with ANY word
-   still on the board (yours or anyone's). E.g. with "STORY" on the board you may not
-   say "story", "stories", or "storybook".
+3. The clue may NOT be a word still hidden on the board (yours or anyone's), nor any
+   form of one: with "BUG" hidden you may not say "bug", "bugs" or "bugged". It may NOT
+   be part of a compound word that is hidden, nor a compound word made with a hidden
+   word or one of its parts: with "HORSESHOE" hidden you may not say "horse", "shoe" or
+   "snowshoe". Sharing letters by coincidence is fine: "planet" is legal with "PLANE"
+   hidden. Once a card is revealed its word is free to use.
 4. The NUMBER is a whole number from $minCount to $maxCount: how many of YOUR words the clue points at.
    There is no zero clue, no unlimited clue and no pass.
 5. You also name your TARGETS: the words of YOURS, still hidden, that this clue points
@@ -368,7 +388,9 @@ A game with no winner after $maxTurns turns is a draw.
   at most that many cards plus one this turn. The extra reveal exists so that a word an
   EARLIER clue pointed at, and that is still hidden, can be picked up now.
 - A clue is one word, about the MEANING of the words it points at. It may be a proper noun
-  (the name of a person, place, brand and so on).
+  (the name of a person, place, brand and so on). It is never a word still hidden on the
+  board, a form of one ("bugs" for "BUG"), part of a hidden compound word, or a compound
+  made with a hidden word or one of its parts ("shoe" or "snowshoe" for "HORSESHOE").
 - Every clue and every reveal so far, by both teams, is listed for you. The opponent's
   clues are information too.
 - How much risk to take is yours to judge. Stopping gives up the chance to find another
@@ -646,6 +668,9 @@ List<String> arenaV2FingerprintParts() {
       p.bothDecisionReason,
       p.stopBeforeFirstReason,
       p.notOnBoardReason('NOTAWORD'),
+      p.clueShapeReason,
+      p.clueBlockedReason('ANCHOR', 'ANCHOR'),
+      p.clueBlockedReason('ANCHORS', 'ANCHOR'),
     ])
       render(p.repair(base, rejectedReply: '{"word":"X"}', reason: reason)),
   ];

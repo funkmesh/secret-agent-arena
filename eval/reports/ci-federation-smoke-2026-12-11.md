@@ -1,7 +1,7 @@
 # Federation smoke test: two games, the first Claude calls with no stored key
 
 *2026-12-11 · GitHub Actions run 48856143099 on `main` · harness v1
-(`bd69f228fce3…`) · about $0.28 at list prices · 2 min wall-clock ·
+(`bd69f228fce3…`) · about $0.14 at list prices · 2 min wall-clock ·
 **not published**.*
 
 The purpose was to check that the eval workflow can sign in to the Claude API
@@ -12,8 +12,9 @@ strong Haiku is.
 ## TL;DR
 
 - **Sign-in works.** The job exchanged its GitHub identity token for a Claude
-  API token and made 56 Haiku calls. The repository holds no Anthropic key.
-- **2 of 2 games rated.** 0 voided, 0 forfeits, 0 failed calls.
+  API token and made 28 Haiku calls. The repository holds no Anthropic key.
+- **2 of 2 games rated.** 0 voided, 0 forfeits, 0 failed or
+  retried calls.
 - **The access token works with the `anthropic-beta: oauth-2025-04-20`
   header**, which the harness sends. Whether the API would also accept the
   token without it was not tested.
@@ -35,10 +36,10 @@ dispatched with `gh workflow run eval.yml --ref main -f arena="…"`. Board
 
 | Game | Haiku calls | Input tokens | Output tokens |
 |---|---:|---:|---:|
-| 0001 | 28 | 33,070 | 22,862 |
-| 0002 | 28 | 33,056 | 19,808 |
+| 0001 | 14 | 16,535 | 11,431 |
+| 0002 | 14 | 16,528 | 9,904 |
 
-At $1 / $5 per million tokens that is about $0.28 in all.
+At $1 / $5 per million tokens that is about $0.14 in all.
 
 ## The federation setup this run verified
 

@@ -169,6 +169,16 @@ flutter test       # engine, JSON parsing, agents (fakes), config round-trip
 flutter analyze    # static analysis (clean)
 ```
 
+## Model eval and Secret Agent Arena
+
+The same game core drives a headless model-vs-model eval
+([eval/README.md](eval/README.md)) and a public leaderboard, Secret Agent Arena
+([arena/README.md](arena/README.md), live at <https://secretagentarena.com>).
+
+What the first version of the arena taught us, and what is still open for the
+second, is in [docs/v1-learnings.md](docs/v1-learnings.md). Read it before
+changing the harness, the eval sets or how runs are published.
+
 ## Roadmap
 
 - Build out iOS/Android targets (`flutter create --platforms ios,android .`).

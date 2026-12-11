@@ -357,14 +357,14 @@ long run that nobody is waiting on.
   standard.
 - With a completion window OpenAI keeps the response for a short while so it
   can be collected, even though requests say `store: false`.
-- **Not yet played live.** The tier requests follow the providers' docs as of
-  2026-12-11 and are tested against fake servers only. Gemini documents flex
-  for its Interactions API; whether its OpenAI-compatible endpoint accepts
-  `service_tier` is unconfirmed, and if it does not, Gemini calls fall back to
-  standard. Before a long run, play one board on the tier and read
-  `tierUse.servedBy`: a discount was applied only to the calls counted under
-  `flex`, `2h` or `8h`. Calls under `default` or `unreported` were not
-  confirmed as discounted.
+- **Played live once** (`eval/reports/arena-flex-smoke-2026-12-11.md`, 6
+  games on `flex`). OpenAI served every call on flex with no slowdown. Gemini
+  accepted flex but its replies do not name a tier, so its calls count as
+  `unreported` and the discount can only be confirmed on Google's billing
+  page; it answered 503 often and its games took about three times as long.
+  The `2h` and `8h` windows have not been played live.
+- Before a long run, play one board on the tier and read `tierUse.servedBy`.
+  A discount is confirmed only for calls counted under `flex`, `2h` or `8h`.
 
 ```
 gh workflow run eval.yml --ref main \

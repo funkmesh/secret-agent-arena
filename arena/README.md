@@ -317,7 +317,12 @@ and a tier also changes how long a run takes.
 
 **Prompt cache.** A v2 system prompt is the same on every call a config makes
 in a role, in every game. The Claude provider marks it cacheable, so calls
-after the first read it at the cache rate. OpenAI and Gemini cache on their
+after the first read it at the cache rate (a prompt that never repeats, as in
+v1, is sent unmarked). The v2 system prompts are about 600 to 750 tokens:
+long enough for Opus 5.5, Opus 5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, too
+short for Sonnet 5 (1,024) and Haiku 4.5 (4,096), which ignore the marker.
+Input is the small part of a thinking model's bill, so expect a few percent,
+not a step change. OpenAI and Gemini cache on their
 own once a prompt is long enough. Every recorded call says how many of its
 input tokens were read from the cache (`cachedInputTokens`) or written to it
 (`cacheWriteTokens`). The site's cost per game stays at list price so teams
@@ -340,8 +345,13 @@ long run that nobody is waiting on.
   a run but cannot void a game. That covers no capacity, a model the tier does
   not cover (OpenAI's flex leaves out GPT-6.2 Astra and Sol; its windows leave
   out GPT-6.1 Sol) and a window answer that has not come within 30 minutes.
-  Each call records the tier that served it (`serviceTier`), and `run.json`
-  counts the calls that fell back (`tierFallbacks`).
+  After a refusal, or three calls in a row falling back, a config stops asking
+  for the tier for the rest of the run.
+- `run.json` has `tierUse` for each config: `servedBy` counts its calls by the
+  tier the provider says served them, and `fallbacks` counts the ones sent
+  again at standard. Each call in a trace carries its own `serviceTier`.
+- On a discounted run Claude's cached prompt is kept for an hour instead of
+  five minutes, because a slow opponent stretches the gap between its calls.
 - A CI job stops after 300 minutes. A discounted run is slower, so give it
   fewer games per dispatch or a lower `--concurrency` than you would at
   standard.
@@ -351,8 +361,10 @@ long run that nobody is waiting on.
   2026-12-11 and are tested against fake servers only. Gemini documents flex
   for its Interactions API; whether its OpenAI-compatible endpoint accepts
   `service_tier` is unconfirmed, and if it does not, Gemini calls fall back to
-  standard. Run a few games on a tier and read `tierFallbacks` before a long
-  run.
+  standard. Before a long run, play one board on the tier and read
+  `tierUse.servedBy`: a discount was applied only to the calls counted under
+  `flex`, `2h` or `8h`. Calls under `default` or `unreported` were not
+  confirmed as discounted.
 
 ```
 gh workflow run eval.yml --ref main \

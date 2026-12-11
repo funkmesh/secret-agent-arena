@@ -42,7 +42,10 @@ LlmProvider providerForConfig(EvalConfig c, Map<String, String> env,
   final discounted = tier == CostTier.standard
       ? null
       : _discountedProvider(c, env, tier);
-  final standard = _standardProvider(c, env);
+  // On a discounted run the other team's calls can take many minutes, which
+  // would outlive Claude's five-minute prompt cache between a config's turns.
+  final standard = _standardProvider(c, env,
+      cacheTtl: tier == CostTier.standard ? null : '1h');
   return discounted == null
       ? standard
       : TierFallbackProvider(
@@ -71,6 +74,7 @@ LlmProvider? _discountedProvider(
       baseUrl: spec.baseUrl,
       tier: tier,
       maxRetries: _discountedRetries,
+      retryTransportErrors: false,
     );
   }
   if (spec.id == 'google') {
@@ -83,15 +87,18 @@ LlmProvider? _discountedProvider(
       extraBody: {...registryExtraBody(spec, c), 'service_tier': 'flex'},
       timeout: const Duration(minutes: 15),
       maxRetries: _discountedRetries,
+      retryTransportErrors: false,
     );
   }
   return null;
 }
 
-LlmProvider _standardProvider(EvalConfig c, Map<String, String> env) {
+LlmProvider _standardProvider(EvalConfig c, Map<String, String> env,
+    {String? cacheTtl}) {
   if (c.kind == ProviderKind.anthropic) {
     return EvalAnthropicProvider(
       config: c,
+      cacheTtl: cacheTtl,
       credentials: _anthropicCredentials(env, c.id),
       honorRequestedMaxTokens: true,
     );

@@ -12,6 +12,7 @@ import 'package:http/testing.dart';
 import '../eval/src/arena/cost_tier.dart';
 import '../eval/src/arena/provider_factory.dart';
 import '../eval/src/arena/providers.dart';
+import '../eval/src/eval_anthropic_provider.dart';
 import '../eval/src/eval_openai_provider.dart';
 import '../eval/src/eval_openai_responses_provider.dart';
 
@@ -175,6 +176,40 @@ void main() {
       expect((await p.complete(_messages)).content, _answer);
     });
 
+    test('an answer that cannot be collected fails fast, not after the wait',
+        () async {
+      final seen = <String>[];
+      final p = _openai(CostTier.window2h, (req) async {
+        seen.add(req.method);
+        return req.method == 'GET'
+            ? _json({'error': {'message': 'not found'}}, 404)
+            : _json(_reply('queued', background: true));
+      });
+      await expectLater(
+          p.complete(_messages),
+          throwsA(isA<LlmException>()
+              .having((e) => e.statusCode, 'statusCode', 404)));
+      expect(seen, ['POST', 'GET', 'GET']);
+    });
+
+    test('a timed-out discounted call is not retried on the tier', () async {
+      var n = 0;
+      final p = EvalOpenAiResponsesProvider(
+        config: registryConfig('openai:gpt-6-sol@high')!,
+        apiKey: 'PLACEHOLDER',
+        baseUrl: 'https://api.openai.com/v1',
+        tier: CostTier.flex,
+        maxRetries: 2,
+        retryTransportErrors: false,
+        client: MockClient((_) async {
+          n++;
+          throw Exception('timed out');
+        }),
+      );
+      await expectLater(p.complete(_messages), throwsA(isA<LlmException>()));
+      expect(n, 1);
+    });
+
     test('a rejected request is reported with its status', () async {
       final p = _openai(
           CostTier.window2h,
@@ -205,6 +240,7 @@ void main() {
       expect((await p.complete(_messages)).serviceTier, 'flex');
       expect(s.calls, 0);
       expect(p.fallbacks, 0);
+      expect(p.servedBy, {'flex': 1});
     });
 
     test('no capacity: that call goes to standard, the next tries again',
@@ -218,8 +254,36 @@ void main() {
       expect(d.calls, 2);
       expect(s.calls, 2);
       expect(p.fallbacks, 2);
-      expect(p.tierRejected, isFalse);
+      expect(p.tierDropped, isFalse);
       expect(log.first, contains('sent again at the standard tier'));
+      expect(p.servedBy, {'default': 2});
+    });
+
+    test('three calls in a row falling back drops the tier for the run',
+        () async {
+      final d = _Scripted(LlmException('Resource unavailable', statusCode: 429));
+      final s = _Scripted(ok);
+      final p = wrap(d, s, []);
+      for (var i = 0; i < 5; i++) {
+        await p.complete(_messages);
+      }
+      expect(d.calls, 3);
+      expect(s.calls, 5);
+      expect(p.tierDropped, isTrue);
+      expect(p.toJson(), {
+        'fallbacks': 3,
+        'tierDropped': true,
+        'servedBy': {'default': 5},
+      });
+    });
+
+    test('a request that standard refuses too does not drop the tier',
+        () async {
+      final d = _Scripted(LlmException('bad effort', statusCode: 400));
+      final s = _Scripted(LlmException('bad effort', statusCode: 400));
+      final p = wrap(d, s, []);
+      await expectLater(p.complete(_messages), throwsA(isA<LlmException>()));
+      expect(p.tierDropped, isFalse);
     });
 
     test('a window that ran out goes to standard', () async {
@@ -238,8 +302,8 @@ void main() {
       await p.complete(_messages);
       expect(d.calls, 1);
       expect(s.calls, 2);
-      expect(p.tierRejected, isTrue);
-      expect(log, hasLength(1));
+      expect(p.tierDropped, isTrue);
+      expect(log.last, contains('the provider refused it'));
     });
 
     test("the model's own failure is not sent again", () async {
@@ -294,9 +358,11 @@ void main() {
       }
     });
 
-    test('Claude has none and plays at standard', () {
-      expect(build('anthropic:claude-opus-5-5@high', CostTier.window8h),
-          isNot(isA<TierFallbackProvider>()));
+    test('Claude has none: standard, with a longer-lived prompt cache', () {
+      final slow = build('anthropic:claude-opus-5-5@high', CostTier.window8h);
+      expect((slow as EvalAnthropicProvider).cacheTtl, '1h');
+      final quick = build('anthropic:claude-opus-5-5@high', CostTier.standard);
+      expect((quick as EvalAnthropicProvider).cacheTtl, isNull);
     });
   });
 }

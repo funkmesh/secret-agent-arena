@@ -60,6 +60,10 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
   final Duration timeout;
   final http.Client _client;
 
+  /// False for a discounted-tier provider: a call that timed out there goes
+  /// to the standard tier instead of waiting out another timeout.
+  final bool retryTransportErrors;
+
   /// The processing tier every call asks for.
   final CostTier tier;
 
@@ -90,6 +94,7 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
     this.maxRetries = 5,
     this.timeout = const Duration(minutes: 15),
     this.tier = CostTier.standard,
+    this.retryTransportErrors = true,
     this.patience = const Duration(minutes: 30),
     this.pollInterval = const Duration(seconds: 2),
     http.Client? client,
@@ -150,7 +155,7 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
       final startedAt = DateTime.now();
       try {
         final res = tier.isWindow ? await _postAndCollect(body) : await _post(body);
-        final reply = parseResponse(res);
+        final reply = _labelled(parseResponse(res));
         usage.add({
           // OpenAI's input count includes the cached tokens; the totals keep
           // the two apart.
@@ -165,8 +170,9 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
         // A model fault (truncated, refused, empty) would only repeat.
         if (e.modelFault != null || quotaExhausted) rethrow;
         final status = e.statusCode;
-        final retryable = status == null ||
-            status == 429 ||
+        final retryable = status == null
+            ? retryTransportErrors
+            : status == 429 ||
             (status >= 500 && status < 600);
         if (!retryable || attempt == maxRetries) rethrow;
         final backoff =
@@ -196,6 +202,21 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
     }
   }
 
+  /// A window answer is billed by its window, while OpenAI reports its
+  /// processing tier as `default`: record the window it was collected from.
+  LlmResponse _labelled(LlmResponse r) => !tier.isWindow
+      ? r
+      : LlmResponse(
+          content: r.content,
+          reasoning: r.reasoning,
+          raw: r.raw,
+          inputTokens: r.inputTokens,
+          outputTokens: r.outputTokens,
+          cachedInputTokens: r.cachedInputTokens,
+          cacheWriteTokens: r.cacheWriteTokens,
+          serviceTier: tier.label,
+        );
+
   static const _waiting = {'queued', 'in_progress'};
 
   /// Queues a background request and returns its finished reply.
@@ -207,6 +228,7 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
     var res = await _post(body);
     final deadline = DateTime.now().add(patience);
     var wait = pollInterval;
+    var refusedLooks = 0;
     while (true) {
       if (res.statusCode < 200 || res.statusCode >= 300) return res;
       final Object? json;
@@ -246,8 +268,22 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
         final next = await _get('/$id');
         // A failed look is not a failed request: keep the last state and look
         // again, until the deadline.
-        if (next.statusCode >= 200 && next.statusCode < 300) res = next;
-      } on LlmException {
+        if (next.statusCode >= 200 && next.statusCode < 300) {
+          res = next;
+          refusedLooks = 0;
+        } else if (next.statusCode >= 400 &&
+            next.statusCode < 500 &&
+            next.statusCode != 429 &&
+            ++refusedLooks >= 2) {
+          // Refused, not busy: the answer cannot be collected (it was not
+          // kept, say). Waiting out the patience would do that on every call.
+          throw LlmException(
+              'A queued request could not be collected '
+              '(status ${next.statusCode}).',
+              statusCode: next.statusCode);
+        }
+      } on LlmException catch (e) {
+        if (e.statusCode != null) rethrow;
         // As above.
       }
     }
@@ -364,13 +400,8 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
       cachedInputTokens: inputDetails is Map
           ? (inputDetails['cached_tokens'] as num?)?.toInt()
           : null,
-      // A window is billed by the window, and OpenAI reports its processing
-      // tier as `default` either way: record the window that was asked for.
-      serviceTier: json['background'] == true && tier.isWindow
-          ? tier.label
-          : json['service_tier'] is String
-              ? json['service_tier'] as String
-              : null,
+      serviceTier:
+          json['service_tier'] is String ? json['service_tier'] as String : null,
     );
   }
 

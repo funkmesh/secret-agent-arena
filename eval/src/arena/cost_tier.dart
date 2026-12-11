@@ -57,12 +57,35 @@ class TierFallbackProvider implements LlmProvider {
   final String configId;
   final void Function(String line) log;
 
-  /// Set when the provider rejects the tier outright (a model it does not
-  /// cover): every later call goes straight to standard.
-  bool tierRejected = false;
+  /// Set when the tier is given up on for the rest of the run: the provider
+  /// refused a request that the standard tier then served (a model the tier
+  /// does not cover), or [maxConsecutiveFallbacks] calls in a row fell back.
+  /// Every later call goes straight to standard. Without it a tier that is
+  /// broken would cost its full wait on every call of a long run.
+  bool tierDropped = false;
+  static const int maxConsecutiveFallbacks = 3;
+  int _consecutive = 0;
 
   /// Calls that ended up on the standard tier.
   int fallbacks = 0;
+
+  /// Calls by the tier that served them, as the provider reported it
+  /// (`unreported` when it did not say). This is the check that a discount
+  /// was really applied: a provider that accepts a tier it then ignores shows
+  /// up here as `default`, with no fallback to count.
+  final Map<String, int> servedBy = {};
+
+  LlmResponse _count(LlmResponse r) {
+    final tier = r.serviceTier ?? 'unreported';
+    servedBy[tier] = (servedBy[tier] ?? 0) + 1;
+    return r;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'fallbacks': fallbacks,
+        'tierDropped': tierDropped,
+        'servedBy': servedBy,
+      };
 
   TierFallbackProvider({
     required this.discounted,
@@ -87,22 +110,36 @@ class TierFallbackProvider implements LlmProvider {
         maxTokens: maxTokens,
         jsonSchema: jsonSchema,
         schemaName: schemaName);
-    if (tierRejected) return on(standard);
+    if (tierDropped) return _count(await on(standard));
+    final LlmException failure;
     try {
-      return await on(discounted);
+      final reply = await on(discounted);
+      _consecutive = 0;
+      return _count(reply);
     } on LlmException catch (e) {
       // The model's own failure would be the same on any tier, and a key the
       // provider refuses is refused on any tier.
       final status = e.statusCode;
       if (e.modelFault != null || status == 401 || status == 403) rethrow;
-      fallbacks++;
-      if (status == 400 || status == 404) tierRejected = true;
-      final text = e.message.replaceAll(RegExp(r'\s+'), ' ');
-      log('[$configId] discounted tier could not serve a call '
-          '(status ${status ?? 'none'}): '
-          '${text.length > 200 ? text.substring(0, 200) : text} — '
-          '${tierRejected ? 'using the standard tier from here on' : 'sent again at the standard tier'}');
-      return on(standard);
+      failure = e;
     }
+    fallbacks++;
+    _consecutive++;
+    final status = failure.statusCode;
+    final text = failure.message.replaceAll(RegExp(r'\s+'), ' ');
+    log('[$configId] discounted tier could not serve a call '
+        '(status ${status ?? 'none'}): '
+        '${text.length > 200 ? text.substring(0, 200) : text} — '
+        'sent again at the standard tier');
+    // If this throws too, the fault was the request's, not the tier's.
+    final reply = await on(standard);
+    final refused =
+        status != null && status >= 400 && status < 500 && status != 408 && status != 429;
+    if (refused || _consecutive >= maxConsecutiveFallbacks) {
+      tierDropped = true;
+      log('[$configId] giving up on the discounted tier for this run: '
+          '${refused ? 'the provider refused it' : '$_consecutive calls in a row fell back'}');
+    }
+    return _count(reply);
   }
 }

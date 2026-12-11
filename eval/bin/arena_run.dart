@@ -476,13 +476,13 @@ Future<void> main(List<String> args) async {
       'voided': summaries.where((s) => s['outcome'] == 'voided').length,
       'aborted': quotaExhausted(),
       'tier': tier.label,
-      // Calls a discounted tier could not serve, by config. A config whose
+      // By config: which tier served its calls (as the provider reported it),
+      // and how many the discounted tier could not serve. A config whose
       // provider has no such tier is not listed.
       if (tier != CostTier.standard)
-        'tierFallbacks': {
+        'tierUse': {
           for (final e in shared.entries)
-            if (e.value case final TierFallbackProvider p)
-              e.key: {'calls': p.fallbacks, 'tierRejected': p.tierRejected},
+            if (e.value case final TierFallbackProvider p) e.key: p.toJson(),
         },
       'configs': described,
       'teams': labels,

@@ -337,8 +337,11 @@ input tokens were read from the cache (`cachedInputTokens`) or written to it
 compare like for like.
 
 **Discounted tiers.** `arena_run --tier` picks one for the whole run. The
-default is `standard`: use it for a quick test. Use a discounted tier for a
-long run that nobody is waiting on.
+default is `auto`: a run of fewer than 20 games (a smoke test, or anything
+like it) plays at `standard`, and a run of 20 games or more plays at `flex`.
+Name a tier to override that, for example `--tier standard` for a big run
+someone is waiting on. `run.json` records the tier and `tierChosenBy`
+(`auto` or `flag`).
 
 | `--tier` | OpenAI | Gemini | Claude |
 |---|---|---|---|
@@ -362,7 +365,8 @@ long run that nobody is waiting on.
   five minutes, because a slow opponent stretches the gap between its calls.
 - A CI job stops after 300 minutes. A discounted run is slower, so give it
   fewer games per dispatch or a lower `--concurrency` than you would at
-  standard.
+  standard. That includes runs that `auto` put on flex: games with Gemini
+  took about three times as long there.
 - With a completion window OpenAI keeps the response for a short while so it
   can be collected, even though requests say `store: false`.
 - **Played live once** (`eval/reports/arena-flex-smoke-2026-12-11.md`, 6
@@ -378,7 +382,8 @@ long run that nobody is waiting on.
 
 ```
 gh workflow run eval.yml --ref main \
-    -f arena="--set small-v2 --teams openai:gpt-6-sol@high,google:gemini-4-hydrogen@high --tier flex"
+    -f arena="--set small-v2 --teams openai:gpt-6-sol@high,google:gemini-4-hydrogen@high"
+# 10 boards x 2 orientations = 20 games, so auto plays it at flex.
 ```
 
 ## Publishing

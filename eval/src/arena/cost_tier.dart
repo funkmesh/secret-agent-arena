@@ -3,8 +3,10 @@
 // A tier changes what a call COSTS and how long it takes. It does not change
 // the prompt, the model or its settings, so it is not part of the harness
 // fingerprint or of a team's identity, and games played on any tier are rated
-// together. It is chosen per run (`arena_run --tier …`); the default is
-// standard, which is what a quick test wants.
+// together. It is chosen per run (`arena_run --tier …`). The default, `auto`,
+// picks by the size of the run (autoTier): standard for a smoke test, where an
+// answer now matters more than the price, and flex once a run plans
+// kAutoTierMinGames games or more.
 //
 // What each provider offers (checked against their docs on 2026-12-11):
 //
@@ -46,6 +48,20 @@ enum CostTier {
     return null;
   }
 }
+
+/// The `--tier` value that picks the tier from the size of the run.
+const String kAutoTierLabel = 'auto';
+
+/// The fewest planned games for which `auto` picks a discounted tier. A smoke
+/// test (one board, two to four teams: 2 to 12 games) stays at standard; a
+/// set-sized run (10 boards and up) is discounted.
+const int kAutoTierMinGames = 20;
+
+/// The tier `auto` picks for a run of [plannedGames] games. Flex, not a
+/// completion window: flex answers in seconds, while a window may hold each
+/// of a game's one-after-another calls for up to its full length.
+CostTier autoTier(int plannedGames) =>
+    plannedGames >= kAutoTierMinGames ? CostTier.flex : CostTier.standard;
 
 /// Plays a call on a discounted tier, and on the standard tier when the
 /// discounted one cannot serve it.

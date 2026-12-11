@@ -77,12 +77,19 @@ class BotProvider implements LlmProvider {
     final user = messages.firstWhere((m) => m.role == ChatRole.user).content;
 
     if (system.contains('Spymaster in')) {
-      final own = _list(user, 'make them guess ALL of these:');
+      // The four lists of the key, as harness v2 labels them and, failing
+      // that, as v1 does.
+      List<String> key(String v2, String v1) {
+        final words = _list(user, v2);
+        return words.isNotEmpty ? words : _list(user, v1);
+      }
+
+      final own = key('YOUR agents, still hidden:', 'make them guess ALL of these:');
       final everything = [
         ...own,
-        ..._list(user, 'never point here:'),
-        ..._list(user, 'a guess here ends your turn:'),
-        ..._list(user, 'loses the game instantly:'),
+        ...key('OPPONENT agents, still hidden:', 'never point here:'),
+        ...key('BYSTANDERS, still hidden:', 'a guess here ends your turn:'),
+        ...key('ASSASSIN:', 'loses the game instantly:'),
       ];
       _target = own.isEmpty ? null : own[_rng.nextInt(own.length)];
       // On a repair turn (the engine rejected the last word) move on to the

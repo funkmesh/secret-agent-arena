@@ -172,8 +172,10 @@ evidence for each change is in
   and is asked again: another card, or stop. Each decision is its own call.
 - **Public history.** Both roles see every earlier clue, number and reveal by
   both teams, so the extra guess has something to act on.
-- **Neutral guessing guidance.** The prompt states the rules and what each
-  choice risks. It no longer tells operatives to stop while ahead.
+- **Rules, not strategy.** Both prompts state the rules in full and what each
+  choice can cost, and give no advice. v1 told operatives to stop while ahead,
+  coached spymasters to keep the number small, and labelled a team "BEHIND"
+  whenever it had more cards left than its opponent, whoever was to move.
 - **Declared targets.** With each clue the spymaster names the words of its own
   the clue points at, exactly as many as the number. They are private during
   the game (the operative prompt is built from the public history alone) and
@@ -182,7 +184,10 @@ evidence for each change is in
   board's opening clue for both colours with a small panel and rejects a board
   where one colour starts clearly ahead. The probes behind `small-v2` are in
   `eval/sets/MANIFEST.json` under `small-v2.screening`, and written up in
-  `eval/reports/arena-v2-board-screen-2026-11-29.md`.
+  `eval/reports/arena-v2-board-screen-2026-11-29.md`. They were played under an
+  earlier v2 wording (fingerprint `b5f9a287…`), in which the spymaster prompt
+  still carried v1's strategy advice. The boards are frozen and stay as they
+  are; the screen has not been repeated under the current wording.
 
 ```bash
 dart run eval/bin/arena_run.dart --set small-v2 --teams bot:careful,bot:p50
@@ -191,7 +196,9 @@ dart run eval/bin/arena_run.dart --set small-v2 --teams bot:careful,bot:p50
 **The v2 wording is not frozen yet.** `harness_v2.dart` may still be re-pinned
 while no rated v2 game is published. Publishing the first one freezes it: after
 that, a wording change is harness v3. The six smoke games of 2026-11-29
-(`eval/reports/arena-v2-smoke-2026-11-29.md`) were deliberately not published.
+(`eval/reports/arena-v2-smoke-2026-11-29.md`) were deliberately not published,
+and were played under the earlier wording: no real model has yet played the
+current one.
 
 ### The position bank
 

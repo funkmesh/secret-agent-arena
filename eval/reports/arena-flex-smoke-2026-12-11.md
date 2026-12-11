@@ -16,10 +16,15 @@ nothing about which team is stronger.
   GPT-6 Luna) came back with `service_tier: "flex"`. None fell back. The
   median call took 8 seconds and the slowest 37. Reasoning summaries still
   came back.
-- **Gemini accepted flex but does not say it applied it.** The
-  OpenAI-compatible endpoint took `service_tier: "flex"` without a 400. Its
-  replies carry no tier field, so all 62 calls are counted `unreported`. The
-  discount is unconfirmed until Google's billing page is checked.
+- **OpenAI's bill confirms flex at half price.** The console bills the run
+  as `flex | gpt-6-sol` and `flex | gpt-6-luna`: $0.21 for Sol and under a
+  cent for Luna. Output was billed at exactly half of list. See "Billing
+  check" below.
+- **Gemini's discount is still unconfirmed.** The OpenAI-compatible endpoint
+  took `service_tier: "flex"` without a 400. Its replies carry no tier field,
+  so all 62 calls are counted `unreported`. By the evening of the run Google
+  had not yet billed this run's tokens, and AI Studio's log of the request
+  shows no tier field.
 - **Gemini on flex was slow.** It answered 503 "high demand" 46 times. Calls
   averaged 56 seconds, 11 of 62 took over two minutes and the slowest took
   377 seconds. Games with Gemini took 15 to 20 minutes; the two OpenAI-only
@@ -72,8 +77,45 @@ for the run.
 | gpt-6-luna · high | 52,188 | 0 | 19,464 | $0.01 |
 | gemini-4-hydrogen · high | 61,259 | 0 | 122,070 | $1.01 |
 
-If flex is billed as documented, the OpenAI calls cost half of list. Prices in
-`prices.dart` are unverified for all three models.
+Prices in `prices.dart` are unverified for all three models. The billing check
+below agrees with the Sol, Luna and Hydrogen rates.
+
+## Billing check (consoles, evening of 2026-12-11)
+
+**OpenAI** (platform console, Analytics → Spend → Line items, project Secret
+Agent Arena). This run was the project's only flex use, so its lines can be
+read on their own:
+
+| Line item | Billed | Half of list for this run's tokens |
+|---|---:|---:|
+| `flex \| gpt-6-sol`, output | $0.14 | 27,929 × $5/M = $0.140 |
+| `flex \| gpt-6-sol`, input + cache writes | $0.05 + $0.02 | 60,365 × $1/M = $0.060 |
+| `flex \| gpt-6-luna`, output | $0.0049 | 19,464 × $0.25/M = $0.0049 |
+| `flex \| gpt-6-luna`, input + cache writes | $0.002 + $0.00074 | 52,188 × $0.05/M = $0.0026 |
+| **Total** | **$0.218** | $0.203 |
+
+Flex is billed as its own line items at half the list rate. The one surprise
+is **cache writes**: OpenAI billed a cache-write line ($0.02 of Sol's $0.21)
+although no reply reported a cached token, and the harness does not count
+OpenAI cache writes. That is about 10% on top. The "cached input" and
+"cache writes - 12hr" lines are $0.00.
+
+**Google** (Cloud Billing → Reports, grouped by SKU, Dec 11). Gemini 4
+Hydrogen so far: 111,121 input tokens, $0.17, and 269,844 output tokens,
+$2.02. Those are the full list rates ($1.50 and $7.50 per million), and the
+only serving method listed is "Online". But these postings are not this run:
+the posted input count matches the two standard-tier Hydrogen runs from
+earlier that day (85,798 + 25,180 = 110,978 tokens). Two more Hydrogen runs,
+this one included, are not billed yet. Google says costs can take over 24
+hours to post.
+
+Two signs point different ways. The 46 "high demand" 503s appeared only in
+this run; the three standard-tier Hydrogen runs the same day had none, so the
+flag changed how Google treated the calls. But AI Studio's log of a call from
+this run shows no tier field in the request. Whether Google bills it as flex
+is still open. Check the Dec 11 SKUs again once the run's tokens have posted:
+a separate flex SKU or serving method, or a total under list, would settle
+it.
 
 No provider reported a cached token. A v2 request is about 975 input tokens,
 under OpenAI's 1,024-token minimum and far under Gemini's 4,096, so neither
@@ -94,8 +136,8 @@ Every game ended with a team finding all its agents.
 
 ## What this means for long runs
 
-- **OpenAI: use flex.** Half price, no fallbacks and no visible slowdown on
-  Sol and Luna. OpenAI says flex is unavailable on GPT-6.2 Astra and Sol,
+- **OpenAI: use flex.** Half price (confirmed on the bill), no fallbacks and
+  no visible slowdown on Sol and Luna. OpenAI says flex is unavailable on GPT-6.2 Astra and Sol,
   which this run did not test; those would fall back.
 - **Gemini: flex roughly triples game time.** At three or four times the
   wall clock, a CI job's 300 minutes hold about a third as many Gemini games.
@@ -107,7 +149,8 @@ Every game ended with a team finding all its agents.
 ## Caveats
 
 - One board, one afternoon. Flex capacity changes by the hour.
-- The Gemini discount is unconfirmed (see above).
+- The Gemini discount is unconfirmed until Google bills this run (see
+  "Billing check").
 - The `2h` and `8h` completion windows have still not been played live.
 - Claude did not play: its sign-in trusts only `main`, and this run came from
   a branch.

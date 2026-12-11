@@ -10,6 +10,7 @@ import '../eval_config.dart';
 import '../eval_openai_provider.dart';
 import '../eval_openai_responses_provider.dart';
 import 'bots.dart';
+import 'cost_tier.dart';
 import 'providers.dart';
 
 /// The API key a config needs is not in the environment.
@@ -32,10 +33,72 @@ class MissingKeyException implements Exception {
 ///
 /// honorRequestedMaxTokens: the harness hands every call the config's token
 /// value, and the trace must show what really went on the wire.
-LlmProvider providerForConfig(EvalConfig c, Map<String, String> env) {
+///
+/// [tier]: the processing tier to ask for (cost_tier.dart). A provider with no
+/// such tier plays at standard; one that has it falls back to standard call by
+/// call when the tier cannot serve.
+LlmProvider providerForConfig(EvalConfig c, Map<String, String> env,
+    {CostTier tier = CostTier.standard, void Function(String)? log}) {
+  final discounted = tier == CostTier.standard
+      ? null
+      : _discountedProvider(c, env, tier);
+  // On a discounted run the other team's calls can take many minutes, which
+  // would outlive Claude's five-minute prompt cache between a config's turns.
+  final standard = _standardProvider(c, env,
+      cacheTtl: tier == CostTier.standard ? null : '1h');
+  return discounted == null
+      ? standard
+      : TierFallbackProvider(
+          discounted: discounted,
+          standard: standard,
+          configId: c.id,
+          log: log ?? (_) {},
+        );
+}
+
+/// A discounted call is tried only a few times before the standard tier takes
+/// it: "no capacity" tends to last longer than a backoff.
+const int _discountedRetries = 2;
+
+/// The discounted-tier provider for [c], or null when its provider has none.
+LlmProvider? _discountedProvider(
+    EvalConfig c, Map<String, String> env, CostTier tier) {
+  if (c.providerId == null || c.kind == ProviderKind.anthropic) return null;
+  final spec = providerById(c.providerId!)!;
+  final key = env[spec.keyEnv] ?? '';
+  if (key.isEmpty) throw MissingKeyException(spec.keyEnv, c.id);
+  if (spec.id == 'openai') {
+    return EvalOpenAiResponsesProvider(
+      config: c,
+      apiKey: key,
+      baseUrl: spec.baseUrl,
+      tier: tier,
+      maxRetries: _discountedRetries,
+      retryTransportErrors: false,
+    );
+  }
+  if (spec.id == 'google') {
+    // Gemini has one discounted tier; the windows are OpenAI's.
+    return EvalOpenAiProvider(
+      config: c,
+      apiKey: key,
+      honorRequestedMaxTokens: spec.maxTokensParam == 'max_tokens',
+      omitMaxTokens: spec.maxTokensParam != 'max_tokens',
+      extraBody: {...registryExtraBody(spec, c), 'service_tier': 'flex'},
+      timeout: const Duration(minutes: 15),
+      maxRetries: _discountedRetries,
+      retryTransportErrors: false,
+    );
+  }
+  return null;
+}
+
+LlmProvider _standardProvider(EvalConfig c, Map<String, String> env,
+    {String? cacheTtl}) {
   if (c.kind == ProviderKind.anthropic) {
     return EvalAnthropicProvider(
       config: c,
+      cacheTtl: cacheTtl,
       credentials: _anthropicCredentials(env, c.id),
       honorRequestedMaxTokens: true,
     );
@@ -69,6 +132,9 @@ LlmProvider providerForConfig(EvalConfig c, Map<String, String> env) {
 
 /// True when a provider has hit a quota that will not clear by retrying.
 bool providerQuotaExhausted(LlmProvider p) =>
+    (p is TierFallbackProvider &&
+        (providerQuotaExhausted(p.discounted) ||
+            providerQuotaExhausted(p.standard))) ||
     (p is EvalAnthropicProvider && p.quotaExhausted) ||
     (p is EvalOpenAiResponsesProvider && p.quotaExhausted);
 

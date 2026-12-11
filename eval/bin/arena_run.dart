@@ -32,6 +32,16 @@
 //   --skip-boards N     Skip the first N boards: `--skip-boards 5 --max-boards 5`
 //                       plays boards 6-10 without replaying 1-5.
 //   --concurrency N     Games in parallel (default 4).
+//   --tier T            Processing tier: standard (default), flex, 2h or 8h.
+//                       A discounted tier is slower and cheaper; it changes the
+//                       bill, never the prompt or the rating. Use standard for
+//                       a quick test and a discounted tier for a long run.
+//                       OpenAI: flex is 50% off, 2h / 8h are background
+//                       completion windows at 30% / 40% off. Gemini: any
+//                       discounted tier is its flex, 50% off. Claude has no
+//                       such tier and plays at standard (its prompt cache is
+//                       always on). A call the tier cannot serve is sent again
+//                       at standard. See eval/src/arena/cost_tier.dart.
 //   --out DIR           Output directory (default eval/results/arena-<runId>).
 //   --run-id ID         Override the generated run id.
 //
@@ -48,6 +58,7 @@ import 'package:codenames_ai/ai/provider.dart';
 
 import '../src/arena/arena_runner.dart';
 import '../src/arena/bots.dart';
+import '../src/arena/cost_tier.dart';
 import '../src/arena/eval_sets.dart';
 import '../src/arena/game_record.dart';
 import '../src/arena/harness.dart';
@@ -107,6 +118,7 @@ const _flags = {
   'max-boards',
   'skip-boards',
   'concurrency',
+  'tier',
   'out',
   'run-id',
   'providers',
@@ -202,6 +214,10 @@ Future<void> main(List<String> args) async {
   }
   final repeats = _positiveInt(opts, 'repeats', 1);
   final concurrency = _positiveInt(opts, 'concurrency', 4);
+  final tier = CostTier.parse(opts['tier'] ?? CostTier.standard.label) ??
+      _usageError('--tier must be one of '
+          '${CostTier.values.map((t) => t.label).join(', ')} '
+          '(got "${opts['tier']}").');
   final boards = selectBoards(set.boards, skip: skipBoards, max: maxBoards);
 
   for (final path in (opts['local-build'] ?? '').split(',')) {
@@ -287,7 +303,8 @@ Future<void> main(List<String> args) async {
     final c = e.value;
     if (botAccuracy(c.model) != null) continue;
     try {
-      shared[e.key] = providerForConfig(c, Platform.environment);
+      shared[e.key] = providerForConfig(c, Platform.environment,
+          tier: tier, log: stderr.writeln);
     } on MissingKeyException catch (missing) {
       stderr.writeln('$missing');
       exit(3);
@@ -458,6 +475,15 @@ Future<void> main(List<String> args) async {
       'rated': rated.length,
       'voided': summaries.where((s) => s['outcome'] == 'voided').length,
       'aborted': quotaExhausted(),
+      'tier': tier.label,
+      // By config: which tier served its calls (as the provider reported it),
+      // and how many the discounted tier could not serve. A config whose
+      // provider has no such tier is not listed.
+      if (tier != CostTier.standard)
+        'tierUse': {
+          for (final e in shared.entries)
+            if (e.value case final TierFallbackProvider p) e.key: p.toJson(),
+        },
       'configs': described,
       'teams': labels,
       'games': summaries,

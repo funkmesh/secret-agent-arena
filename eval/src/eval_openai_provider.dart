@@ -31,6 +31,10 @@ class EvalOpenAiProvider implements LlmProvider {
   /// supplies it through [extraBody] instead.
   final bool omitMaxTokens;
 
+  /// False for a discounted-tier provider: a call that timed out there goes
+  /// to the standard tier instead of waiting out another timeout.
+  final bool retryTransportErrors;
+
   /// Cumulative usage across all calls made through this provider.
   final UsageTotals usage = UsageTotals();
 
@@ -61,6 +65,7 @@ class EvalOpenAiProvider implements LlmProvider {
     this.maxRetries = 5,
     this.honorRequestedMaxTokens = false,
     this.omitMaxTokens = false,
+    this.retryTransportErrors = true,
     Map<String, dynamic>? extraBody,
     http.Client? client,
     Duration? timeout,
@@ -133,8 +138,9 @@ class EvalOpenAiProvider implements LlmProvider {
         // Retry connection failures and transient server errors; local
         // servers briefly 503 while a model is loading.
         final status = e.statusCode;
-        final retryable = status == null ||
-            status == 429 ||
+        final retryable = status == null
+            ? retryTransportErrors
+            : status == 429 ||
             (status >= 500 && status < 600);
         // A game writes no record until it ends, so a call that fails and is
         // retried was invisible: gemini-4-carbon held one game for 95 minutes

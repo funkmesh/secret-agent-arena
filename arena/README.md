@@ -318,6 +318,69 @@ Things to know:
   stops scheduling games, as it does for an exhausted Anthropic quota. The
   remaining games are counted as `skipped`, not voided.
 
+## Cost: the prompt cache and discounted tiers
+
+Neither changes a prompt, a model setting or a rating. They change the bill,
+and a tier also changes how long a run takes.
+
+**Prompt cache.** A v2 system prompt is the same on every call a config makes
+in a role, in every game. The Claude provider marks it cacheable, so calls
+after the first read it at the cache rate (a prompt that never repeats, as in
+v1, is sent unmarked). The v2 system prompts are about 600 to 750 tokens:
+long enough for Opus 5.5, Opus 5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, too
+short for Sonnet 5 (1,024) and Haiku 4.5 (4,096), which ignore the marker.
+Input is the small part of a thinking model's bill, so expect a few percent,
+not a step change. OpenAI and Gemini cache on their
+own once a prompt is long enough. Every recorded call says how many of its
+input tokens were read from the cache (`cachedInputTokens`) or written to it
+(`cacheWriteTokens`). The site's cost per game stays at list price so teams
+compare like for like.
+
+**Discounted tiers.** `arena_run --tier` picks one for the whole run. The
+default is `standard`: use it for a quick test. Use a discounted tier for a
+long run that nobody is waiting on.
+
+| `--tier` | OpenAI | Gemini | Claude |
+|---|---|---|---|
+| `standard` | standard | standard | standard |
+| `flex` | flex, 50% off | flex, 50% off | standard |
+| `2h` | background completion window, 30% off | flex | standard |
+| `8h` | background completion window, 40% off | flex | standard |
+
+- Claude has no discounted tier for one-at-a-time calls. Batch APIs are 50%
+  off everywhere but cannot play a game, whose calls each depend on the last.
+- A call the tier cannot serve is sent again at standard, so a tier can slow
+  a run but cannot void a game. That covers no capacity, a model the tier does
+  not cover (OpenAI's flex leaves out GPT-6.2 Astra and Sol; its windows leave
+  out GPT-6.1 Sol) and a window answer that has not come within 30 minutes.
+  After a refusal, or three calls in a row falling back, a config stops asking
+  for the tier for the rest of the run.
+- `run.json` has `tierUse` for each config: `servedBy` counts its calls by the
+  tier the provider says served them, and `fallbacks` counts the ones sent
+  again at standard. Each call in a trace carries its own `serviceTier`.
+- On a discounted run Claude's cached prompt is kept for an hour instead of
+  five minutes, because a slow opponent stretches the gap between its calls.
+- A CI job stops after 300 minutes. A discounted run is slower, so give it
+  fewer games per dispatch or a lower `--concurrency` than you would at
+  standard.
+- With a completion window OpenAI keeps the response for a short while so it
+  can be collected, even though requests say `store: false`.
+- **Played live once** (`eval/reports/arena-flex-smoke-2026-12-11.md`, 6
+  games on `flex`). OpenAI served every call on flex with no slowdown, and
+  its console bills those calls as `flex` line items at half the list rate
+  (plus a small cache-write line the harness does not count). Gemini
+  accepted flex but its replies do not name a tier, so its calls count as
+  `unreported`; Google had not billed the run when checked. It answered 503
+  often and its games took about three times as long.
+  The `2h` and `8h` windows have not been played live.
+- Before a long run, play one board on the tier and read `tierUse.servedBy`.
+  A discount is confirmed only for calls counted under `flex`, `2h` or `8h`.
+
+```
+gh workflow run eval.yml --ref main \
+    -f arena="--set small-v2 --teams openai:gpt-6-sol@high,google:gemini-4-hydrogen@high --tier flex"
+```
+
 ## Publishing
 
 A run reaches the public site in one of two ways.

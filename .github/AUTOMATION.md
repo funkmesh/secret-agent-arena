@@ -61,21 +61,31 @@ One-time setup, by an organization admin in the Claude Console:
 
 1. Open **Workload identity** (`platform.claude.com/settings/workload-identity-federation`),
    choose **Connect workload**, then **GitHub Actions**.
-2. Match only this repository's default branch:
-   - subject `repo:funkmesh@42812348/secret-agent-arena@1477109845:ref:refs/heads/main`
-   - audience `https://api.anthropic.com`
-   - scope `workspace:developer`, in the workspace whose spend limit should apply
+2. Match only this repository's default branch. In the wizard's guided fields:
+   - GitHub organization `funkmesh`, repository `secret-agent-arena`
+   - branch `refs/heads/main`
+   - allowed events **Any event** (the default, "Only push", refuses both
+     workflows: `eval.yml` runs on `workflow_dispatch` and `claude-fix.yml` on
+     `issues`)
+   - organization numeric ID `42812348`
+   - one workspace, the one whose spend limit should apply; scope
+     `workspace:developer`
 
-   The subject carries the owner's and the repository's numeric ids. GitHub
-   issues this form to every repository created after 2026-07-15, and this one
-   was. A rule written in the older form
-   (`repo:funkmesh/secret-agent-arena:...`) matches nothing. The ids already
-   pin the owner, so no extra claim is needed. To read the prefix GitHub
-   actually uses:
+   The wizard compiles these to claim conditions (`repository`,
+   `repository_owner`, `repository_owner_id`, `ref`), so the rule does not
+   depend on the form of the subject string. If you write a subject pattern
+   instead, note that this repository's subject carries numeric ids
+   (`repo:funkmesh@42812348/secret-agent-arena@1477109845:ref:refs/heads/main`);
+   the older `repo:funkmesh/secret-agent-arena:...` form matches nothing. To
+   read the prefix GitHub actually uses:
 
    ```bash
    gh api repos/funkmesh/secret-agent-arena/actions/oidc/customization/sub --jq .sub_claim_prefix
    ```
+
+   This was done on 2026-12-11: rule `secret-agent-arena-main`, service
+   account `secret-agent-arena-ci`, workspace Codenames. The first run under
+   it is written up in `eval/reports/ci-federation-smoke-2026-12-11.md`.
 3. Store the identifiers it gives you as repository variables. They are not
    secrets:
 

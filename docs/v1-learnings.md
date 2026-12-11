@@ -678,9 +678,11 @@ For the owner to decide or do:
   rated v2 game is published, and never after.
 - [ ] **The first rated v2 run.** Not started. It costs real money and freezes
   the wording.
-- [ ] **Create the Claude API federation rule** in the Claude Console and set
+- [x] **Create the Claude API federation rule** in the Claude Console and set
   the repository variables ([`.github/AUTOMATION.md`](../.github/AUTOMATION.md)).
-  Then make one small call to settle the beta-header question.
+  Done 2026-12-11; a two-game run signed in and played
+  ([report](../eval/reports/ci-federation-smoke-2026-12-11.md)). The token
+  works with the beta header the harness sends; without it is untested.
 - [ ] **Decide what happens to `funkmesh/codenames-ai`**: its open pull request
   `#62`, its open issue `#71`, and its stored secrets.
 

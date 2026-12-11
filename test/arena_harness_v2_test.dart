@@ -28,7 +28,7 @@ import '../eval/src/boards.dart';
 
 /// Golden fingerprint of harness v2. See the file header before touching this.
 const _v2Fingerprint =
-    '9552cd16b89436c3fbd099bde3070362af4fc7d11df3460564b78f4691adfd23';
+    'c3390f97dc52c61980c0ce377add75e9e419f9490f7d1b818f4ac46728378832';
 
 const _red = ['APPLE', 'BREAD', 'CHAIR', 'DOOR', 'EAGLE', 'FLAME', 'GRAPE', 'HOUSE', 'IGLOO'];
 const _blue = ['JUICE', 'KNIFE', 'LEMON', 'MOUSE', 'NURSE', 'OCEAN', 'PIANO', 'QUEEN'];
@@ -229,6 +229,9 @@ void main() {
         'There is no zero clue, no unlimited clue and no pass.',
         'exactly as many as the number',
         'wins, whichever team revealed them',
+        'A proper noun (a real name of a person,\n   place, brand and so on) is allowed if it is one word.',
+        'There are 25 cards: 9 belong to the team that moves first, 8 to the other team, 7 are '
+            'bystanders and 1 is the assassin.',
         'giving again a\nclue word that was just rejected ends them at once',
       ]) {
         expect(system, contains(rule));
@@ -254,6 +257,32 @@ void main() {
       expect(system, contains('With no legal\nfirst reveal, your team\'s turn is lost and no card is revealed.'));
       expect(system, contains('With no legal decision\nafter a reveal, your turn ends there.'));
       expect(system, contains('loses ${kHarnessV2.forfeitLossStreak} of its turns in a row'));
+    });
+
+    test('the operative is told the same rules of the game as the spymaster', () {
+      final clued = GameEngine.giveClue(_board.toState(), const Clue(word: 'ZEPHYR', count: 2));
+      String system(GameState s) =>
+          p.operativeDecision(s, Team.red, clued.currentClue!, const [], const []).first.content;
+      for (final rule in [
+        'There are 25 cards: 9 belong to the team that moves first, 8 to the other team, 7 are '
+            'bystanders and 1 is the assassin.',
+        'wins, whichever team revealed them',
+        'no winner after ${kHarnessV2.maxTurns} turns is a draw',
+        'It may be a proper noun',
+      ]) {
+        expect(system(clued), contains(rule));
+      }
+      // Counted over every card, so a reveal does not change the system message.
+      final later = GameEngine.guess(clued, clued.cards.indexWhere((c) => c.word == 'APPLE'));
+      expect(system(later), system(clued));
+    });
+
+    test('a one-word proper noun is a legal clue', () async {
+      final red = _Team(spy: (own, _) => _clue(1, [own.first], word: 'JAPAN'));
+      final r = await _play(red, _Team());
+      final first = _of(r, 'red', 'spymaster').first;
+      expect(first.clueWord?.toUpperCase(), 'JAPAN');
+      expect(first.rejections, isEmpty);
     });
   });
 

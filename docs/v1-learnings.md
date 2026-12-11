@@ -26,9 +26,10 @@ and the issues. Run reports are in [`eval/reports/`](../eval/reports/).
    measures the harness, not the models. ([1.1](#11-the-operative-committed-every-guess-at-once))
 2. **A few lines of prompt advice shaped play more than the models did.** v2
    prompts state the rules and give no strategy. ([1.2](#12-prompt-advice-shaped-play-more-than-the-models-did))
-3. **About half of all boards were decided by colour, not by the teams.**
-   Twenty games between two teams gave three to five useful observations. Most
-   head-to-head results in v1 are not significant. ([1.3](#13-board-colour-decided-about-half-the-boards),
+3. **Between closely matched teams, about half the boards were decided by
+   colour, not by the teams.** Twenty games between two such teams gave three
+   to five useful observations. Most head-to-head results in v1 are not
+   significant. ([1.3](#13-between-close-teams-board-colour-decided-about-half-the-boards),
    [1.4](#14-twenty-games-a-pairing-settle-very-little))
 4. **Early conclusions kept changing as games were added.** Do not publish a
    finding from one run. ([2.6](#26-conclusions-that-were-later-weakened-or-overturned))
@@ -68,8 +69,8 @@ leaves out most smoke tests and failed runs.
 - **What happened.** Harness v1 asked the operative for its whole ordered list
   of guesses in one call. The operative could not react to a reveal. The
   assistant that built v1 took this for the game's own rules and, when the
-  issue was raised, closed it as "not a bug". The owner reopened it: the real
-  game is played one card at a time.
+  issue was raised, closed it as a deliberate departure. It was reopened after
+  the owner's correction: the real game is played one card at a time.
 - **What we concluded.** This is a bug in v1, not a design choice. "Stopping
   early" in v1 only means how many guesses a model decided to list up front.
 - **Do differently.** Check a harness against the rules of the game as people
@@ -109,7 +110,7 @@ leaves out most smoke tests and failed runs.
   [`arena-harness-v1.md`](../eval/reports/arena-harness-v1.md) (the July
   experiment); [`harness_v1.dart`](../eval/src/arena/harness_v1.dart).
 
-### 1.3 Board colour decided about half the boards
+### 1.3 Between close teams, board colour decided about half the boards
 
 *Measured.*
 
@@ -144,8 +145,9 @@ leaves out most smoke tests and failed runs.
   gave only three to five informative boards. Across every pairing in every
   report, a handful of head-to-head results reached significance. Fable 5.2 at
   medium effort was the only team whose every head-to-head was significant.
-- **What we concluded.** On the final v1 table every team's interval overlaps
-  its neighbour's, so the order between neighbours is not established.
+- **What we concluded.** On the final v1 table every one of the 15 teams'
+  intervals overlaps its neighbour's, so the order between neighbours is not
+  established.
 - **Do differently.** Before a run, decide what gap you want to detect and
   whether the set can detect it. To settle a close pair, play more boards or
   repeat boards (`arena_run --repeats`); do not read a 12–8.
@@ -398,10 +400,11 @@ boards and said "not significant" plainly.
 - **Do differently.** The runner now stops scheduling when a quota error
   arrives and counts the remaining games as `skipped`. It still exits 0, so
   the CI run is green: read `rated`, `voided`, `skipped` and `aborted` in
-  `run.json` after every run. Worth building: a cheap sign-in and quota probe
-  before the first game, and the voided count in the CI step summary. Other
-  jobs that use the same account (the automated bug fixer) fail at the same
-  time.
+  `run.json` after every run. The runner already checks the Claude sign-in
+  before the first game (`funkmesh/secret-agent-arena#1`). Still worth
+  building: a cheap quota probe at the same point, and the voided count in the
+  CI step summary. Other jobs that use the same account (the automated bug
+  fixer) fail at the same time.
 - **Source.** [`arena-ci-opus5-1-2026-09-23.md`](../eval/reports/arena-ci-opus5-1-2026-09-23.md);
   [`arena-ci-openai-2026-09-26.md`](../eval/reports/arena-ci-openai-2026-09-26.md);
   [`arena-ci-gemini-2026-11-25.md`](../eval/reports/arena-ci-gemini-2026-11-25.md);
@@ -467,7 +470,7 @@ boards and said "not significant" plainly.
 
 *Measured.*
 
-- **What happened.** A game cost between about $0.30 and $0.95 for both teams
+- **What happened.** A game cost between about $0.20 and $0.95 for both teams
   together. Sixty games (one new team against three opponents on all ten
   boards) cost $57 for the most expensive model. The 120 games that brought in
   two Gemini teams cost $74, and 40 games for Opus 5.5 cost $16. Estimates made

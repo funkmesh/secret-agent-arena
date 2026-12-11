@@ -33,9 +33,9 @@
 //     "did the operative find the words that were meant" exact instead of
 //     parsed from free text.
 //
-// The spymaster prompt is told everything that binds it: what its operative
-// sees and may do, the clue rules, what a rejected reply costs, and how a game
-// ends. Its position (whose cards are whose, how many each side still needs)
+// Each prompt is told what binds its role, including what a rejected reply
+// costs. The spymaster's also says what its operative sees and may do, the
+// clue rules, and how a game ends. Its position (whose cards are whose, how many each side still needs)
 // is in the user message, so the system message is the same all game.
 //
 // It is a self-contained copy, like v1: nothing in lib/ai/prompts.dart or
@@ -365,6 +365,13 @@ spot. The first team to have all of its agents revealed wins.
   agent this turn. A wrong reveal ends the turn, can hand the opponent a card, and can
   lose the game.
 - Only ever choose from the listed remaining words. Never invent or alter a word.
+
+=== IF YOUR REPLY IS REJECTED ===
+A reply that is empty, cut off, not a JSON object, or not a legal decision is rejected:
+you are told why and asked again. You have $attemptsPerAction attempts for each decision. With no legal
+first reveal, your team's turn is lost and no card is revealed. With no legal decision
+after a reveal, your turn ends there. A team that loses $forfeitLossStreak of its turns in a row, for want
+of a legal clue or of a legal first reveal, loses the game.
 
 Think it through in your own reasoning; then output ONLY a JSON object, no prose, where
 "reasoning" is a CONCISE final justification (one or two sentences — not your full

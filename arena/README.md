@@ -172,8 +172,9 @@ evidence for each change is in
   and is asked again: another card, or stop. Each decision is its own call.
 - **Public history.** Both roles see every earlier clue, number and reveal by
   both teams, so the extra guess has something to act on.
-- **Rules, not strategy.** Both prompts state the rules in full and what each
-  choice can cost, and give no advice. v1 told operatives to stop while ahead,
+- **Rules, not strategy.** Both prompts state the rules in full, including
+  what a rejected reply costs, and what each choice can cost. Neither gives
+  advice. v1 told operatives to stop while ahead,
   coached spymasters to keep the number small, and labelled a team "BEHIND"
   whenever it had more cards left than its opponent, whoever was to move.
 - **Declared targets.** With each clue the spymaster names the words of its own

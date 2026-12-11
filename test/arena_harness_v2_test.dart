@@ -14,6 +14,7 @@
 import 'dart:convert';
 
 import 'package:codenames_ai/ai/provider.dart';
+import 'package:codenames_ai/game/game_engine.dart';
 import 'package:codenames_ai/game/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,7 +28,7 @@ import '../eval/src/boards.dart';
 
 /// Golden fingerprint of harness v2. See the file header before touching this.
 const _v2Fingerprint =
-    '141e3afc1b859646bae091e5e8505f277494c6d9bd2811131e65779f74a73710';
+    '9552cd16b89436c3fbd099bde3070362af4fc7d11df3460564b78f4691adfd23';
 
 const _red = ['APPLE', 'BREAD', 'CHAIR', 'DOOR', 'EAGLE', 'FLAME', 'GRAPE', 'HOUSE', 'IGLOO'];
 const _blue = ['JUICE', 'KNIFE', 'LEMON', 'MOUSE', 'NURSE', 'OCEAN', 'PIANO', 'QUEEN'];
@@ -243,6 +244,16 @@ void main() {
       expect(system, contains('no winner after ${kHarnessV2.maxTurns} turns is a draw'));
       expect(system, contains('loses ${kHarnessV2.forfeitLossStreak} of its turns in a row'));
       expect(system, contains('a whole number from 1 to 9'));
+    });
+
+    test('the operative is told what a rejected reply costs, with the same numbers', () {
+      final clued = GameEngine.giveClue(_board.toState(), const Clue(word: 'ZEPHYR', count: 2));
+      final system =
+          p.operativeDecision(clued, Team.red, clued.currentClue!, const [], const []).first.content;
+      expect(system, contains('You have ${kHarnessV2.attemptsPerAction} attempts for each decision.'));
+      expect(system, contains('With no legal\nfirst reveal, your team\'s turn is lost and no card is revealed.'));
+      expect(system, contains('With no legal decision\nafter a reveal, your turn ends there.'));
+      expect(system, contains('loses ${kHarnessV2.forfeitLossStreak} of its turns in a row'));
     });
   });
 

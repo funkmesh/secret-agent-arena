@@ -310,6 +310,55 @@ Things to know:
   stops scheduling games, as it does for an exhausted Anthropic quota. The
   remaining games are counted as `skipped`, not voided.
 
+## Cost: the prompt cache and discounted tiers
+
+Neither changes a prompt, a model setting or a rating. They change the bill,
+and a tier also changes how long a run takes.
+
+**Prompt cache.** A v2 system prompt is the same on every call a config makes
+in a role, in every game. The Claude provider marks it cacheable, so calls
+after the first read it at the cache rate. OpenAI and Gemini cache on their
+own once a prompt is long enough. Every recorded call says how many of its
+input tokens were read from the cache (`cachedInputTokens`) or written to it
+(`cacheWriteTokens`). The site's cost per game stays at list price so teams
+compare like for like.
+
+**Discounted tiers.** `arena_run --tier` picks one for the whole run. The
+default is `standard`: use it for a quick test. Use a discounted tier for a
+long run that nobody is waiting on.
+
+| `--tier` | OpenAI | Gemini | Claude |
+|---|---|---|---|
+| `standard` | standard | standard | standard |
+| `flex` | flex, 50% off | flex, 50% off | standard |
+| `2h` | background completion window, 30% off | flex | standard |
+| `8h` | background completion window, 40% off | flex | standard |
+
+- Claude has no discounted tier for one-at-a-time calls. Batch APIs are 50%
+  off everywhere but cannot play a game, whose calls each depend on the last.
+- A call the tier cannot serve is sent again at standard, so a tier can slow
+  a run but cannot void a game. That covers no capacity, a model the tier does
+  not cover (OpenAI's flex leaves out GPT-6.2 Astra and Sol; its windows leave
+  out GPT-6.1 Sol) and a window answer that has not come within 30 minutes.
+  Each call records the tier that served it (`serviceTier`), and `run.json`
+  counts the calls that fell back (`tierFallbacks`).
+- A CI job stops after 300 minutes. A discounted run is slower, so give it
+  fewer games per dispatch or a lower `--concurrency` than you would at
+  standard.
+- With a completion window OpenAI keeps the response for a short while so it
+  can be collected, even though requests say `store: false`.
+- **Not yet played live.** The tier requests follow the providers' docs as of
+  2026-12-11 and are tested against fake servers only. Gemini documents flex
+  for its Interactions API; whether its OpenAI-compatible endpoint accepts
+  `service_tier` is unconfirmed, and if it does not, Gemini calls fall back to
+  standard. Run a few games on a tier and read `tierFallbacks` before a long
+  run.
+
+```
+gh workflow run eval.yml --ref main \
+    -f arena="--set small-v2 --teams openai:gpt-6-sol@high,google:gemini-4-hydrogen@high --tier flex"
+```
+
 ## Publishing
 
 A run reaches the public site in one of two ways.

@@ -18,6 +18,18 @@
 // `incomplete_details.reason` marks a reply that ran out of tokens
 // (`max_output_tokens`) or was filtered (`content_filter`).
 //
+// DISCOUNTED TIERS (arena/cost_tier.dart). `flex` adds `service_tier: "flex"`
+// to the same request. A completion window (`2h`, `8h`) is a background
+// request:
+//
+//   POST {baseUrl}/responses   {..., background: true, service_tier: "default",
+//                               background_options: {completion_window: "2h"}}
+//   GET  {baseUrl}/responses/{id}          until status leaves queued/in_progress
+//   POST {baseUrl}/responses/{id}/cancel   if it is not done within [patience]
+//
+// OpenAI keeps a background response for a short while so it can be collected,
+// even with `store: false`.
+//
 // Harness v1 never sends a schema or a temperature (HarnessPolicyProvider
 // strips them before they get here), so neither is mapped.
 
@@ -28,6 +40,7 @@ import 'package:codenames_ai/ai/prompts.dart';
 import 'package:codenames_ai/ai/provider.dart';
 import 'package:http/http.dart' as http;
 
+import 'arena/cost_tier.dart';
 import 'eval_anthropic_provider.dart' show UsageTotals;
 import 'eval_config.dart';
 
@@ -47,6 +60,20 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
   final Duration timeout;
   final http.Client _client;
 
+  /// The processing tier every call asks for.
+  final CostTier tier;
+
+  /// How long to wait for a completion-window answer before cancelling it.
+  /// The window is the provider's promise, not its usual speed; a game is
+  /// dozens of calls in a row, so waiting out a whole window on one of them
+  /// is rarely worth the discount.
+  final Duration patience;
+
+  /// The first wait between two looks at a queued answer; it doubles up to
+  /// [maxPollInterval].
+  final Duration pollInterval;
+  static const Duration maxPollInterval = Duration(seconds: 20);
+
   /// Cumulative usage across all calls made through this provider.
   final UsageTotals usage = UsageTotals();
 
@@ -62,6 +89,9 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
     this.reasoningSummary = 'auto',
     this.maxRetries = 5,
     this.timeout = const Duration(minutes: 15),
+    this.tier = CostTier.standard,
+    this.patience = const Duration(minutes: 30),
+    this.pollInterval = const Duration(seconds: 2),
     http.Client? client,
   }) : _client = client ?? http.Client();
 
@@ -93,6 +123,13 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
         // Single-turn calls: nothing needs to be retrievable later, so nothing
         // is kept server-side for it.
         'store': false,
+        if (tier == CostTier.flex) 'service_tier': 'flex',
+        if (tier.isWindow) ...{
+          'background': true,
+          'background_options': {'completion_window': tier.label},
+          // A window is only discounted on standard processing.
+          'service_tier': 'default',
+        },
       };
 
   @override
@@ -112,7 +149,7 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
     for (var attempt = 0; attempt <= maxRetries; attempt++) {
       final startedAt = DateTime.now();
       try {
-        final res = await _post(body);
+        final res = tier.isWindow ? await _postAndCollect(body) : await _post(body);
         final reply = parseResponse(res);
         usage.add({
           // OpenAI's input count includes the cached tokens; the totals keep
@@ -141,8 +178,8 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
     throw lastError ?? LlmException('Request failed after retries.');
   }
 
-  Future<http.Response> _post(String body) async {
-    final uri = Uri.parse(responsesUrl(baseUrl));
+  Future<http.Response> _post(String body, {String path = ''}) async {
+    final uri = Uri.parse('${responsesUrl(baseUrl)}$path');
     try {
       return await _client
           .post(
@@ -153,6 +190,84 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
             },
             body: body,
           )
+          .timeout(timeout);
+    } catch (e) {
+      throw LlmException('Request to $uri failed: $e');
+    }
+  }
+
+  static const _waiting = {'queued', 'in_progress'};
+
+  /// Queues a background request and returns its finished reply.
+  ///
+  /// Throws a 408 [LlmException] when the answer is not ready within
+  /// [patience] (after asking OpenAI to cancel it), which tells the caller to
+  /// send the call again at the standard tier.
+  Future<http.Response> _postAndCollect(String body) async {
+    var res = await _post(body);
+    final deadline = DateTime.now().add(patience);
+    var wait = pollInterval;
+    while (true) {
+      if (res.statusCode < 200 || res.statusCode >= 300) return res;
+      final Object? json;
+      try {
+        json = jsonDecode(res.body);
+      } catch (_) {
+        return res; // parseResponse reports it
+      }
+      final status = json is Map ? json['status']?.toString() : null;
+      final id = json is Map ? json['id']?.toString() : null;
+      if (status == 'cancelled') {
+        throw LlmException('The queued request was cancelled.', statusCode: 408);
+      }
+      if (!_waiting.contains(status)) return res;
+      if (id == null || id.isEmpty) {
+        throw LlmException('A queued request came back without an id.',
+            statusCode: 408);
+      }
+      if (!DateTime.now().isBefore(deadline)) {
+        // Best effort: a request that cannot be cancelled may still be billed.
+        try {
+          final cancelled = await _post('', path: '/$id/cancel');
+          // It finished in the meantime: the answer is paid for, so use it.
+          if (_status(cancelled) == 'completed') return cancelled;
+        } on LlmException {
+          // The standard-tier resend goes ahead either way.
+        }
+        throw LlmException(
+            'No answer within ${patience.inMinutes} min on the '
+            '${tier.label} window.',
+            statusCode: 408);
+      }
+      await Future.delayed(wait);
+      if (wait < maxPollInterval) wait *= 2;
+      if (wait > maxPollInterval) wait = maxPollInterval;
+      try {
+        final next = await _get('/$id');
+        // A failed look is not a failed request: keep the last state and look
+        // again, until the deadline.
+        if (next.statusCode >= 200 && next.statusCode < 300) res = next;
+      } on LlmException {
+        // As above.
+      }
+    }
+  }
+
+  static String? _status(http.Response res) {
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
+    try {
+      final json = jsonDecode(res.body);
+      return json is Map ? json['status']?.toString() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<http.Response> _get(String path) async {
+    final uri = Uri.parse('${responsesUrl(baseUrl)}$path');
+    try {
+      return await _client
+          .get(uri, headers: {'Authorization': 'Bearer $apiKey'})
           .timeout(timeout);
     } catch (e) {
       throw LlmException('Request to $uri failed: $e');
@@ -249,8 +364,13 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
       cachedInputTokens: inputDetails is Map
           ? (inputDetails['cached_tokens'] as num?)?.toInt()
           : null,
-      serviceTier:
-          json['service_tier'] is String ? json['service_tier'] as String : null,
+      // A window is billed by the window, and OpenAI reports its processing
+      // tier as `default` either way: record the window that was asked for.
+      serviceTier: json['background'] == true && tier.isWindow
+          ? tier.label
+          : json['service_tier'] is String
+              ? json['service_tier'] as String
+              : null,
     );
   }
 

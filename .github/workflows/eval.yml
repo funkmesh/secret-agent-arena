@@ -75,6 +75,13 @@ on:
         description: "Screening mode: arguments for screen_boards (blank = off)"
         default: ""
         type: string
+      ask:
+        # One-off review mode (branch claude/neon-review only, not for main):
+        # sends eval/review/neon-brief.md to this Gemini model and saves the
+        # reply to the eval-results artifact under ask/.
+        description: "Review mode: Gemini model id to send eval/review/neon-brief.md to"
+        default: ""
+        type: string
       positions:
         # Position bank mode. When set, the job runs
         # `eval/bin/position_bank.dart run` with these arguments INSTEAD of
@@ -210,10 +217,16 @@ jobs:
           EVAL_QWEN_EFFORT: ${{ inputs.qwen_effort }}
           # Passed through the environment and word-split below; never
           # interpolated into the script, so the input cannot inject shell.
+          ASK_MODEL: ${{ inputs.ask }}
           ARENA_ARGS: ${{ inputs.arena }}
           SCREEN_ARGS: ${{ inputs.screen }}
           POSITIONS_ARGS: ${{ inputs.positions }}
         run: |
+          if [ -n "$ASK_MODEL" ]; then
+            mkdir -p eval/results/ask
+            python3 eval/review/ask.py "$ASK_MODEL" eval/review/neon-brief.md eval/results/ask
+            exit $?
+          fi
           if [ -n "$POSITIONS_ARGS" ]; then
             # shellcheck disable=SC2086  # deliberate word splitting
             set +e

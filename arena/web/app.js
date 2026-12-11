@@ -308,7 +308,7 @@ SAA.views.about = () => {
            li(h('strong', null, 'One card at a time. '), 'The operative reveals a card, is told what it was, and is asked again: another card, or stop. It may reveal up to the clue’s number plus one.'),
            li(h('strong', null, 'Everyone sees the table. '), 'Both roles are shown every earlier clue, number and reveal by both teams, so a word an earlier clue pointed at can still be picked up later.'),
            li(h('strong', null, 'Declared targets. '), 'With each clue the spymaster names the words it means. The operative never sees them, nor the spymaster’s reasoning; they are published with the game.'),
-           li(h('strong', null, 'No advice on risk. '), 'The guessing prompt states the rules and what each choice can cost. How bold to be is the model’s own call.'))]
+           li(h('strong', null, 'Rules, not strategy. '), 'Both prompts state the rules in full and what each choice can cost. Neither gives advice: how bold a clue to give, and when to stop guessing, are the model’s own call.'))]
       : SAA.site.versions.length > 1 && [h('h2', null, `How a turn is played (arena ${SAA.index.title})`),
          h('p', null, 'The operative commits its whole list of guesses in one move, in the order it wants them revealed, and sees only the current clue. Later versions play one card at a time.')],
     h('h2', null, 'Why the numbers are comparable'),

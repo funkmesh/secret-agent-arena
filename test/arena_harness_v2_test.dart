@@ -14,6 +14,7 @@
 import 'dart:convert';
 
 import 'package:codenames_ai/ai/provider.dart';
+import 'package:codenames_ai/game/game_engine.dart';
 import 'package:codenames_ai/game/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,7 +28,7 @@ import '../eval/src/boards.dart';
 
 /// Golden fingerprint of harness v2. See the file header before touching this.
 const _v2Fingerprint =
-    'b5f9a287dad204ecb31342795118888a96c122abfcb1cd5d266831b85d47b3b5';
+    '9552cd16b89436c3fbd099bde3070362af4fc7d11df3460564b78f4691adfd23';
 
 const _red = ['APPLE', 'BREAD', 'CHAIR', 'DOOR', 'EAGLE', 'FLAME', 'GRAPE', 'HOUSE', 'IGLOO'];
 const _blue = ['JUICE', 'KNIFE', 'LEMON', 'MOUSE', 'NURSE', 'OCEAN', 'PIANO', 'QUEEN'];
@@ -82,7 +83,7 @@ class _Team implements LlmProvider {
     final user = messages[1].content;
     if (messages.first.content.contains('Spymaster in')) {
       spyPrompts.add(messages);
-      final own = _line(user, 'make them guess ALL of these:');
+      final own = _line(user, 'YOUR agents, still hidden:');
       final scripted = spy?.call(own, spyPrompts.length - 1);
       if (scripted != null) {
         final t = (jsonDecode(scripted) as Map)['targets'];
@@ -178,6 +179,81 @@ void main() {
       ]) {
         expect(parts, contains(needle));
       }
+    });
+  });
+
+  group('the spymaster prompt states rules, not strategy', () {
+    const p = ArenaPromptsV2();
+    List<ChatMessage> at(int redFound, int blueFound, Team team) {
+      var state = _board.toState();
+      state = state.copyWith(cards: [
+        for (final c in state.cards)
+          (_red.take(redFound).contains(c.word) || _blue.take(blueFound).contains(c.word))
+              ? c.copyWith(revealed: true)
+              : c
+      ]);
+      return p.spymasterTurn(state, team, const []);
+    }
+
+    test('no advice on how bold to be, and no label for who is ahead', () {
+      // Every card-count gap a game can reach, for both teams.
+      for (final team in Team.values) {
+        for (final (r, b) in [(0, 0), (0, 3), (3, 0), (4, 4), (8, 1), (1, 7)]) {
+          final text = _text(at(r, b, team));
+          for (final advice in [
+            'STRATEGY', 'BEHIND', 'AHEAD', 'tempo', 'UNSAFE', 'SAFETY', 'safe',
+            'DISCIPLINE', 'Go big', 'greedy', 'never pad', 'RATIONALIZE',
+            'never point', 'high-coverage', 'best', 'weigh',
+          ]) {
+            expect(text, isNot(contains(advice)), reason: '"$advice" at ($r, $b)');
+          }
+        }
+      }
+    });
+
+    test('the system message is the same all game; the position is in the user message', () {
+      final opening = at(0, 0, Team.red), late = at(7, 2, Team.red);
+      expect(late.first.content, opening.first.content);
+      expect(opening[1].content, contains('Your team still needs 9 agent(s); the opponent needs 8.'));
+      expect(late[1].content, contains('Your team still needs 2 agent(s); the opponent needs 6.'));
+      expect(late[1].content, contains('YOUR agents, still hidden: HOUSE, IGLOO'));
+      expect(late[1].content, contains('ASSASSIN: YACHT'));
+    });
+
+    test('says what the operative sees and may do, and what a rejected reply costs', () {
+      final system = at(0, 0, Team.red).first.content;
+      for (final rule in [
+        'They never see the hidden identities, your\n  targets or your reasoning.',
+        'They must reveal at least one card each turn. After any reveal they may stop.',
+        'They may reveal at most the number plus one cards in a turn.',
+        'There is no zero clue, no unlimited clue and no pass.',
+        'exactly as many as the number',
+        'wins, whichever team revealed them',
+        'giving again a\nclue word that was just rejected ends them at once',
+      ]) {
+        expect(system, contains(rule));
+      }
+    });
+
+    test('the numbers it quotes are the harness policy', () {
+      expect(ArenaPromptsV2.attemptsPerAction, kHarnessV2.attemptsPerAction);
+      expect(ArenaPromptsV2.maxTurns, kHarnessV2.maxTurns);
+      expect(ArenaPromptsV2.forfeitLossStreak, kHarnessV2.forfeitLossStreak);
+      final system = at(0, 0, Team.red).first.content;
+      expect(system, contains('You have ${kHarnessV2.attemptsPerAction} attempts each turn'));
+      expect(system, contains('no winner after ${kHarnessV2.maxTurns} turns is a draw'));
+      expect(system, contains('loses ${kHarnessV2.forfeitLossStreak} of its turns in a row'));
+      expect(system, contains('a whole number from 1 to 9'));
+    });
+
+    test('the operative is told what a rejected reply costs, with the same numbers', () {
+      final clued = GameEngine.giveClue(_board.toState(), const Clue(word: 'ZEPHYR', count: 2));
+      final system =
+          p.operativeDecision(clued, Team.red, clued.currentClue!, const [], const []).first.content;
+      expect(system, contains('You have ${kHarnessV2.attemptsPerAction} attempts for each decision.'));
+      expect(system, contains('With no legal\nfirst reveal, your team\'s turn is lost and no card is revealed.'));
+      expect(system, contains('With no legal decision\nafter a reveal, your turn ends there.'));
+      expect(system, contains('loses ${kHarnessV2.forfeitLossStreak} of its turns in a row'));
     });
   });
 

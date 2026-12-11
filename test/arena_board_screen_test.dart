@@ -53,7 +53,7 @@ class _Reach implements LlmProvider {
     final system = messages.first.content, user = messages[1].content;
     final team = system.contains('the Red team') ? 'red' : 'blue';
     if (system.contains('Spymaster in')) {
-      final own = _line(user, 'make them guess ALL of these:');
+      final own = _line(user, 'YOUR agents, still hidden:');
       final t = _targets[team] = own.take(reach(system)).toList();
       return LlmResponse(
           content: jsonEncode(

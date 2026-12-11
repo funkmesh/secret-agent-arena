@@ -71,7 +71,7 @@ class _Model implements LlmProvider {
     if (messages.first.content.contains('Spymaster in')) {
       spyUsers.add(user);
       if (silent) return const LlmResponse(content: 'I would rather not.');
-      targets = _line(user, 'make them guess ALL of these:').take(reach).toList();
+      targets = _line(user, 'YOUR agents, still hidden:').take(reach).toList();
       return LlmResponse(
           content: jsonEncode({
         'reasoning': 'r', 'word': 'ZEPHYR', 'count': targets.length, 'targets': targets,

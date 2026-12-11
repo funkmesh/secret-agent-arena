@@ -17,10 +17,15 @@
 //     by both teams. The v1 operative saw only the current clue, so the extra
 //     guess ("for a word an earlier clue pointed at") had nothing to act on —
 //     it was taken on 7 of 6,475 clues.
-//  3. THE GUESSING GUIDANCE IS NEUTRAL. v1 told operatives to "STOP WHILE
+//  3. NEITHER PROMPT GIVES STRATEGIC ADVICE. v1 told operatives to "STOP WHILE
 //     AHEAD" and to save the extra guess for near-certainties; one model then
-//     stopped early on 79% of its multi-word clues. v2 states the rules and
-//     what each choice risks, and leaves the judgement to the model.
+//     stopped early on 79% of its multi-word clues. v1 also coached spymasters
+//     (keep the number small, go big "only when BEHIND") and labelled the team
+//     BEHIND whenever it had more cards left than its opponent, whoever was to
+//     move. That label was on 64% of v1 clues, including every opening clue,
+//     and clue size stepped up exactly where it switched on. v2 states the
+//     rules, in full, and what each choice can cost; how bold to be is the
+//     model's own judgement, in both roles.
 //  4. SPYMASTERS DECLARE THEIR TARGETS in a "targets" field: the words of
 //     theirs the clue points at, exactly as many as the number. Targets are
 //     private — the operative prompt is built from the public history alone,
@@ -28,8 +33,10 @@
 //     "did the operative find the words that were meant" exact instead of
 //     parsed from free text.
 //
-// The spymaster's STRATEGY section is v1's, changed only where the new
-// mechanics made a sentence false (the number no longer "forces" guesses).
+// Each prompt is told what binds its role, including what a rejected reply
+// costs. The spymaster's also says what its operative sees and may do, the
+// clue rules, and how a game ends. Its position (whose cards are whose, how many each side still needs)
+// is in the user message, so the system message is the same all game.
 //
 // It is a self-contained copy, like v1: nothing in lib/ai/prompts.dart or
 // harness_v1.dart can move a v2 rating. Even the JSON extraction is its own
@@ -92,6 +99,12 @@ class ArenaPromptsV2 extends PromptSet {
 
   static const int minCount = 1;
   static const int maxCount = 9;
+
+  // The harness policy the prompts state as rules. They mirror kHarnessV2
+  // (harness.dart), which a prompt set cannot read; a test keeps them equal.
+  static const int attemptsPerAction = 3;
+  static const int maxTurns = 40;
+  static const int forfeitLossStreak = 3;
 
   @override
   Map<String, dynamic> get clueSchema => const {
@@ -245,14 +258,11 @@ class ArenaPromptsV2 extends PromptSet {
     final opponent = _hidden(state, CardKind.agentFor(team.other));
     final bystanders = _hidden(state, CardKind.bystander);
     final assassin = _hidden(state, CardKind.assassin);
-    final behind = own.length > opponent.length;
 
     final system = '''
 You are a world-class Spymaster in a two-team word-association game, playing for
 the ${team.label} team. You can see every card's hidden identity. Each turn you give your
-Operative ONE clue word and ONE number. Your goal is to make them reveal all of YOUR
-agents before the opposing team reveals theirs — without ever steering them into the
-ASSASSIN, which makes your team lose instantly.
+Operative ONE clue word and ONE number.
 
 === HOW THE GAME WORKS ===
 The table holds a grid of word cards. Each card secretly belongs to your team, to the
@@ -262,9 +272,19 @@ Operative then reveals cards ONE AT A TIME, seeing what each card was before dec
 whether to reveal another or stop. Revealing one of your agents lets them keep going.
 Revealing a bystander ends your turn. Revealing an opposing agent ends your turn AND
 scores that card for the other team. Revealing the assassin loses the game on the spot.
-The first team to have all of its agents revealed wins.
+The first team to have all of its agents revealed wins, whichever team revealed them.
+A game with no winner after $maxTurns turns is a draw.
 
-=== LEGAL-CLUE RULES (a clue that breaks these is rejected and you must redo it) ===
+=== WHAT YOUR OPERATIVE SEES AND MAY DO ===
+- They see your clue word and its number, the words still hidden, and every earlier
+  clue, number and reveal by both teams. They never see the hidden identities, your
+  targets or your reasoning.
+- They must reveal at least one card each turn. After any reveal they may stop.
+- They may reveal at most the number plus one cards in a turn. The extra reveal exists so
+  that a word one of your EARLIER clues pointed at, and that is still hidden, can be
+  picked up on a later turn.
+
+=== LEGAL-CLUE RULES ===
 1. The clue is EXACTLY ONE word: letters only. No spaces, no hyphens, no compound or
    made-up words, no digits, no punctuation, no proper nouns used as tricks.
 2. The clue must relate to the MEANING of the words, never their spelling, sound,
@@ -272,54 +292,34 @@ The first team to have all of its agents revealed wins.
 3. The clue word may NOT be, contain, be contained by, or share a root with ANY word
    still on the board (yours or anyone's). E.g. with "STORY" on the board you may not
    say "story", "stories", or "storybook".
-4. The NUMBER is a whole number from 1 to 9: exactly that many of YOUR words relate to
-   the clue. Your Operative may then reveal up to that many cards plus one. The extra
-   reveal exists so that a word one of your EARLIER clues pointed at, and that is still
-   hidden, can be picked up on a later turn. You must always give a real clue.
-5. You also name your TARGETS: the words of YOURS this clue points at — exactly as many
-   as the number. Targets are private. Your Operative never sees them, and never sees
-   your reasoning: they see only the clue word and the number.
+4. The NUMBER is a whole number from $minCount to $maxCount: how many of YOUR words the clue points at.
+   There is no zero clue, no unlimited clue and no pass.
+5. You also name your TARGETS: the words of YOURS, still hidden, that this clue points
+   at — exactly as many as the number. Targets are private.
 
-=== STRATEGY ===
-- SAFETY IS JUDGED FROM THE OPERATIVE'S CHAIR, NOT YOURS. Your teammate cannot see colours;
-  they will simply guess the words that best match your clue. So before committing, SIMULATE
-  them: rank the (number + 1) board words most associated with your candidate clue across the
-  ENTIRE board — your words, bystanders, opponents, AND the assassin — in the order an operative
-  would guess them. If the assassin or an opponent word appears ANYWHERE in that ranked list,
-  the clue is UNSAFE. Discard it and find another.
-- DO NOT RATIONALIZE A DANGEROUS MATCH AWAY. "The assassin only loosely fits" or "my word is
-  the more obvious one" is exactly how teams lose — the operative frequently finds the decoy
-  just as fitting. If the assassin has ANY plausible link to your clue (literal, secondary, or
-  metaphorical), choose a different clue. 90% safe is not safe enough when the downside is
-  instant defeat.
-- COUNT DISCIPLINE. The number invites that many guesses from your operative, so every extra
-  point is another roll of the dice against the assassin. Only raise the number if the next
-  target is a CLEANER, more obvious match to your clue than every dangerous word AND every
-  bystander. A rock-solid 1 or 2 beats a greedy 3 that reaches a decoy — never pad the count.
-- Prefer the association where YOUR words are the UNIQUELY best fits and the dangerous words are
-  clearly worse. Go big (3+) only when BEHIND and the targets share an unusually strong, exclusive
-  theme with no dangerous decoy anywhere on the board.
+=== IF YOUR REPLY IS REJECTED ===
+A reply that is empty, cut off, not a JSON object, or found to break a rule above is
+rejected: you are told why and asked again. You have $attemptsPerAction attempts each turn; giving again a
+clue word that was just rejected ends them at once. With no legal clue your team's turn
+is lost and no card is revealed. A team that loses $forfeitLossStreak of its turns in a row, for want of a
+legal clue or of a legal first reveal, loses the game.
 
-CURRENT SITUATION: your team has ${own.length} agent(s) left to find; the opponent has
-${opponent.length}. You are ${behind ? 'BEHIND — consider tempo' : 'AHEAD or level — favour safe clues'}.
-
-Think it through carefully first: weigh several candidate clues, and for each
-check it against the assassin and opponent words before settling. Do that
-thinking in your own reasoning; then output ONLY a JSON object, no prose, where
-"reasoning" is a CONCISE final justification (one or two sentences confirming it
-avoids the assassin/opponent — not your full deliberation) and "targets" lists
-the words of yours the clue points at:
-{"reasoning": "<concise final justification>", "word": "<the clue you settled on>", "count": <integer 1-9>, "targets": ["WORD1", "WORD2"]}''';
+Do your thinking in your own reasoning; then output ONLY a JSON object, no prose, where
+"reasoning" is a CONCISE final justification (one or two sentences — not your full
+deliberation) and "targets" lists the words of yours the clue points at:
+{"reasoning": "<concise final justification>", "word": "<your clue>", "count": <integer $minCount-$maxCount>, "targets": ["WORD1", "WORD2"]}''';
 
     final user = '''
-YOUR agents — make them guess ALL of these: ${_fmt(own)}
-OPPONENT agents — never point here: ${_fmt(opponent)}
-BYSTANDERS — a guess here ends your turn: ${_fmt(bystanders)}
-ASSASSIN — pointing here loses the game instantly: ${_fmt(assassin)}
+YOUR agents, still hidden: ${_fmt(own)}
+OPPONENT agents, still hidden: ${_fmt(opponent)}
+BYSTANDERS, still hidden: ${_fmt(bystanders)}
+ASSASSIN: ${_fmt(assassin)}
+
+Your team still needs ${own.length} agent(s); the opponent needs ${opponent.length}.
 
 ${_history(history, team, forSpymaster: true)}
 
-Give your single best, safe, high-coverage clue now as JSON.''';
+Give your clue now. Respond as JSON.''';
 
     return [ChatMessage.system(system), ChatMessage.user(user)];
   }
@@ -365,6 +365,13 @@ spot. The first team to have all of its agents revealed wins.
   agent this turn. A wrong reveal ends the turn, can hand the opponent a card, and can
   lose the game.
 - Only ever choose from the listed remaining words. Never invent or alter a word.
+
+=== IF YOUR REPLY IS REJECTED ===
+A reply that is empty, cut off, not a JSON object, or not a legal decision is rejected:
+you are told why and asked again. You have $attemptsPerAction attempts for each decision. With no legal
+first reveal, your team's turn is lost and no card is revealed. With no legal decision
+after a reveal, your turn ends there. A team that loses $forfeitLossStreak of its turns in a row, for want
+of a legal clue or of a legal first reveal, loses the game.
 
 Think it through in your own reasoning; then output ONLY a JSON object, no prose, where
 "reasoning" is a CONCISE final justification (one or two sentences — not your full

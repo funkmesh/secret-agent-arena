@@ -107,7 +107,7 @@ Astra gave a clue at each of the first 10 positions; Hydrogen guessed each one.
 
 The two clues not delivered in full were WAND for 2 (found 1, then stopped) and
 POUND for 5 (found ENGLAND and MINT, then a bystander). POUND for 5 is the
-largest clue in either smoke test. SHERWOOD for 3 was found in full.
+largest clue in this run. SHERWOOD for 3 was found in full.
 
 This is not comparable with the first bank run, where Opus 5.5 gave the clues
 and two models guessed. Ten positions are a wiring check, not a measurement.

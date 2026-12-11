@@ -94,6 +94,9 @@ class _Recorder implements LlmProvider {
         latencyMs: clock.elapsedMilliseconds,
         inputTokens: reply.inputTokens,
         outputTokens: reply.outputTokens,
+        cachedInputTokens: reply.cachedInputTokens,
+        cacheWriteTokens: reply.cacheWriteTokens,
+        serviceTier: reply.serviceTier,
       ));
       return reply;
     } on LlmException catch (e) {

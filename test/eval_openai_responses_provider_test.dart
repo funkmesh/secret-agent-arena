@@ -49,6 +49,7 @@ Map<String, dynamic> _reply({
           ],
       'usage': {
         'input_tokens': 900,
+        'input_tokens_details': {'cached_tokens': 600},
         'output_tokens': 4000,
         'output_tokens_details': {'reasoning_tokens': 3950},
         'total_tokens': 4900,
@@ -106,6 +107,10 @@ void main() {
     expect(res.outputTokens, 4000);
     expect(p.usage.calls, 1);
     expect(p.usage.outputTokens, 4000);
+    // The 600 cached tokens are part of the 900, and are counted once.
+    expect(res.cachedInputTokens, 600);
+    expect(p.usage.inputTokens, 300);
+    expect(p.usage.cacheReadTokens, 600);
   });
 
   test('no effort in the spec sends no effort, only the summary request',

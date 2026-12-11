@@ -33,9 +33,9 @@ and the issues. Run reports are in [`eval/reports/`](../eval/reports/).
    [1.4](#14-twenty-games-a-pairing-settle-very-little))
 4. **Early conclusions kept changing as games were added.** Do not publish a
    finding from one run. ([2.6](#26-conclusions-that-were-later-weakened-or-overturned))
-5. **A provider spending limit voided games five separate times, and the CI
-   run was green each time.** A written rule to check first did not stop it.
-   ([3.1](#31-a-spending-limit-voided-games-five-times))
+5. **A provider spending limit cut runs short five separate times, and a run
+   that loses games this way still goes green in CI.** A written rule to check
+   first did not stop it. ([3.1](#31-a-spending-limit-cut-runs-short-five-times))
 6. **Publishing the first rated game freezes the prompt wording for good.**
    The v2 wording is still unfrozen, and no rated v2 game has been played.
    ([1.8](#18-publishing-the-first-rated-game-freezes-the-wording),
@@ -116,8 +116,9 @@ leaves out most smoke tests and failed runs.
 
 - **What happened.** Each board is played twice with the teams swapped. The
   starting colour is fixed per board. Between closely matched teams, on about
-  half the boards the same colour won both games whichever team wore it. On `sa-009` the first mover
-  won 86% of games, because one opening clue (OCEAN) found nearly four agents.
+  half the boards the same colour won both games whichever team wore it. On
+  `sa-009` the first mover won 86% of games, because one opening clue (OCEAN)
+  found nearly four agents.
   On `sa-007` the second mover won 65%. Averaged over all boards the first
   mover won about half the time (95 of 190 games before the arena, 52% between
   equal teams later), so there was no general first-move advantage. The
@@ -377,7 +378,7 @@ boards and said "not significant" plainly.
 
 ## 3. Running evals
 
-### 3.1 A spending limit voided games five times
+### 3.1 A spending limit cut runs short five times
 
 *Measured.*
 

@@ -196,13 +196,14 @@ dart run eval/bin/arena_run.dart --set small-v2 --teams bot:careful,bot:p50
 
 **The v2 wording is not frozen yet.** `harness_v2.dart` may still be re-pinned
 while no rated v2 game is published. Publishing the first one freezes it: after
-that, a wording change is harness v3. Two smoke runs have been played and
+that, a wording change is harness v3. Three smoke runs have been played and
 deliberately not published:
 
 | Run | Wording | Teams | Report |
 |---|---|---|---|
 | 2026-11-29 | earlier (`b5f9a287…`) | Opus 5.5, GPT-6.2 Astra, Gemini Hydrogen | `eval/reports/arena-v2-smoke-2026-11-29.md` |
 | 2026-12-11 | current (`9552cd16…`) | GPT-6.2 Astra, Gemini Hydrogen | `eval/reports/arena-v2-smoke-2026-12-11.md` |
+| 2026-12-11 | current (`9552cd16…`) | Gemini Neon against GPT-6.2 Astra and Gemini Hydrogen | `eval/reports/arena-v2-smoke-neon-2026-12-11.md` |
 
 No Claude model, and no weak or local model, has played the current wording.
 

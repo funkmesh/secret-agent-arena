@@ -104,8 +104,8 @@ leaves out most smoke tests and failed runs.
 - **Do differently.** State the rules in full, including what each choice can
   cost, and give no strategy. v2 does this for both roles. *Not verified:*
   that models play differently under the rules-only wording. The only games
-  under it are ten unpublished smoke games (`funkmesh/secret-agent-arena#4`,
-  `funkmesh/secret-agent-arena#7`), all played before three rule statements
+  under it are fourteen unpublished smoke games (`funkmesh/secret-agent-arena#4`,
+  `funkmesh/secret-agent-arena#7`, `funkmesh/secret-agent-arena#11`), all played before three rule statements
   were added on 2026-12-11.
 - **Source.** [`insights-brainstorm-2026-11-29.md`](../eval/reports/insights-brainstorm-2026-11-29.md);
   `funkmesh/secret-agent-arena#3` (the BEHIND figures);

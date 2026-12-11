@@ -184,6 +184,9 @@ class EvalOpenAiProvider implements LlmProvider {
       raw: res.raw,
       inputTokens: res.inputTokens,
       outputTokens: res.outputTokens,
+      cachedInputTokens: res.cachedInputTokens,
+      cacheWriteTokens: res.cacheWriteTokens,
+      serviceTier: res.serviceTier,
     );
   }
 

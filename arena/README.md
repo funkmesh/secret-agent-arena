@@ -198,7 +198,7 @@ dart run eval/bin/arena_run.dart --set small-v2 --teams bot:careful,bot:p50
 **The v2 wording is not frozen yet.** `harness_v2.dart` may still be re-pinned
 while no rated v2 game is published. Publishing the first one freezes it: after
 that, a wording change is harness v3. The current fingerprint is `a423e93c…`.
-Three smoke runs have been played, all under earlier wordings, and deliberately
+Four smoke runs have been played, all under earlier wordings, and deliberately
 not published:
 
 | Run | Wording | Teams | Report |
@@ -206,12 +206,14 @@ not published:
 | 2026-11-29 | earlier (`b5f9a287…`) | Opus 5.5, GPT-6.2 Astra, Gemini Hydrogen | `eval/reports/arena-v2-smoke-2026-11-29.md` |
 | 2026-12-11 | rules-only (`9552cd16…`) | GPT-6.2 Astra, Gemini Hydrogen | `eval/reports/arena-v2-smoke-2026-12-11.md` |
 | 2026-12-11 | rules-only (`9552cd16…`) | Gemini Neon against GPT-6.2 Astra and Gemini Hydrogen | `eval/reports/arena-v2-smoke-neon-2026-12-11.md` |
+| 2026-12-11 | rules-only (`9552cd16…`) | Opus 5.5 against GPT-6.2 Astra and Gemini Hydrogen | `eval/reports/arena-v2-smoke-opus-2026-12-11.md` |
 
 Since those runs the prompts gained three rule statements (`a423e93c…`):
 how many cards of each kind the grid holds, that a one-word proper noun is a
 legal clue, and, for the operative, the 40-turn draw and that a team wins
 whichever side reveals its last agent. No model has played this wording. No
-Claude model, and no weak or local model, has played any rules-only wording.
+weak or local model has played any rules-only wording, and no reply has been
+rejected in any v2 run, so the repair wording is exercised only by tests.
 
 ### The position bank
 

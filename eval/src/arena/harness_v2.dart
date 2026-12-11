@@ -25,7 +25,13 @@
 //     move. That label was on 64% of v1 clues, including every opening clue,
 //     and clue size stepped up exactly where it switched on. v2 states the
 //     rules, in full, and what each choice can cost; how bold to be is the
-//     model's own judgement, in both roles.
+//     model's own judgement, in both roles. "In full" includes what the grid
+//     is made of (how many cards of each kind), that a one-word proper noun is a
+//     legal clue, as in the published rules (the engine has always accepted
+//     one; v2 first said "no proper nouns used as tricks", which is not the
+//     game's rule and was never enforced), and, for the operative as for the
+//     spymaster, the turn cap and that a team wins
+//     whichever side reveals its last agent.
 //  4. SPYMASTERS DECLARE THEIR TARGETS in a "targets" field: the words of
 //     theirs the clue points at, exactly as many as the number. Targets are
 //     private — the operative prompt is built from the public history alone,
@@ -266,7 +272,7 @@ Operative ONE clue word and ONE number.
 
 === HOW THE GAME WORKS ===
 The table holds a grid of word cards. Each card secretly belongs to your team, to the
-opposing team, to nobody (a BYSTANDER), or is the single ASSASSIN. Only the two Spymasters
+opposing team, to nobody (a BYSTANDER), or is the single ASSASSIN. ${_deck(state)} Only the two Spymasters
 can see which is which. Teams alternate turns. On your turn you give a clue; your
 Operative then reveals cards ONE AT A TIME, seeing what each card was before deciding
 whether to reveal another or stop. Revealing one of your agents lets them keep going.
@@ -286,7 +292,8 @@ A game with no winner after $maxTurns turns is a draw.
 
 === LEGAL-CLUE RULES ===
 1. The clue is EXACTLY ONE word: letters only. No spaces, no hyphens, no compound or
-   made-up words, no digits, no punctuation, no proper nouns used as tricks.
+   made-up words, no digits, no punctuation. A proper noun (the name of a person,
+   place, brand and so on) is allowed if it is one word.
 2. The clue must relate to the MEANING of the words, never their spelling, sound,
    position on the table, rhyme, or number of letters.
 3. The clue word may NOT be, contain, be contained by, or share a root with ANY word
@@ -344,12 +351,13 @@ colours; you must work out which words your Spymaster means and reveal them.
 
 === HOW THE GAME WORKS ===
 The table holds a grid of word cards. Each card secretly belongs to your team, to the
-opposing team, to nobody (a BYSTANDER), or is the single ASSASSIN. Only the two Spymasters
+opposing team, to nobody (a BYSTANDER), or is the single ASSASSIN. ${_deck(state)} Only the two Spymasters
 can see which is which; you cannot. Teams alternate turns. On your turn your Spymaster
 gives a clue and you reveal cards one at a time. Revealing one of your agents lets you keep
 going. Revealing a bystander ends your turn. Revealing an opposing agent ends your turn
 AND scores that card for the other team. Revealing the assassin loses the game on the
-spot. The first team to have all of its agents revealed wins.
+spot. The first team to have all of its agents revealed wins, whichever team revealed them.
+A game with no winner after $maxTurns turns is a draw.
 
 === HOW GUESSING WORKS ===
 - You reveal ONE card at a time. After each reveal you are told what the card was, and you
@@ -359,6 +367,8 @@ spot. The first team to have all of its agents revealed wins.
 - The clue's number says how many of your team's words the clue points at. You may reveal
   at most that many cards plus one this turn. The extra reveal exists so that a word an
   EARLIER clue pointed at, and that is still hidden, can be picked up now.
+- A clue is one word, about the MEANING of the words it points at. It may be a proper noun
+  (the name of a person, place, brand and so on).
 - Every clue and every reveal so far, by both teams, is listed for you. The opponent's
   clues are information too.
 - How much risk to take is yours to judge. Stopping gives up the chance to find another
@@ -431,6 +441,17 @@ ${first ? 'Which card do you reveal first?' : 'Reveal another card, or stop?'} R
       }
     }
     return b.toString();
+  }
+
+  /// What the grid is made of. Counted over every card, revealed or not, so
+  /// the sentence is the same all game.
+  static String _deck(GameState state) {
+    int count(CardKind k) => state.cards.where((c) => c.kind == k).length;
+    final first = count(CardKind.agentFor(state.startingTeam));
+    final second = count(CardKind.agentFor(state.startingTeam.other));
+    return 'There are ${state.cards.length} cards: $first belong to the team that moves '
+        'first, $second to the other team, ${count(CardKind.bystander)} are '
+        'bystanders and ${count(CardKind.assassin)} is the assassin.';
   }
 
   static String _kind(CardKind kind, Team viewer) {

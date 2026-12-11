@@ -104,7 +104,9 @@ leaves out most smoke tests and failed runs.
 - **Do differently.** State the rules in full, including what each choice can
   cost, and give no strategy. v2 does this for both roles. *Not verified:*
   that models play differently under the rules-only wording. The only games
-  under it are six unpublished smoke games (`funkmesh/secret-agent-arena#4`).
+  under it are fourteen unpublished smoke games (`funkmesh/secret-agent-arena#4`,
+  `funkmesh/secret-agent-arena#7`, `funkmesh/secret-agent-arena#11`), all played before three rule statements
+  were added on 2026-12-11.
 - **Source.** [`insights-brainstorm-2026-11-29.md`](../eval/reports/insights-brainstorm-2026-11-29.md);
   `funkmesh/secret-agent-arena#3` (the BEHIND figures);
   [`arena-harness-v1.md`](../eval/reports/arena-harness-v1.md) (the July
@@ -660,7 +662,7 @@ boards and said "not significant" plainly.
 |---|---|---|---|
 | Guesses committed at once (1.1) | One card per call; the operative sees each reveal | Built. Played in 12 unpublished smoke games | `funkmesh/codenames-ai#76` |
 | Extra guess had nothing to act on (1.2) | Both roles see the full public history | Built | `funkmesh/codenames-ai#76` |
-| Advice in the prompts (1.2) | Rules-only prompts for both roles | Built and re-pinned (`9552cd16…`). Not frozen | `funkmesh/secret-agent-arena#3` |
+| Advice in the prompts (1.2) | Rules-only prompts for both roles | Built and re-pinned (`a423e93c…` since the rule statements of 2026-12-11). Not frozen | `funkmesh/secret-agent-arena#3` |
 | Intended words parsed from free text | Spymaster declares its targets with each clue | Built | `funkmesh/codenames-ai#69`, `#76` |
 | Colour-decided boards (1.3) | Boards screened before freezing `small-v2` | Frozen. Screened under the earlier wording only | `funkmesh/codenames-ai#77`, `#80` |
 | Copied leaderboards (1.5) | One set only | Done for v2. v1's three tables unchanged | `funkmesh/codenames-ai#71` |

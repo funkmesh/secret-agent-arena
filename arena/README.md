@@ -369,14 +369,19 @@ someone is waiting on. `run.json` records the tier and `tierChosenBy`
   took about three times as long there.
 - With a completion window OpenAI keeps the response for a short while so it
   can be collected, even though requests say `store: false`.
-- **Played live once** (`eval/reports/arena-flex-smoke-2026-12-11.md`, 6
+- **Flex, played live once** (`eval/reports/arena-flex-smoke-2026-12-11.md`, 6
   games on `flex`). OpenAI served every call on flex with no slowdown, and
   its console bills those calls as `flex` line items at half the list rate
   (plus a small cache-write line the harness does not count). Gemini
   accepted flex but its replies do not name a tier, so its calls count as
   `unreported`; Google had not billed the run when checked. It answered 503
   often and its games took about three times as long.
-  The `2h` and `8h` windows have not been played live.
+- **The `2h` window, played live once** (`eval/reports/arena-2h-smoke-2026-12-11.md`,
+  2 games, GPT-6 Luna and GPT-6.2 Sol). Every call was served on `2h`
+  without fallback, but no call came back in under five minutes, so a game
+  took over two hours. A window run fits in a CI job only if its games all
+  run at once. Use a window only for models that have no flex. The `8h`
+  window has not been played live.
 - Before a long run, play one board on the tier and read `tierUse.servedBy`.
   A discount is confirmed only for calls counted under `flex`, `2h` or `8h`.
 

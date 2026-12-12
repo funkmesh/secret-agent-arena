@@ -200,18 +200,21 @@ void main() {
         cachedInputTokens: 900,
         cacheWriteTokens: 0,
         serviceTier: 'flex',
-        servedModel: 'model-2026-01-01');
+        servedModel: 'model-2026-01-01',
+        sentTier: 'standard');
     final json = billed.atStep(2).toJson();
     expect(json['servedModel'], 'model-2026-01-01');
     expect(json['cachedInputTokens'], 900);
     expect(json['cacheWriteTokens'], 0);
     expect(json['serviceTier'], 'flex');
+    expect(json['sentTier'], 'standard');
     const plain = ArenaCall(
         messages: [], maxTokens: 1, answer: '', thinking: '', latencyMs: 1);
     expect(
         plain.toJson().keys,
         isNot(anyOf(contains('cachedInputTokens'), contains('cacheWriteTokens'),
-            contains('serviceTier'), contains('servedModel'))));
+            contains('serviceTier'), contains('servedModel'),
+            contains('sentTier'))));
   });
 
   group('through a game and onto the leaderboard', () {

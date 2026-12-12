@@ -50,6 +50,10 @@ class ArenaCall {
   /// reported.
   final String? servedModel;
 
+  /// On a discounted run: the tier the harness sent the call on, `standard`
+  /// when it fell back or the tier was paused. Absent on a standard run.
+  final String? sentTier;
+
   /// Set when the call itself failed: the provider's message.
   final String? error;
 
@@ -73,6 +77,7 @@ class ArenaCall {
     this.cacheWriteTokens,
     this.serviceTier,
     this.servedModel,
+    this.sentTier,
     this.error,
     this.fault,
     this.step,
@@ -90,6 +95,7 @@ class ArenaCall {
         cacheWriteTokens: cacheWriteTokens,
         serviceTier: serviceTier,
         servedModel: servedModel,
+        sentTier: sentTier,
         error: error,
         fault: fault,
         step: step,
@@ -108,6 +114,7 @@ class ArenaCall {
         if (cacheWriteTokens != null) 'cacheWriteTokens': cacheWriteTokens,
         if (serviceTier != null) 'serviceTier': serviceTier,
         if (servedModel != null) 'servedModel': servedModel,
+        if (sentTier != null) 'sentTier': sentTier,
         if (error != null) 'error': error,
         if (fault != null) 'fault': fault,
       };

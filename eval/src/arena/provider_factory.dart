@@ -53,6 +53,7 @@ LlmProvider providerForConfig(EvalConfig c, Map<String, String> env,
           standard: standard,
           configId: c.id,
           log: log ?? (_) {},
+          tierLabel: tier.label,
         );
 }
 

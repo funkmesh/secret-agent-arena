@@ -73,17 +73,36 @@ class TierFallbackProvider implements LlmProvider {
   final String configId;
   final void Function(String line) log;
 
-  /// Set when the tier is given up on for the rest of the run: the provider
-  /// refused a request that the standard tier then served (a model the tier
-  /// does not cover), or [maxConsecutiveFallbacks] calls in a row fell back.
-  /// Every later call goes straight to standard. Without it a tier that is
-  /// broken would cost its full wait on every call of a long run.
+  /// Set when the provider refused a request that the standard tier then
+  /// served (a model the tier does not cover). That will not change during a
+  /// run, so every later call goes straight to standard.
   bool tierDropped = false;
-  static const int maxConsecutiveFallbacks = 3;
-  int _consecutive = 0;
 
-  /// Calls that ended up on the standard tier.
+  /// After [maxConsecutiveFallbacks] calls in a row fall back, the tier is
+  /// paused for [pauseFor]: calls go straight to standard, then the tier is
+  /// tried again. "No capacity" comes in bursts (a full flex set saw Gemini
+  /// shed load for half an hour, then serve again), so giving up for the rest
+  /// of the run threw away the discount; not pausing at all would cost every
+  /// call its full wait while the burst lasts.
+  static const int maxConsecutiveFallbacks = 3;
+  final Duration pauseFor;
+  int _consecutive = 0;
+  DateTime? _pausedUntil;
+
+  /// For tests.
+  final DateTime Function() now;
+
+  /// How many times the tier was paused.
+  int pauses = 0;
+
+  /// Calls that the discounted tier could not serve, sent again at standard.
   int fallbacks = 0;
+
+  /// Calls by the tier the harness sent them on in the end: [CostTier]'s
+  /// label for the discounted tier, or `standard` (a fallback, or a call made
+  /// while the tier was paused or dropped). This does not depend on the
+  /// provider reporting a tier, which Gemini does not.
+  final Map<String, int> sentAt = {};
 
   /// Calls by the tier that served them, as the provider reported it
   /// (`unreported` when it did not say). This is the check that a discount
@@ -91,15 +110,21 @@ class TierFallbackProvider implements LlmProvider {
   /// up here as `default`, with no fallback to count.
   final Map<String, int> servedBy = {};
 
-  LlmResponse _count(LlmResponse r) {
+  /// The discounted tier's label, for [sentAt].
+  final String tierLabel;
+
+  LlmResponse _count(LlmResponse r, String sent) {
     final tier = r.serviceTier ?? 'unreported';
     servedBy[tier] = (servedBy[tier] ?? 0) + 1;
-    return r;
+    sentAt[sent] = (sentAt[sent] ?? 0) + 1;
+    return r.sentOn(sent);
   }
 
   Map<String, dynamic> toJson() => {
         'fallbacks': fallbacks,
+        'pauses': pauses,
         'tierDropped': tierDropped,
+        'sentAt': sentAt,
         'servedBy': servedBy,
       };
 
@@ -108,10 +133,25 @@ class TierFallbackProvider implements LlmProvider {
     required this.standard,
     required this.configId,
     required this.log,
-  });
+    this.tierLabel = 'discounted',
+    this.pauseFor = const Duration(minutes: 10),
+    DateTime Function()? now,
+  }) : now = now ?? DateTime.now;
 
   @override
   String get displayName => standard.displayName;
+
+  /// True while calls should skip the discounted tier.
+  bool get _skipping {
+    if (tierDropped) return true;
+    final until = _pausedUntil;
+    if (until == null) return false;
+    if (now().isBefore(until)) return true;
+    _pausedUntil = null;
+    log('[$configId] trying the discounted tier again after a '
+        '${pauseFor.inMinutes}-minute pause');
+    return false;
+  }
 
   @override
   Future<LlmResponse> complete(
@@ -126,12 +166,12 @@ class TierFallbackProvider implements LlmProvider {
         maxTokens: maxTokens,
         jsonSchema: jsonSchema,
         schemaName: schemaName);
-    if (tierDropped) return _count(await on(standard));
+    if (_skipping) return _count(await on(standard), 'standard');
     final LlmException failure;
     try {
       final reply = await on(discounted);
       _consecutive = 0;
-      return _count(reply);
+      return _count(reply, tierLabel);
     } on LlmException catch (e) {
       // The model's own failure would be the same on any tier, and a key the
       // provider refuses is refused on any tier.
@@ -151,11 +191,21 @@ class TierFallbackProvider implements LlmProvider {
     final reply = await on(standard);
     final refused =
         status != null && status >= 400 && status < 500 && status != 408 && status != 429;
-    if (refused || _consecutive >= maxConsecutiveFallbacks) {
+    if (refused && !tierDropped) {
       tierDropped = true;
       log('[$configId] giving up on the discounted tier for this run: '
-          '${refused ? 'the provider refused it' : '$_consecutive calls in a row fell back'}');
+          'the provider refused it');
+    } else if (!refused &&
+        _consecutive >= maxConsecutiveFallbacks &&
+        _pausedUntil == null &&
+        !tierDropped) {
+      _consecutive = 0;
+      pauses++;
+      _pausedUntil = now().add(pauseFor);
+      log('[$configId] pausing the discounted tier for '
+          '${pauseFor.inMinutes} minutes: '
+          '$maxConsecutiveFallbacks calls in a row fell back');
     }
-    return _count(reply);
+    return _count(reply, 'standard');
   }
 }

@@ -82,6 +82,12 @@ class LlmResponse {
   /// model by an id that may be an alias; this is what the alias resolved to.
   final String? servedModel;
 
+  /// The tier the call that produced this reply was SENT on, when the caller
+  /// chose between tiers (the eval harness's discounted runs): `standard` for
+  /// a call that fell back or was sent straight to standard. Unlike
+  /// [serviceTier] this does not depend on the provider saying anything.
+  final String? sentTier;
+
   const LlmResponse({
     required this.content,
     this.reasoning,
@@ -92,7 +98,22 @@ class LlmResponse {
     this.cacheWriteTokens,
     this.serviceTier,
     this.servedModel,
+    this.sentTier,
   });
+
+  /// This reply, marked as sent on [tier].
+  LlmResponse sentOn(String tier) => LlmResponse(
+        content: content,
+        reasoning: reasoning,
+        raw: raw,
+        inputTokens: inputTokens,
+        outputTokens: outputTokens,
+        cachedInputTokens: cachedInputTokens,
+        cacheWriteTokens: cacheWriteTokens,
+        serviceTier: serviceTier,
+        servedModel: servedModel,
+        sentTier: tier,
+      );
 }
 
 /// Rough token estimate for a string (~4 chars/token for English), plus a small

@@ -466,11 +466,18 @@ someone is waiting on. `run.json` records the tier and `tierChosenBy`
   a run but cannot void a game. That covers no capacity, a model the tier does
   not cover (OpenAI's flex leaves out GPT-6.2 Astra and Sol; its windows leave
   out GPT-6.1 Sol) and a window answer that has not come within 30 minutes.
-  After a refusal, or three calls in a row falling back, a config stops asking
-  for the tier for the rest of the run.
-- `run.json` has `tierUse` for each config: `servedBy` counts its calls by the
-  tier the provider says served them, and `fallbacks` counts the ones sent
-  again at standard. Each call in a trace carries its own `serviceTier`.
+  After a refusal a config stops asking for the tier for the rest of the run.
+  After three calls in a row fall back it pauses the tier for 10 minutes,
+  then tries it again: flex capacity comes and goes, and on
+  `ci-flex-full-1` a permanent stop cost Gemini its discount for half the
+  run.
+- `run.json` has `tierUse` for each config: `sentAt` counts its calls by the
+  tier the harness sent them on in the end (`standard` for a fallback or a
+  call made while the tier was paused), `servedBy` by the tier the provider
+  says served them, `fallbacks` the ones sent again at standard and `pauses`
+  how often the tier was paused. Each call in a trace carries its own
+  `sentTier` and, when the provider reports one, `serviceTier`. Gemini never
+  reports one, so `sentTier` is what splits its calls for the bill.
 - On a discounted run Claude's cached prompt is kept for an hour instead of
   five minutes, because a slow opponent stretches the gap between its calls.
 - A CI job stops after 300 minutes. A discounted run is slower, so give it

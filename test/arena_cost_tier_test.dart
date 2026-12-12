@@ -58,7 +58,7 @@ EvalOpenAiResponsesProvider _openai(
     );
 
 class _Scripted implements LlmProvider {
-  final Object result; // an LlmResponse, or an LlmException to throw
+  Object result; // an LlmResponse, or an LlmException to throw
   int calls = 0;
   _Scripted(this.result);
   @override
@@ -237,22 +237,29 @@ void main() {
 
   group('falling back to the standard tier', () {
     const ok = LlmResponse(content: _answer, serviceTier: 'default');
+    var clock = DateTime.utc(2026, 12, 12, 18);
+    setUp(() => clock = DateTime.utc(2026, 12, 12, 18));
     TierFallbackProvider wrap(_Scripted discounted, _Scripted standard,
             List<String> log) =>
         TierFallbackProvider(
             discounted: discounted,
             standard: standard,
             configId: 'c',
-            log: log.add);
+            log: log.add,
+            tierLabel: 'flex',
+            now: () => clock);
 
     test('a served call never touches the standard tier', () async {
       final d = _Scripted(const LlmResponse(content: _answer, serviceTier: 'flex'));
       final s = _Scripted(ok);
       final p = wrap(d, s, []);
-      expect((await p.complete(_messages)).serviceTier, 'flex');
+      final r = await p.complete(_messages);
+      expect(r.serviceTier, 'flex');
+      expect(r.sentTier, 'flex');
       expect(s.calls, 0);
       expect(p.fallbacks, 0);
       expect(p.servedBy, {'flex': 1});
+      expect(p.sentAt, {'flex': 1});
     });
 
     test('no capacity: that call goes to standard, the next tries again',
@@ -261,7 +268,9 @@ void main() {
       final s = _Scripted(ok);
       final log = <String>[];
       final p = wrap(d, s, log);
-      expect((await p.complete(_messages)).serviceTier, 'default');
+      final r = await p.complete(_messages);
+      expect(r.serviceTier, 'default');
+      expect(r.sentTier, 'standard');
       await p.complete(_messages);
       expect(d.calls, 2);
       expect(s.calls, 2);
@@ -271,22 +280,63 @@ void main() {
       expect(p.servedBy, {'default': 2});
     });
 
-    test('three calls in a row falling back drops the tier for the run',
+    test('three calls in a row falling back pause the tier, not drop it',
         () async {
       final d = _Scripted(LlmException('Resource unavailable', statusCode: 429));
       final s = _Scripted(ok);
-      final p = wrap(d, s, []);
+      final log = <String>[];
+      final p = wrap(d, s, log);
       for (var i = 0; i < 5; i++) {
         await p.complete(_messages);
       }
       expect(d.calls, 3);
       expect(s.calls, 5);
-      expect(p.tierDropped, isTrue);
+      expect(p.tierDropped, isFalse);
+      expect(log.last, contains('pausing the discounted tier for 10 minutes'));
       expect(p.toJson(), {
         'fallbacks': 3,
-        'tierDropped': true,
+        'pauses': 1,
+        'tierDropped': false,
+        'sentAt': {'standard': 5},
         'servedBy': {'default': 5},
       });
+    });
+
+    test('after the pause the tier is tried again', () async {
+      final d = _Scripted(LlmException('Resource unavailable', statusCode: 503));
+      final s = _Scripted(ok);
+      final log = <String>[];
+      final p = wrap(d, s, log);
+      for (var i = 0; i < 3; i++) {
+        await p.complete(_messages);
+      }
+      clock = clock.add(const Duration(minutes: 9));
+      await p.complete(_messages);
+      expect(d.calls, 3, reason: 'still paused');
+      clock = clock.add(const Duration(minutes: 2));
+      d.result = const LlmResponse(content: _answer, serviceTier: 'flex');
+      final r = await p.complete(_messages);
+      expect(d.calls, 4);
+      expect(r.sentTier, 'flex');
+      expect(log, contains(contains('trying the discounted tier again')));
+      expect(p.sentAt, {'standard': 4, 'flex': 1});
+      expect(p.pauses, 1);
+    });
+
+    test('a burst that is still on after the pause pauses it again',
+        () async {
+      final d = _Scripted(LlmException('Resource unavailable', statusCode: 503));
+      final p = wrap(d, _Scripted(ok), []);
+      for (var i = 0; i < 3; i++) {
+        await p.complete(_messages);
+      }
+      clock = clock.add(const Duration(minutes: 11));
+      for (var i = 0; i < 3; i++) {
+        await p.complete(_messages);
+      }
+      expect(d.calls, 6);
+      expect(p.pauses, 2);
+      expect(p.tierDropped, isFalse);
     });
 
     test('a request that standard refuses too does not drop the tier',

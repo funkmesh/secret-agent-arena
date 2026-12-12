@@ -197,7 +197,7 @@ dart run eval/bin/arena_run.dart --set small-v2 --teams bot:careful,bot:p50
 
 **The v2 wording is not frozen yet.** `harness_v2.dart` may still be re-pinned
 while no rated v2 game is published. Publishing the first one freezes it: after
-that, a wording change is harness v3. The current fingerprint is `a423e93c…`.
+that, a wording change is harness v3. The current fingerprint is `5394bec3…`.
 Four smoke runs have been played, all under earlier wordings, and deliberately
 not published:
 
@@ -211,9 +211,59 @@ not published:
 Since those runs the prompts gained three rule statements (`a423e93c…`):
 how many cards of each kind the grid holds, that a one-word proper noun is a
 legal clue, and, for the operative, the 40-turn draw and that a team wins
-whichever side reveals its last agent. No model has played this wording. No
-weak or local model has played any rules-only wording, and no reply has been
-rejected in any v2 run, so the repair wording is exercised only by tests.
+whichever side reveals its last agent. The fingerprint then moved once more
+without any change of wording (`5394bec3…`): it now also covers which clue
+words are legal and what a refusal says. That rule lives in the app's game
+engine (`GameEngine.validateClue`), so the engine's verdicts on a fixed list of
+words are hashed with the prompts, and an edit to the rule moves the pin.
+
+The probe run below played that wording with Gemini Neon, Gemini Hydrogen and
+Haiku 4.5. Opus 5.5 and GPT-6.2 Astra have not played it, and no local model
+has played any rules-only wording.
+
+**The v2 roster and its settings.** Four models, each at `medium` and `high`
+effort, all with a 128,000-token output limit:
+
+```
+anthropic:claude-opus-5-5@medium,opus55-high,
+openai:gpt-6.2-astra@medium,openai:gpt-6.2-astra@high,
+google:gemini-4-hydrogen@medium,google:gemini-4-hydrogen@high,
+google:gemini-4-neon@medium,google:gemini-4-neon@high
+```
+
+The limit is part of a team's identity, and a reply that runs out of tokens
+costs one of the three attempts. Gemini teams used to default to 32,000 and
+were the only ones that truncated (19 of the 21 truncated replies in the v1
+games), so their default is now 128,000 like Claude's and OpenAI's. The probe
+run `v2-probe-cap-1` (2026-12-12, 8 games, not published) confirmed the API
+accepts it: Neon and Hydrogen played at 128,000 with no call refused, and
+their largest reply was 16,790 tokens. The v1 Gemini teams keep their ids;
+`@tok32000` names that config.
+
+The same probe is the first time a real model had replies rejected under v2.
+Hydrogen limited to 4,000 tokens ran out on 18 clue calls. It answered within
+its three attempts on all but two turns, which were lost as the rules say, and
+the games went on.
+
+### Stopping and resuming a run
+
+A CI job is killed at 300 minutes, which loses every game in flight. So
+`eval.yml` adds `--time-limit 240` to an arena run that does not name its own
+limit: after that many minutes no new game starts, the games under way finish,
+and the run ends cleanly. `run.json` then has `stoppedAtTimeLimit: true`, the
+games that were not played under `unplayed`, and `resumeSkipGames`. Dispatch
+again with the same teams and boards plus `--skip-games <resumeSkipGames>` and
+a new `--run-id` to play the rest. A run stopped by an exhausted quota is
+picked up the same way.
+
+`run.json` is rewritten after every game (`finished: false` until the end), so
+a run that is killed anyway still says what it completed.
+
+`run.json` also has `servedModels`: for each config, the model ids the provider
+said answered, with call counts, and each call in a trace carries its
+`servedModel`. A team is keyed on the model id that was asked for, which may be
+an alias. Two ids under one config mean the provider changed the model behind
+the name during the run.
 
 ### The position bank
 

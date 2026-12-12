@@ -97,6 +97,7 @@ class _Recorder implements LlmProvider {
         cachedInputTokens: reply.cachedInputTokens,
         cacheWriteTokens: reply.cacheWriteTokens,
         serviceTier: reply.serviceTier,
+        servedModel: reply.servedModel,
       ));
       return reply;
     } on LlmException catch (e) {

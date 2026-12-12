@@ -255,6 +255,14 @@ jobs:
             # arena_run exits 1 when a game failed but still writes its
             # leaderboard. Under `bash -e` that exit used to skip the summary
             # below, hiding the results of every game that DID finish.
+            # The job is killed at 300 minutes, which loses every game in
+            # flight and the run summary. Unless the dispatch names its own
+            # limit, stop starting games at 240 minutes: the games under way
+            # finish, and run.json says how to play the rest (--skip-games).
+            case "$ARENA_ARGS" in
+              *--time-limit*) ;;
+              *) ARENA_ARGS="$ARENA_ARGS --time-limit 240" ;;
+            esac
             status=0
             dart run eval/bin/arena_run.dart $ARENA_ARGS --out eval/results/arena || status=$?
             if [ -f eval/results/arena/leaderboard.md ]; then

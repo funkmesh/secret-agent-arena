@@ -154,6 +154,7 @@ class OpenAiCompatibleProvider implements LlmProvider {
         serviceTier: json['service_tier'] is String
             ? json['service_tier'] as String
             : null,
+        servedModel: json['model'] is String ? json['model'] as String : null,
       );
     } on LlmException {
       rethrow;

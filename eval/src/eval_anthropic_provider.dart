@@ -327,6 +327,7 @@ class EvalAnthropicProvider implements LlmProvider {
     final thinking = StringBuffer();
     final rawEvents = StringBuffer();
     final usageJson = <String, dynamic>{};
+    String? servedModel;
     String? stopReason;
 
     final lines = res.stream
@@ -342,8 +343,10 @@ class EvalAnthropicProvider implements LlmProvider {
       rawEvents.writeln(payload);
       switch (event['type']) {
         case 'message_start':
-          final u = (event['message'] as Map?)?['usage'];
+          final message = event['message'] as Map?;
+          final u = message?['usage'];
           if (u is Map) usageJson.addAll(u.cast<String, dynamic>());
+          if (message?['model'] is String) servedModel = message!['model'] as String;
           break;
         case 'content_block_delta':
           final delta = event['delta'];
@@ -434,6 +437,7 @@ class EvalAnthropicProvider implements LlmProvider {
       serviceTier: usageJson['service_tier'] is String
           ? usageJson['service_tier'] as String
           : null,
+      servedModel: servedModel,
     );
   }
 

@@ -206,7 +206,7 @@ dart run eval/bin/arena_run.dart --set small-v2 --teams bot:careful,bot:p50
 
 **The v2 wording is not frozen yet.** `harness_v2.dart` may still be re-pinned
 while no rated v2 game is published. Publishing the first one freezes it: after
-that, a wording change is harness v3. The current fingerprint is `0fded59c…`.
+that, a wording change is harness v3. The current fingerprint is `822b0697…`.
 Four smoke runs have been played, all under earlier wordings, and deliberately
 not published:
 
@@ -221,11 +221,60 @@ Since those runs the prompts gained three rule statements (`a423e93c…`):
 how many cards of each kind the grid holds, that a one-word proper noun is a
 legal clue, and, for the operative, the 40-turn draw and that a team wins
 whichever side reveals its last agent. Then the clue-word rule was restated as
-the published one and is now checked against a table (`0fded59c…`); rule 1
-also lost "no compound words", which the game does not have and nothing
-enforced. No model has played either wording. No
-weak or local model has played any rules-only wording, and no reply has been
-rejected in any v2 run, so the repair wording is exercised only by tests.
+the published one and is now checked against a table; rule 1 also lost "no
+compound words", which the game does not have and nothing enforced. The
+fingerprint (`822b0697…`) also covers the app engine's check of a clue's shape
+(one word, letters only, a number in range), which v2 still runs: its verdicts
+on a fixed list of words are hashed with the prompts. The table is not hashed;
+each record carries its version.
+
+The probe run below played the wording before the table with Gemini Neon, Gemini Hydrogen and
+Haiku 4.5. Opus 5.5 and GPT-6.2 Astra have not played it, and no local model
+has played any rules-only wording.
+
+**The v2 roster and its settings.** Four models, each at `medium` and `high`
+effort, all with a 128,000-token output limit:
+
+```
+anthropic:claude-opus-5-5@medium,opus55-high,
+openai:gpt-6.2-astra@medium,openai:gpt-6.2-astra@high,
+google:gemini-4-hydrogen@medium,google:gemini-4-hydrogen@high,
+google:gemini-4-neon@medium,google:gemini-4-neon@high
+```
+
+The limit is part of a team's identity, and a reply that runs out of tokens
+costs one of the three attempts. Gemini teams used to default to 32,000 and
+were the only ones that truncated (19 of the 21 truncated replies in the v1
+games), so their default is now 128,000 like Claude's and OpenAI's. The probe
+run `v2-probe-cap-1` (2026-12-12, 8 games, not published) confirmed the API
+accepts it: Neon and Hydrogen played at 128,000 with no call refused, and
+their largest reply was 16,790 tokens. The v1 Gemini teams keep their ids;
+`@tok32000` names that config.
+
+The same probe is the first time a real model had replies rejected under v2.
+Hydrogen limited to 4,000 tokens ran out on 18 clue calls. It answered within
+its three attempts on all but two turns, which were lost as the rules say, and
+the games went on.
+
+### Stopping and resuming a run
+
+A CI job is killed at 300 minutes, which loses every game in flight. So
+`eval.yml` adds `--time-limit 240` to an arena run that does not name its own
+limit: after that many minutes no new game starts, the games under way finish,
+and the run ends cleanly. `run.json` then has `stoppedAtTimeLimit: true`, the
+games that were not played under `unplayed`, and `resumeSkipGames`. Dispatch
+again with the same teams and boards plus `--skip-games <resumeSkipGames>` and
+a new `--run-id` to play the rest. A run stopped by an exhausted quota is
+picked up the same way.
+
+`run.json` is rewritten after every game (`finished: false` until the end), so
+a run that is killed anyway still says what it completed.
+
+`run.json` also has `servedModels`: for each config, the model ids the provider
+said answered, with call counts, and each call in a trace carries its
+`servedModel`. A team is keyed on the model id that was asked for, which may be
+an alias. Two ids under one config mean the provider changed the model behind
+the name during the run.
 
 ### The clue-word table
 
@@ -398,8 +447,11 @@ input tokens were read from the cache (`cachedInputTokens`) or written to it
 compare like for like.
 
 **Discounted tiers.** `arena_run --tier` picks one for the whole run. The
-default is `standard`: use it for a quick test. Use a discounted tier for a
-long run that nobody is waiting on.
+default is `auto`: a run of fewer than 20 games (a smoke test, or anything
+like it) plays at `standard`, and a run of 20 games or more plays at `flex`.
+Name a tier to override that, for example `--tier standard` for a big run
+someone is waiting on. `run.json` records the tier and `tierChosenBy`
+(`auto` or `flag`).
 
 | `--tier` | OpenAI | Gemini | Claude |
 |---|---|---|---|
@@ -423,23 +475,33 @@ long run that nobody is waiting on.
   five minutes, because a slow opponent stretches the gap between its calls.
 - A CI job stops after 300 minutes. A discounted run is slower, so give it
   fewer games per dispatch or a lower `--concurrency` than you would at
-  standard.
+  standard. That includes runs that `auto` put on flex: games with Gemini
+  took about three times as long there.
 - With a completion window OpenAI keeps the response for a short while so it
   can be collected, even though requests say `store: false`.
-- **Played live once** (`eval/reports/arena-flex-smoke-2026-12-11.md`, 6
+- **Flex, played live once** (`eval/reports/arena-flex-smoke-2026-12-11.md`, 6
   games on `flex`). OpenAI served every call on flex with no slowdown, and
   its console bills those calls as `flex` line items at half the list rate
   (plus a small cache-write line the harness does not count). Gemini
   accepted flex but its replies do not name a tier, so its calls count as
-  `unreported`; Google had not billed the run when checked. It answered 503
+  `unreported`, but Google bills them under separate `flex` SKUs at half the
+  list rate. It answered 503
   often and its games took about three times as long.
-  The `2h` and `8h` windows have not been played live.
+- **The `2h` window, played live once** (`eval/reports/arena-2h-smoke-2026-12-11.md`,
+  2 games, GPT-6 Luna and GPT-6.2 Sol). Every call was served on `2h`
+  without fallback, but no call came back in under five minutes, so a game
+  took over two hours. A window run fits in a CI job only if its games all
+  run at once. Use a window only for models that have no flex. The `8h`
+  window has not been played live.
 - Before a long run, play one board on the tier and read `tierUse.servedBy`.
-  A discount is confirmed only for calls counted under `flex`, `2h` or `8h`.
+  OpenAI's discount shows as calls counted under `flex`, `2h` or `8h`.
+  Gemini's calls always count as `unreported`, so check its flex on the
+  Cloud Billing SKUs (`… text flex`).
 
 ```
 gh workflow run eval.yml --ref main \
-    -f arena="--set small-v2 --teams openai:gpt-6-sol@high,google:gemini-4-hydrogen@high --tier flex"
+    -f arena="--set small-v2 --teams openai:gpt-6-sol@high,google:gemini-4-hydrogen@high"
+# 10 boards x 2 orientations = 20 games, so auto plays it at flex.
 ```
 
 ## Publishing

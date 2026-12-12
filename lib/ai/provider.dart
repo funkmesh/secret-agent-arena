@@ -78,6 +78,10 @@ class LlmResponse {
   /// when it says.
   final String? serviceTier;
 
+  /// The model id the provider says answered, when it says. A request names a
+  /// model by an id that may be an alias; this is what the alias resolved to.
+  final String? servedModel;
+
   const LlmResponse({
     required this.content,
     this.reasoning,
@@ -87,6 +91,7 @@ class LlmResponse {
     this.cachedInputTokens,
     this.cacheWriteTokens,
     this.serviceTier,
+    this.servedModel,
   });
 }
 

@@ -25,6 +25,7 @@ Map<String, dynamic> _reply({
     {
       'id': 'resp_test',
       'object': 'response',
+      'model': 'gpt-6-sol-2026-08-01',
       'status': status,
       if (incomplete != null) 'incomplete_details': {'reason': incomplete},
       'output': output ??
@@ -90,6 +91,7 @@ void main() {
       const ChatMessage.assistant('not json'),
       const ChatMessage.user('JSON only, please.'),
     ], maxTokens: 128000);
+    expect(res.servedModel, 'gpt-6-sol-2026-08-01');
 
     expect(sent['input'], [
       {'role': 'system', 'content': 'You are the spymaster.'},

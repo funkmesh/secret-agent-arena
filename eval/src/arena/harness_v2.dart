@@ -53,7 +53,13 @@
 //
 // It is a self-contained copy, like v1: nothing in lib/ai/prompts.dart or
 // harness_v1.dart can move a v2 rating. Even the JSON extraction is its own
-// (see [extractJsonV2]).
+// (see [extractJsonV2]). The one thing v2 takes from the app is the game
+// engine, which checks a clue's shape (one word, letters only, a number in
+// range) as it applies the clue. That cannot be copied without two engines
+// drifting apart, so its verdicts on a fixed list of words are part of the
+// fingerprint instead (see [_legalityProbes]). Which words clash with the
+// board is v2's own table (clue_rule_v2.dart), versioned in each record and
+// deliberately not in the fingerprint.
 
 import 'dart:convert';
 
@@ -585,6 +591,21 @@ const EvalBoard _fixtureBoardV2 = EvalBoard(
   startingTeam: 'red',
 );
 
+/// Clue words whose shape verdict from the game engine is part of the v2
+/// contract.
+const List<String> _legalityProbes = [
+  'HARBOUR', 'harbour', 'Paris', 'IBM', // legal: any case, proper nouns
+  '', ' ', 'two words', 'ice-cream', 'route66', "don't", 'café', // one word, letters only
+  'BRIDGE', 'bridge', // a hidden board word
+  'ANCHOR', 'ANCHORS', 'RIBBONS', // a revealed word no longer restricts
+  'BRIDGES', 'ABRIDGE', 'ISLANDER', 'LAND', 'PEN', 'KETTLEDRUM', // contains / contained by
+  'FOREST', 'FORESTER',
+  'LADDERS', 'HAMMERING', 'HAMMERED', 'GARDENER', 'TUNNELS', // same root
+  'CANDY', 'CANDIES', 'DESERTED', 'DESSERT', 'ORANGES', 'RANGE', 'MARK', 'MARKED',
+  'NEEDLES', 'NEEDY', 'WINDOWS', 'WIND', 'WINDING', 'ZIP', 'ZIPPED', 'ZIPPING',
+  'SADDEST', 'UMPIRING', 'VALLEYS', 'ENGINEER', 'ENGINES', 'QUART', 'YOGURTS',
+];
+
 /// Everything v2 can put in front of a model that the generic harness
 /// fingerprint does not already render: the history-carrying prompts, the
 /// second-and-later guessing decision, and every v2 rejection.
@@ -658,6 +679,14 @@ List<String> arenaV2FingerprintParts() {
         reveals: [PublicReveal('ZIPPER', CardKind.assassin)],
       ),
     ], const [])),
+    // The engine's shape check runs on every v2 clue (GameEngine.giveClue
+    // with wordRuleApplied). Its verdicts on fixed words are hashed here, so
+    // an edit to that check moves this fingerprint. The board-clash rule is
+    // the table, which is not hashed.
+    jsonEncode([
+      for (final word in _legalityProbes)
+        [word, GameEngine.validateClueShape(Clue(word: word, count: 2))],
+    ]),
     for (final reason in [
       p.noTargetsReason,
       p.targetsCountReason(3, 1),

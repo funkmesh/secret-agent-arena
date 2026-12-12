@@ -72,6 +72,7 @@ void main() {
               'completion_tokens': 2040,
               'prompt_tokens_details': {'cached_tokens': 500},
             },
+            'model': 'm-2026-01-01',
           }),
           200)),
     );
@@ -79,6 +80,8 @@ void main() {
     expect(r.inputTokens, 812);
     expect(r.outputTokens, 2040);
     expect(r.cachedInputTokens, 500);
+    // What the alias `m` resolved to, as the provider reported it.
+    expect(r.servedModel, 'm-2026-01-01');
   });
 
   test('a body with no usage block gives null, not zero', () async {
@@ -99,6 +102,7 @@ void main() {
     final r = await p.complete([const ChatMessage.user('hi')]);
     expect(r.inputTokens, isNull);
     expect(r.outputTokens, isNull);
+    expect(r.servedModel, isNull);
   });
 
   test('Anthropic provider sums cached and uncached input tokens', () async {
@@ -118,6 +122,7 @@ void main() {
       {
         'type': 'message_start',
         'message': {
+          'model': 'claude-opus-5-20260101',
           'usage': {
             'input_tokens': 100,
             'cache_read_input_tokens': 900,
@@ -149,6 +154,7 @@ void main() {
     // The cache counts are part of the 1050, kept so the bill can be worked out.
     expect(r.cachedInputTokens, 900);
     expect(r.cacheWriteTokens, 50);
+    expect(r.servedModel, 'claude-opus-5-20260101');
   });
 
   test('a partly reported event gives NO total rather than an understated one',
@@ -193,8 +199,10 @@ void main() {
         outputTokens: 5,
         cachedInputTokens: 900,
         cacheWriteTokens: 0,
-        serviceTier: 'flex');
+        serviceTier: 'flex',
+        servedModel: 'model-2026-01-01');
     final json = billed.atStep(2).toJson();
+    expect(json['servedModel'], 'model-2026-01-01');
     expect(json['cachedInputTokens'], 900);
     expect(json['cacheWriteTokens'], 0);
     expect(json['serviceTier'], 'flex');
@@ -203,7 +211,7 @@ void main() {
     expect(
         plain.toJson().keys,
         isNot(anyOf(contains('cachedInputTokens'), contains('cacheWriteTokens'),
-            contains('serviceTier'))));
+            contains('serviceTier'), contains('servedModel'))));
   });
 
   group('through a game and onto the leaderboard', () {

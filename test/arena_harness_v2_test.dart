@@ -1,7 +1,8 @@
 // Harness v2 plays one card at a time, shows both roles the public history,
 // and has spymasters declare their targets. These tests pin:
 //
-//   * its FINGERPRINT (everything it can put in front of a model);
+//   * its FINGERPRINT (everything it can put in front of a model, and the
+//     game engine's verdicts on which clue words are legal);
 //   * what a fingerprint cannot see: the one-at-a-time loop, the attempts each
 //     decision gets, the count+1 cap, what a failure costs, and that nothing
 //     private (targets, spymaster reasoning) ever reaches an operative.
@@ -29,7 +30,7 @@ import '../eval/src/boards.dart';
 
 /// Golden fingerprint of harness v2. See the file header before touching this.
 const _v2Fingerprint =
-    '0fded59c9ee3a1a3758c5fea4781c9f4ac744edddf1a54e27c2630f2709e98de';
+    '822b0697b87d7cd03bf33a419661fe9e60d7813609c009888f5f262710c46509';
 
 const _red = ['APPLE', 'BREAD', 'CHAIR', 'DOOR', 'EAGLE', 'FLAME', 'GRAPE', 'HOUSE', 'IGLOO'];
 const _blue = ['JUICE', 'KNIFE', 'LEMON', 'MOUSE', 'NURSE', 'OCEAN', 'PIANO', 'QUEEN'];
@@ -147,6 +148,25 @@ void main() {
       expect(kHarnessV2.fingerprint(), _v2Fingerprint,
           reason: 'Harness v2 changed. Before a rated v2 game is published '
               'this may be re-pinned; after, add harness v3 instead.');
+    });
+
+    test('covers the engine\'s clue-shape check, not the clue table', () {
+      // v2 still runs the app engine's shape check on every clue. Its verdicts
+      // on fixed words are hashed, so editing it moves the pin. Which words
+      // clash with the board is the table, versioned in each record instead.
+      final verdicts = {
+        for (final part in arenaV2FingerprintParts())
+          if (part.startsWith('[["'))
+            for (final v in jsonDecode(part) as List)
+              (v as List)[0] as String: v[1] as String?,
+      };
+      expect(verdicts['HARBOUR'], isNull);
+      expect(verdicts['Paris'], isNull, reason: 'a proper noun is legal');
+      expect(verdicts['two words'], contains('single word'));
+      expect(verdicts['route66'], contains('single word'));
+      expect(verdicts[''], contains('empty'));
+      expect(verdicts['BRIDGE'], isNull, reason: 'the board clash is the table');
+      expect(verdicts.length, greaterThan(40));
     });
 
     test('is not v1, and v1 is registered unchanged beside it', () {

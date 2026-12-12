@@ -44,6 +44,12 @@ class ArenaCall {
   final int? cacheWriteTokens;
   final String? serviceTier;
 
+  /// The model id the provider says answered this call. A config names its
+  /// model by an id that may be an alias, so this is what shows a provider
+  /// changing the model behind a name part-way through a run. Null when not
+  /// reported.
+  final String? servedModel;
+
   /// Set when the call itself failed: the provider's message.
   final String? error;
 
@@ -66,6 +72,7 @@ class ArenaCall {
     this.cachedInputTokens,
     this.cacheWriteTokens,
     this.serviceTier,
+    this.servedModel,
     this.error,
     this.fault,
     this.step,
@@ -82,6 +89,7 @@ class ArenaCall {
         cachedInputTokens: cachedInputTokens,
         cacheWriteTokens: cacheWriteTokens,
         serviceTier: serviceTier,
+        servedModel: servedModel,
         error: error,
         fault: fault,
         step: step,
@@ -99,6 +107,7 @@ class ArenaCall {
         if (cachedInputTokens != null) 'cachedInputTokens': cachedInputTokens,
         if (cacheWriteTokens != null) 'cacheWriteTokens': cacheWriteTokens,
         if (serviceTier != null) 'serviceTier': serviceTier,
+        if (servedModel != null) 'servedModel': servedModel,
         if (error != null) 'error': error,
         if (fault != null) 'fault': fault,
       };

@@ -108,21 +108,19 @@ void main() {
   });
 
   group('what is allowed', () {
-    test('a name, and a common word with a meaning of its own', () {
+    test('a name of a place, person or brand', () {
       for (final (clue, card) in const [
         ('PLYMOUTH', 'MOUTH'), ('SPRINGFIELD', 'FIELD'), ('NEWPORT', 'PORT'),
         ('PORTLAND', 'PORT'), ('GREENLAND', 'GREEN'), ('NEWMAN', 'SNOWMAN'),
-        ('UPDATE', 'DATE'), ('STATEMENT', 'STATE'), ('STOCKING', 'STOCK'),
-        ('CHICKEN', 'CHICK'), ('NOTABLE', 'NOTE'), ('FORECAST', 'CAST'),
-        ('PODCAST', 'CAST'), ('ONLINE', 'LINE'), ('SUITABLE', 'SUIT'),
-        ('HORSEPOWER', 'HORSESHOE'), ('PASSPORT', 'PORT'),
       ]) {
         expect(check(clue, card), isNull, reason: '$clue for $card');
       }
-      // The words beside them that are the card thing are still refused.
+      // Common words built from a card word are refused, as the rule says.
       for (final (clue, card) in const [
-        ('WATERY', 'WATER'), ('SNOWBALL', 'SNOW'), ('AIRPORT', 'PORT'),
-        ('AMERICAN', 'AMERICA'), ('STATED', 'STATE'), ('BATTLEFIELD', 'FIELD'),
+        ('UPDATE', 'DATE'), ('STATEMENT', 'STATE'), ('STOCKING', 'STOCK'),
+        ('CHICKEN', 'CHICK'), ('NOTABLE', 'NOTE'), ('FORECAST', 'CAST'),
+        ('PODCAST', 'CAST'), ('ONLINE', 'LINE'), ('SUITABLE', 'SUIT'),
+        ('DEADLINE', 'LINE'), ('HEADLINE', 'HEAD'), ('AMERICAN', 'AMERICA'),
       ]) {
         expect(check(clue, card), card, reason: '$clue for $card');
       }

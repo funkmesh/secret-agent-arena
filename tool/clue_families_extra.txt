@@ -117,6 +117,8 @@ THEATER + theatre theatrical
 DRAFT + draught
 CHECK + cheque
 POLE + polar
+SUIT + suitable
+LINE + online
 TRIANGLE + triangular
 CIRCLE + circular
 VET + veteran veterinarian veterinary
@@ -172,93 +174,3 @@ WAKE - wakefield
 WALL - waller
 WATER - watergate
 WEB - webster webber
-
-# Common words with a meaning of their own. A speaker today does not take
-# these as the card word in another form, or as a kind of the card thing, so
-# they are allowed: UPDATE is not a date, a STOCKING is not stock. Words that
-# plainly are the card thing stay refused (SNOWBALL, FIREMAN, WATERY).
-APPLE - pineapple
-BACK - background feedback comeback quarterback setback flashback playback backfire backdrop piggyback outback backgammon backwater
-BAR - barrister
-BAT - batty
-BEAR - bearing
-BEAT - upbeat deadbeat
-BLOCK - blockbuster blockhead
-BOARD - aboard cupboard starboard seaboard overboard
-BOMB - bombshell
-BOND - bondage
-BOOT - reboot
-BOW - rainbow
-CAP - nightcap
-CAPITAL - capitalism
-CARD - discard
-CAST - broadcast forecast outcast podcast
-CAT - copycat catwalk catfish
-CHECK - checkmate checkers
-CHICK - chicken
-CONTRACT - contraction
-DATE - update
-DICE - dicey
-DOG - doggone underdog hotdog
-DRAGON - dragonfly
-DRESS - dressing dresser hairdresser
-DROP - eavesdrop backdrop
-ENGINE - engineer
-FACE - interface
-FALL - fallout befall
-FIRE - backfire
-FOOT - footage afoot
-FORCE - enforce
-GRASS - grasshopper
-GROUND - background groundbreaking
-HAND - handsome handy handkerchief beforehand firsthand secondhand shorthand handout
-HEAD - ahead headquarters overhead headline bulkhead headway headstrong
-HEART - hearty
-HONEY - honeymoon
-HOOK - hooker hooky
-HORN - horny
-HORSE - horsepower
-HORSESHOE - horsepower
-JACK - jackpot blackjack lumberjack applejack jackhammer
-KID - kidding kidnap
-KING - kingpin
-LAP - overlap
-LIGHT - highlight
-LINE - online offline deadline headline airline outline guideline hotline liner
-MINE - mineral
-MOON - honeymoon moonshine
-NET - internet network
-NIGHT - nightmare fortnight nightcap
-NOTE - notable
-NUT - doughnut
-PASS - password
-PIE - pied
-PIN - pinpoint kingpin
-PIT - cockpit
-PITCH - pitchfork
-POINT - pinpoint checkpoint
-PORT - passport
-RING - ringleader
-SHIP - shipment
-SHOP - workshop
-SHOT - hotshot
-SLIP - slipper
-SLUG - sluggish slugger
-SPRING - offspring
-STATE - statement
-STOCK - stocking livestock laughingstock
-STRAW - strawberry
-STREAM - mainstream
-STRING - stringer
-SUIT - suitcase suitable
-TABLE - timetable
-TRACK - soundtrack
-WATER - watermelon backwater
-WELL - farewell
-HEAD - headliner
-BLOCK - blockheaded
-CAT - catwalker
-DOG - doggoned hotdogged hotdogger
-NET - internetted internetting
-NIGHT - nightmarish fortnightly
-POINT - checkpointless

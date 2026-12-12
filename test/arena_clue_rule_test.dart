@@ -82,7 +82,7 @@ void main() {
         ('KNIVES', 'KNIFE'), ('STARRING', 'STAR'), ('ICY', 'ICE'),
         ('LOCHS', 'LOCH'), ('CZECHS', 'CZECH'), ('BEACHES', 'BEACH'),
         ('THEATRE', 'THEATER'), ('VETERINARIAN', 'VET'), ('GREEK', 'GREECE'),
-        ('LABORATORY', 'LAB'), ('ONLINE', 'LINE'), ('TEETHING', 'TOOTH'),
+        ('LABORATORY', 'LAB'), ('DATES', 'DATE'), ('TEETHING', 'TOOTH'),
         ('FIGHT', 'FIGHTER'), ('TEACH', 'TEACHER'), ('AFRICAN', 'AFRICA'),
       ]) {
         expect(check(clue, card), card, reason: '$clue for $card');
@@ -91,8 +91,8 @@ void main() {
 
     test('a compound made with a board word', () {
       for (final (clue, card) in const [
-        ('SNOWSHOE', 'SHOE'), ('CARPOOL', 'CAR'), ('COPYCAT', 'CAT'),
-        ('AIRLINE', 'LINE'), ('SNOWSHOES', 'SHOE'), ('BATMAN', 'BAT'),
+        ('SNOWSHOE', 'SHOE'), ('CARPOOL', 'CAR'), ('WILDCAT', 'CAT'),
+        ('COASTLINE', 'LINE'), ('SNOWSHOES', 'SHOE'), ('BATMAN', 'BAT'),
       ]) {
         expect(check(clue, card), card, reason: '$clue for $card');
       }
@@ -108,6 +108,26 @@ void main() {
   });
 
   group('what is allowed', () {
+    test('a name, and a common word with a meaning of its own', () {
+      for (final (clue, card) in const [
+        ('PLYMOUTH', 'MOUTH'), ('SPRINGFIELD', 'FIELD'), ('NEWPORT', 'PORT'),
+        ('PORTLAND', 'PORT'), ('GREENLAND', 'GREEN'), ('NEWMAN', 'SNOWMAN'),
+        ('UPDATE', 'DATE'), ('STATEMENT', 'STATE'), ('STOCKING', 'STOCK'),
+        ('CHICKEN', 'CHICK'), ('NOTABLE', 'NOTE'), ('FORECAST', 'CAST'),
+        ('PODCAST', 'CAST'), ('ONLINE', 'LINE'), ('SUITABLE', 'SUIT'),
+        ('HORSEPOWER', 'HORSESHOE'), ('PASSPORT', 'PORT'),
+      ]) {
+        expect(check(clue, card), isNull, reason: '$clue for $card');
+      }
+      // The words beside them that are the card thing are still refused.
+      for (final (clue, card) in const [
+        ('WATERY', 'WATER'), ('SNOWBALL', 'SNOW'), ('AIRPORT', 'PORT'),
+        ('AMERICAN', 'AMERICA'), ('STATED', 'STATE'), ('BATTLEFIELD', 'FIELD'),
+      ]) {
+        expect(check(clue, card), card, reason: '$clue for $card');
+      }
+    });
+
     test('a word that only shares letters with a board word', () {
       // Every one of these was refused by the spelling test v1 uses.
       for (final (clue, card) in const [

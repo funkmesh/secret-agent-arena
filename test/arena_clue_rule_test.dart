@@ -42,6 +42,23 @@ void main() {
       }
     });
 
+    test('knows every word on every v2 board', () {
+      // A board word outside the table would be matched only against itself.
+      final sets = Directory('eval/sets')
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('-v2.json'));
+      expect(sets, isNotEmpty);
+      for (final f in sets) {
+        final boards = (jsonDecode(f.readAsStringSync()) as Map)['boards'] as List;
+        for (final b in boards) {
+          for (final w in (b as Map)['words'] as List) {
+            expect(kClueFamilies.containsKey(w), isTrue, reason: '$w in ${f.path}');
+          }
+        }
+      }
+    });
+
     test('its version is the hash of its contents', () {
       final text = [
         for (final e in kClueFamilies.entries) '${e.key}:${e.value}',
@@ -63,6 +80,7 @@ void main() {
         ('DANCING', 'DANCE'), ('MINED', 'MINE'), ('FLIES', 'FLY'),
         ('MICE', 'MOUSE'), ('FEET', 'FOOT'), ('TEETH', 'TOOTH'),
         ('KNIVES', 'KNIFE'), ('STARRING', 'STAR'), ('ICY', 'ICE'),
+        ('LOCHS', 'LOCH'), ('CZECHS', 'CZECH'), ('BEACHES', 'BEACH'),
         ('FIGHT', 'FIGHTER'), ('TEACH', 'TEACHER'), ('AFRICAN', 'AFRICA'),
       ]) {
         expect(check(clue, card), card, reason: '$clue for $card');

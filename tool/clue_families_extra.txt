@@ -82,3 +82,12 @@ TUBE - tuber
 WAVE - waver
 WELL - best better
 WIND - wound
+MAIL - blackmail
+PLASTIC - aminoplastic amyloplastic autoplastic ceroplastic embryoplastic heteroplastic mesoplastic neoplastic polyplastic
+SPIKE - spikenard
+STOCK - stockade
+WATER - waterloo
+
+# Plurals the regular rule gets wrong (it would write "loches").
+CZECH + czechs
+LOCH + lochs

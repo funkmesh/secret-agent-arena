@@ -237,6 +237,12 @@ it is visibly the deck word joined to another word or an affix. The file is
 under CC BY-SA 4.0 (`eval/src/arena/CLUE_FAMILIES_LICENSE.md`); the rest of
 the repository is MIT.
 
+A rebuild is not exactly repeatable: the script reads the live dictionary
+pages (kept in a local cache under `build/`, which is not committed) and the
+word list at `/usr/share/dict/words`. After a rebuild, read the diff of
+`clue_families.dart`; entries other than the one being corrected may have
+moved, and the replay test below says whether any past verdict did.
+
 The table is not part of the harness fingerprint, so it can be corrected after
 the wording is frozen. Each game record carries the table's version
 (`harness.clueTable`) and every clue word that was checked, with its verdict

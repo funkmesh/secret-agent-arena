@@ -41,7 +41,9 @@ class LedgerEntry {
   /// What the current table says, when it differs from what was recorded.
   String? get mismatch {
     final now = ClueRuleV2.blockedBy(word, hidden);
-    if (now == blockedBy) return null;
+    // Refused or allowed is the verdict. Which of two hidden words is named
+    // first may change as the table grows, and changes nothing in play.
+    if ((now == null) == (blockedBy == null)) return null;
     String show(String? b) => b == null ? 'allowed' : 'refused for $b';
     return '$gameId: "$word" was ${show(blockedBy)}, is now ${show(now)}';
   }

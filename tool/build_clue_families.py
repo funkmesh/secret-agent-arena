@@ -173,6 +173,10 @@ SUFFIXES = set('able age al dom ed en er ers es est ess ful hood ier iest ily in
                'women y'.split())
 
 
+# Slurs and obscenities in the dictionary's lists are left out of the table.
+CRUDE = re.compile('nigg|negro|fuck|shit|cunt|whore|gasm')
+
+
 def spellings(w):
     """How the deck word can appear inside a longer word: whole, with its last
     consonant doubled (STARRY), without its final e (ICY), with y as i."""
@@ -261,7 +265,7 @@ def main():
         derived |= tokens(english(pages.get(t + '/derived terms', ''))
                           or pages.get(t + '/derived terms', ''))
         for d in derived:
-            if built_from(d, w, common):
+            if built_from(d, w, common) and not CRUDE.search(d):
                 fam |= {d, plural(d)}
         family[w] = fam
 

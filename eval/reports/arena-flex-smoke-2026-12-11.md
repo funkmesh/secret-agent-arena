@@ -20,11 +20,11 @@ nothing about which team is stronger.
   as `flex | gpt-6-sol` and `flex | gpt-6-luna`: $0.21 for Sol and under a
   cent for Luna. Output was billed at exactly half of list. See "Billing
   check" below.
-- **Gemini's discount is still unconfirmed.** The OpenAI-compatible endpoint
-  took `service_tier: "flex"` without a 400. Its replies carry no tier field,
-  so all 62 calls are counted `unreported`. By the evening of the run Google
-  had not yet billed this run's tokens, and AI Studio's log of the request
-  shows no tier field.
+- **Google's bill confirms Gemini flex at half price.** Its replies carry no
+  tier field, so the harness counts all 62 calls as `unreported`. When the
+  run's tokens posted the next day, Google billed them under separate
+  `gemini 4 hydrogen text flex` SKUs at half of list. See "Billing check"
+  below.
 - **Gemini on flex was slow.** It answered 503 "high demand" 46 times. Calls
   averaged 56 seconds, 11 of 62 took over two minutes and the slowest took
   377 seconds. Games with Gemini took 15 to 20 minutes; the two OpenAI-only
@@ -109,13 +109,26 @@ earlier that day (85,798 + 25,180 = 110,978 tokens). Two more Hydrogen runs,
 this one included, are not billed yet. Google says costs can take over 24
 hours to post.
 
-Two signs point different ways. The 46 "high demand" 503s appeared only in
-this run; the three standard-tier Hydrogen runs the same day had none, so the
-flag changed how Google treated the calls. But AI Studio's log of a call from
-this run shows no tier field in the request. Whether Google bills it as flex
-is still open. Check the Dec 11 SKUs again once the run's tokens have posted:
-a separate flex SKU or serving method, or a total under list, would settle
-it.
+**Update, 2026-12-12.** Google has now posted the run. Gemini 4 Hydrogen
+flex is billed under its own SKUs, and this run was the only flex use:
+
+| SKU | Tokens | Billed | Per million | List / 2 |
+|---|---:|---:|---:|---:|
+| Generate content input token count gemini 4 hydrogen text flex | 54,911 | $0.04 | about $0.73 | $0.75 |
+| Generate content output token count gemini 4 hydrogen text flex | 59,624 | $0.22 | about $3.69 | $3.75 |
+
+Billed amounts are rounded to the cent, so these rates agree with half of
+list. **Gemini flex is billed at half price**, as OpenAI's is.
+
+The token counts match only in part. The harness counted 61,259 input
+tokens. The flex SKU has 6,348 fewer, about what the six calls that went to
+standard would hold at roughly 1,000 tokens each. Output is a different
+story: the harness counted 122,070 tokens, but the flex SKU has 59,624. The
+six fallback calls cannot account for 62,000 tokens. Two explanations fit.
+Either more is still to post, or Google counts thinking output differently
+from what the endpoint reports. The standard Hydrogen SKUs grew over the same
+days, but another Hydrogen run posted there as well, so they cannot settle
+it. In practice the discount applies to whatever Google bills as flex.
 
 No provider reported a cached token. A v2 request is about 975 input tokens,
 under OpenAI's 1,024-token minimum and far under Gemini's 4,096, so neither
@@ -141,16 +154,16 @@ Every game ended with a team finding all its agents.
   which this run did not test; those would fall back.
 - **Gemini: flex roughly triples game time.** At three or four times the
   wall clock, a CI job's 300 minutes hold about a third as many Gemini games.
-  Whether that is worth it depends on the discount being real, which the API
-  does not confirm.
+  The discount is real (half price on the bill), so a long run nobody is
+  waiting on can use it. Size the dispatch for the slower games.
 - **The 15-minute cutoff was never reached.** The slowest call took just over
   six minutes.
 
 ## Caveats
 
 - One board, one afternoon. Flex capacity changes by the hour.
-- The Gemini discount is unconfirmed until Google bills this run (see
-  "Billing check").
+- Google's flex output-token count is about half what the harness recorded
+  (see "Billing check").
 - The `2h` and `8h` completion windows have still not been played live.
 - Claude did not play: its sign-in trusts only `main`, and this run came from
   a branch.

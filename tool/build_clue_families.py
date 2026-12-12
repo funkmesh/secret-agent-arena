@@ -13,8 +13,7 @@ Sources, per deck word:
   2. irregular forms from the headword line of its English Wiktionary entry;
   3. single-word entries of that entry's "Derived terms" lists that are the
      deck word joined to another word or an affix, and their plurals (the
-     other word is checked against /usr/share/dict/words); names of places,
-     people and brands are left out;
+     other word is checked against /usr/share/dict/words);
   4. tool/clue_families_extra.txt: hand additions (the parts of compound
      cards, bases of derived cards) and hand removals.
 
@@ -117,7 +116,7 @@ def derived_sections(eng):
 
 def tokens(text):
     text = re.sub(r'<[^>]*>', '', text)
-    return {t for t in re.split(r'[^A-Za-z\-\' ]+', text)
+    return {t.lower() for t in re.split(r'[^A-Za-z\-\' ]+', text)
             if re.fullmatch(r'[A-Za-z]+', t.strip())
             for t in [t.strip()]}
 
@@ -175,7 +174,7 @@ SUFFIXES = set('able age al dom ed en er ers es est ess ful hood ier iest ily in
 
 
 # Slurs and obscenities in the dictionary's lists are left out of the table.
-CRUDE = re.compile('nigg|negro|fuck|shit|cunt|whore|gasm|slut|bitch|jewman|rapeplay|raceplay|cumsock')
+CRUDE = re.compile('nigg|negro|fuck|shit|cunt|whore|gasm|slut|bitch|jewman|rapeplay|raceplay|cumsock|jewface')
 
 
 def spellings(w):
@@ -265,13 +264,6 @@ def main():
             derived |= tokens(sec)
         derived |= tokens(english(pages.get(t + '/derived terms', ''))
                           or pages.get(t + '/derived terms', ''))
-        # A term the dictionary writes only with a capital is a name: a place
-        # (PLYMOUTH under MOUTH), a surname (NEWMAN under MAN), a brand. Names
-        # are left out, unless the deck word is itself a name (AMERICA).
-        lower = {d for d in derived if d.islower()}
-        if t == w:
-            derived = lower
-        derived = {d.lower() for d in derived}
         for d in derived:
             if built_from(d, w, common) and not CRUDE.search(d):
                 fam |= {d, plural(d)}

@@ -184,7 +184,7 @@ evidence for each change is in
   HORSESHOE). v1 refuses any clue that shares a run of letters with a hidden
   word, which also refuses FELINE for LINE and PLANET for PLANE. v2 looks the
   clue up in `eval/src/arena/clue_families.dart`, which lists each deck word's
-  forms and compounds (about 38,700 entries), and allows anything not listed.
+  forms and compounds (about 39,800 entries), and allows anything not listed.
   So a rare compound can slip through, and an unrelated word is never refused
   unless the table itself is wrong. See "The clue-word table" below.
 - **Declared targets.** With each clue the spymaster names the words of its own
@@ -233,9 +233,7 @@ rejected in any v2 run, so the repair wording is exercised only by tests.
 `tool/build_clue_families.py` from each deck word's regular forms, the
 irregular forms and "Derived terms" of its English Wiktionary entry, and the
 hand entries in `tool/clue_families_extra.txt`. A derived term is kept only if
-it is visibly the deck word joined to another word or an affix. Names of
-places, people and brands are left out, so those clues are allowed (PLYMOUTH
-for MOUTH, NEWMAN for SNOWMAN). The file is
+it is visibly the deck word joined to another word or an affix. The file is
 under CC BY-SA 4.0 (`eval/src/arena/CLUE_FAMILIES_LICENSE.md`); the rest of
 the repository is MIT.
 

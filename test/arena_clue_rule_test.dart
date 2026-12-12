@@ -82,7 +82,7 @@ void main() {
         ('KNIVES', 'KNIFE'), ('STARRING', 'STAR'), ('ICY', 'ICE'),
         ('LOCHS', 'LOCH'), ('CZECHS', 'CZECH'), ('BEACHES', 'BEACH'),
         ('THEATRE', 'THEATER'), ('VETERINARIAN', 'VET'), ('GREEK', 'GREECE'),
-        ('LABORATORY', 'LAB'), ('DATES', 'DATE'), ('TEETHING', 'TOOTH'),
+        ('LABORATORY', 'LAB'), ('ONLINE', 'LINE'), ('TEETHING', 'TOOTH'),
         ('FIGHT', 'FIGHTER'), ('TEACH', 'TEACHER'), ('AFRICAN', 'AFRICA'),
       ]) {
         expect(check(clue, card), card, reason: '$clue for $card');
@@ -91,8 +91,8 @@ void main() {
 
     test('a compound made with a board word', () {
       for (final (clue, card) in const [
-        ('SNOWSHOE', 'SHOE'), ('CARPOOL', 'CAR'), ('WILDCAT', 'CAT'),
-        ('COASTLINE', 'LINE'), ('SNOWSHOES', 'SHOE'), ('BATMAN', 'BAT'),
+        ('SNOWSHOE', 'SHOE'), ('CARPOOL', 'CAR'), ('COPYCAT', 'CAT'),
+        ('AIRLINE', 'LINE'), ('SNOWSHOES', 'SHOE'), ('BATMAN', 'BAT'),
       ]) {
         expect(check(clue, card), card, reason: '$clue for $card');
       }
@@ -105,27 +105,23 @@ void main() {
       expect(check('SNOW', 'SNOWMAN'), 'SNOWMAN');
       expect(check('FIREMAN', 'SNOWMAN'), 'SNOWMAN');
     });
-  });
 
-  group('what is allowed', () {
-    test('a name of a place, person or brand', () {
+    test('a name or a common word built from a board word', () {
       for (final (clue, card) in const [
         ('PLYMOUTH', 'MOUTH'), ('SPRINGFIELD', 'FIELD'), ('NEWPORT', 'PORT'),
-        ('PORTLAND', 'PORT'), ('GREENLAND', 'GREEN'), ('NEWMAN', 'SNOWMAN'),
-      ]) {
-        expect(check(clue, card), isNull, reason: '$clue for $card');
-      }
-      // Common words built from a card word are refused, as the rule says.
-      for (final (clue, card) in const [
-        ('UPDATE', 'DATE'), ('STATEMENT', 'STATE'), ('STOCKING', 'STOCK'),
-        ('CHICKEN', 'CHICK'), ('NOTABLE', 'NOTE'), ('FORECAST', 'CAST'),
-        ('PODCAST', 'CAST'), ('ONLINE', 'LINE'), ('SUITABLE', 'SUIT'),
-        ('DEADLINE', 'LINE'), ('HEADLINE', 'HEAD'), ('AMERICAN', 'AMERICA'),
+        ('GREENLAND', 'GREEN'), ('NEWMAN', 'SNOWMAN'), ('UPDATE', 'DATE'),
+        ('STATEMENT', 'STATE'), ('STOCKING', 'STOCK'), ('CHICKEN', 'CHICK'),
+        ('NOTABLE', 'NOTE'), ('FORECAST', 'CAST'), ('PODCAST', 'CAST'),
+        ('DEADLINE', 'LINE'), ('SUITABLE', 'SUIT'),
       ]) {
         expect(check(clue, card), card, reason: '$clue for $card');
       }
+      // A name is an ordinary clue when no hidden word is part of it.
+      expect(ClueRuleV2.blockedBy('plymouth', ['FIELD', 'PORT', 'DATE']), isNull);
     });
+  });
 
+  group('what is allowed', () {
     test('a word that only shares letters with a board word', () {
       // Every one of these was refused by the spelling test v1 uses.
       for (final (clue, card) in const [

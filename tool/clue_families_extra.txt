@@ -116,9 +116,9 @@ CENTER + centre central
 THEATER + theatre theatrical
 DRAFT + draught
 CHECK + cheque
-POLE + polar
 SUIT + suitable
 LINE + online
+POLE + polar
 TRIANGLE + triangular
 CIRCLE + circular
 VET + veteran veterinarian veterinary
@@ -147,30 +147,3 @@ ANTARCTICA + antarctic
 AMAZON + amazonian
 ALPS + alpine
 OLYMPUS + olympian
-
-# Names the dictionary also writes in lower case. Places, surnames and titles
-# are left out of the table (the builder drops the ones written only with a
-# capital).
-BRIDGE - bridger
-EYE - popeye
-FACE - facebook scarface
-FIELD - wakefield
-GHOST - ghostbusters
-GLOVE - glover
-HEAD - whitehead
-HOLLYWOOD - underwood woodward woodhouse
-HORN - hornblower
-ICE - iceland
-JACK - jackman
-LOCK - goldilocks
-PARK - parker
-PORT - portland
-ROCK - rockies
-ROSE - rosen
-SKYSCRAPER - skywalker
-SNOWMAN - chapman goodman hillman manny manning
-SPRING - springer
-WAKE - wakefield
-WALL - waller
-WATER - watergate
-WEB - webster webber

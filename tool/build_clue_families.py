@@ -174,7 +174,7 @@ SUFFIXES = set('able age al dom ed en er ers es est ess ful hood ier iest ily in
 
 
 # Slurs and obscenities in the dictionary's lists are left out of the table.
-CRUDE = re.compile('nigg|negro|fuck|shit|cunt|whore|gasm')
+CRUDE = re.compile('nigg|negro|fuck|shit|cunt|whore|gasm|slut|bitch|jewman|rapeplay|raceplay|cumsock')
 
 
 def spellings(w):

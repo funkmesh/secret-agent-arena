@@ -91,3 +91,59 @@ WATER - waterloo
 # Plurals the regular rule gets wrong (it would write "loches").
 CZECH + czechs
 LOCH + lochs
+
+# From reading every entry for the words on the small-v2 boards (2026-12-12).
+# Unrelated words, or words whose link to the card is only historical.
+BAT - batter
+CODE - codesign
+COVER - discover
+CYCLE - cyclase
+DRESS - redress
+DROP - dropsies
+GAME - gammock
+HAM - hamily
+LOCK - lockyer
+MAIL - mailure whitemail
+PAN - panphobic
+PANTS - panted panting
+POLE - polary poldier
+PORT - porter portly portage teleport
+SEAL - sealock
+WHIP - whippet
+
+# Other spellings, long forms of short words, and plain forms the lists lacked.
+CENTER + centre central
+THEATER + theatre theatrical
+DRAFT + draught
+CHECK + cheque
+SUIT + suitable
+LINE + online
+POLE + polar
+TRIANGLE + triangular
+CIRCLE + circular
+VET + veteran veterinarian veterinary
+LAB + laboratory labrador
+LIMOUSINE + limo
+HELICOPTER + copter
+SUB + submarine
+PLATYPUS + platypi
+THIEF + thieve thievery thieving
+TOOTH + teethe teething
+PIANO + pianist
+STADIUM + stadia
+FRANCE + french
+GERMANY + german
+GREECE + greek grecian
+CHINA + chinese
+ENGLAND + english
+BERMUDA + bermudan bermudian
+HIMALAYAS + himalayan
+ATLANTIS + atlantean
+ROME + roman
+TURKEY + turkish turk
+WASHINGTON + washingtonian
+BERLIN + berliner
+ANTARCTICA + antarctic
+AMAZON + amazonian
+ALPS + alpine
+OLYMPUS + olympian

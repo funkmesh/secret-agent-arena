@@ -184,7 +184,7 @@ evidence for each change is in
   HORSESHOE). v1 refuses any clue that shares a run of letters with a hidden
   word, which also refuses FELINE for LINE and PLANET for PLANE. v2 looks the
   clue up in `eval/src/arena/clue_families.dart`, which lists each deck word's
-  forms and compounds (about 39,700 entries), and allows anything not listed.
+  forms and compounds (about 39,800 entries), and allows anything not listed.
   So a rare compound can slip through, and an unrelated word is never refused
   unless the table itself is wrong. See "The clue-word table" below.
 - **Declared targets.** With each clue the spymaster names the words of its own

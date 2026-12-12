@@ -81,6 +81,8 @@ void main() {
         ('MICE', 'MOUSE'), ('FEET', 'FOOT'), ('TEETH', 'TOOTH'),
         ('KNIVES', 'KNIFE'), ('STARRING', 'STAR'), ('ICY', 'ICE'),
         ('LOCHS', 'LOCH'), ('CZECHS', 'CZECH'), ('BEACHES', 'BEACH'),
+        ('THEATRE', 'THEATER'), ('VETERINARIAN', 'VET'), ('GREEK', 'GREECE'),
+        ('LABORATORY', 'LAB'), ('ONLINE', 'LINE'), ('TEETHING', 'TOOTH'),
         ('FIGHT', 'FIGHTER'), ('TEACH', 'TEACHER'), ('AFRICAN', 'AFRICA'),
       ]) {
         expect(check(clue, card), card, reason: '$clue for $card');
@@ -111,6 +113,8 @@ void main() {
       for (final (clue, card) in const [
         ('FELINE', 'LINE'), ('COMBAT', 'BAT'), ('PLANET', 'PLANE'),
         ('CARPET', 'CAR'), ('CATER', 'CAT'), ('CAPER', 'CAP'),
+        ('BATTER', 'BAT'), ('DISCOVER', 'COVER'), ('PORTER', 'PORT'),
+        ('PANTING', 'PANTS'), ('WHIPPET', 'WHIP'), ('TELEPORT', 'PORT'),
         ('STARING', 'STAR'), ('PINES', 'PIN'), ('HAMMER', 'HAM'),
         ('COP', 'HELICOPTER'), ('ARCH', 'MARCH'), ('PARTY', 'PART'),
         ('MANDATE', 'SNOWMAN'), ('STARBOARD', 'STAR'), ('RECOVER', 'COVER'),

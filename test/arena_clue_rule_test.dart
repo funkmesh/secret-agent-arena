@@ -112,7 +112,7 @@ void main() {
         ('GREENLAND', 'GREEN'), ('NEWMAN', 'SNOWMAN'), ('UPDATE', 'DATE'),
         ('STATEMENT', 'STATE'), ('STOCKING', 'STOCK'), ('CHICKEN', 'CHICK'),
         ('NOTABLE', 'NOTE'), ('FORECAST', 'CAST'), ('PODCAST', 'CAST'),
-        ('DEADLINE', 'LINE'), ('SUITABLE', 'SUIT'),
+        ('DEADLINE', 'LINE'), ('SUITABLE', 'SUIT'), ('MINERAL', 'MINE'),
       ]) {
         expect(check(clue, card), card, reason: '$clue for $card');
       }

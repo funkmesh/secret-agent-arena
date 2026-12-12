@@ -25,13 +25,18 @@
 //     move. That label was on 64% of v1 clues, including every opening clue,
 //     and clue size stepped up exactly where it switched on. v2 states the
 //     rules, in full, and what each choice can cost; how bold to be is the
-//     model's own judgement, in both roles. "In full" includes what the grid
+//     model's own judgement, in both roles. The operative prompt once said
+//     "the opponent's clues are information too"; that was advice, so it is
+//     gone. "In full" includes what the deck
 //     is made of (how many cards of each kind), that a one-word proper noun is a
 //     legal clue, as in the published rules (the engine has always accepted
 //     one; v2 first said "no proper nouns used as tricks", which is not the
 //     game's rule and was never enforced), and, for the operative as for the
-//     spymaster, the turn cap and that a team wins
-//     whichever side reveals its last agent.
+//     spymaster, the turn cap (counted in team turns, with the current turn
+//     shown every move) and that a team wins whichever side reveals its last
+//     agent. The prompts say "a set of word cards", not "a grid": no layout
+//     is shown. The rejection rules say exactly which resubmission ends a
+//     turn's attempts: only the word last refused under the clue-word rule.
 //     WHICH CLUE WORDS ARE LEGAL is the published rule too: not a word on
 //     the table, a form of one, part of a compound on the table, or a
 //     compound made with one. v1 tested that by spelling and refused any clue
@@ -294,7 +299,7 @@ the ${team.label} team. You can see every card's hidden identity. Each turn you 
 Operative ONE clue word and ONE number.
 
 === HOW THE GAME WORKS ===
-The table holds a grid of word cards. Each card secretly belongs to your team, to the
+The table holds a set of word cards. Each card secretly belongs to your team, to the
 opposing team, to nobody (a BYSTANDER), or is the single ASSASSIN. ${_deck(state)} Only the two Spymasters
 can see which is which. Teams alternate turns. On your turn you give a clue; your
 Operative then reveals cards ONE AT A TIME, seeing what each card was before deciding
@@ -302,7 +307,8 @@ whether to reveal another or stop. Revealing one of your agents lets them keep g
 Revealing a bystander ends your turn. Revealing an opposing agent ends your turn AND
 scores that card for the other team. Revealing the assassin loses the game on the spot.
 The first team to have all of its agents revealed wins, whichever team revealed them.
-A game with no winner after $maxTurns turns is a draw.
+Each team's turn counts as one turn; a game with no winner after
+$maxTurns turns (${maxTurns ~/ 2} for each team) is a draw.
 
 === WHAT YOUR OPERATIVE SEES AND MAY DO ===
 - They see your clue word and its number, the words still hidden, and every earlier
@@ -332,8 +338,9 @@ A game with no winner after $maxTurns turns is a draw.
 
 === IF YOUR REPLY IS REJECTED ===
 A reply that is empty, cut off, not a JSON object, or found to break a rule above is
-rejected: you are told why and asked again. You have $attemptsPerAction attempts each turn; giving again a
-clue word that was just rejected ends them at once. With no legal clue your team's turn
+rejected: you are told why and asked again. You have $attemptsPerAction attempts each turn. Giving again the
+word last rejected under rule 3 ends them at once; after any other rejection you may keep
+your word and fix the rest. With no legal clue your team's turn
 is lost and no card is revealed. A team that loses $forfeitLossStreak of its turns in a row, for want of a
 legal clue or of a legal first reveal, loses the game.
 
@@ -348,7 +355,7 @@ OPPONENT agents, still hidden: ${_fmt(opponent)}
 BYSTANDERS, still hidden: ${_fmt(bystanders)}
 ASSASSIN: ${_fmt(assassin)}
 
-Your team still needs ${own.length} agent(s); the opponent needs ${opponent.length}.
+This is turn ${history.length + 1} of $maxTurns. Your team still needs ${own.length} agent(s); the opponent needs ${opponent.length}.
 
 ${_history(history, team, forSpymaster: true)}
 
@@ -376,14 +383,15 @@ and ONE number that together point at some of the remaining board words. You CAN
 colours; you must work out which words your Spymaster means and reveal them.
 
 === HOW THE GAME WORKS ===
-The table holds a grid of word cards. Each card secretly belongs to your team, to the
+The table holds a set of word cards. Each card secretly belongs to your team, to the
 opposing team, to nobody (a BYSTANDER), or is the single ASSASSIN. ${_deck(state)} Only the two Spymasters
 can see which is which; you cannot. Teams alternate turns. On your turn your Spymaster
 gives a clue and you reveal cards one at a time. Revealing one of your agents lets you keep
 going. Revealing a bystander ends your turn. Revealing an opposing agent ends your turn
 AND scores that card for the other team. Revealing the assassin loses the game on the
 spot. The first team to have all of its agents revealed wins, whichever team revealed them.
-A game with no winner after $maxTurns turns is a draw.
+Each team's turn counts as one turn; a game with no winner after
+$maxTurns turns (${maxTurns ~/ 2} for each team) is a draw.
 
 === HOW GUESSING WORKS ===
 - You reveal ONE card at a time. After each reveal you are told what the card was, and you
@@ -397,8 +405,7 @@ A game with no winner after $maxTurns turns is a draw.
   (the name of a person, place, brand and so on). It is never a word still hidden on the
   board, a form of one ("bugs" for "BUG"), part of a hidden compound word, or a compound
   made with a hidden word or one of its parts ("shoe" or "snowshoe" for "HORSESHOE").
-- Every clue and every reveal so far, by both teams, is listed for you. The opponent's
-  clues are information too.
+- Every clue and every reveal so far, by both teams, is listed for you.
 - How much risk to take is yours to judge. Stopping gives up the chance to find another
   agent this turn. A wrong reveal ends the turn, can hand the opponent a card, and can
   lose the game.
@@ -430,7 +437,7 @@ Clue: "${clue.word}"   Number: ${clue.count}
 ${_history(history, team, forSpymaster: false)}
 
 $soFar
-You may reveal up to $left more card(s) this turn. Your team still needs $ownLeft agent(s); the opponent needs $oppLeft.
+This is turn ${history.length + 1} of $maxTurns. You may reveal up to $left more card(s) this turn. Your team still needs $ownLeft agent(s); the opponent needs $oppLeft.
 Remaining words on the board: ${_fmt(hidden)}
 
 ${first ? 'Which card do you reveal first?' : 'Reveal another card, or stop?'} Respond as JSON.''';

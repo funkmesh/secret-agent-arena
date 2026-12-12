@@ -30,7 +30,7 @@ import '../eval/src/boards.dart';
 
 /// Golden fingerprint of harness v2. See the file header before touching this.
 const _v2Fingerprint =
-    '822b0697b87d7cd03bf33a419661fe9e60d7813609c009888f5f262710c46509';
+    'ea0799a309aad2aa116935d40400a061ce4b485621b77676d10c602921edd6ca';
 
 const _red = ['APPLE', 'BREAD', 'CHAIR', 'DOOR', 'EAGLE', 'FLAME', 'GRAPE', 'HOUSE', 'IGLOO'];
 const _blue = ['JUICE', 'KNIFE', 'LEMON', 'MOUSE', 'NURSE', 'OCEAN', 'PIANO', 'QUEEN'];
@@ -224,7 +224,7 @@ void main() {
           for (final advice in [
             'STRATEGY', 'BEHIND', 'AHEAD', 'tempo', 'UNSAFE', 'SAFETY', 'safe',
             'DISCIPLINE', 'Go big', 'greedy', 'never pad', 'RATIONALIZE',
-            'never point', 'high-coverage', 'best', 'weigh',
+            'never point', 'high-coverage', 'best', 'weigh', 'information too',
           ]) {
             expect(text, isNot(contains(advice)), reason: '"$advice" at ($r, $b)');
           }
@@ -236,6 +236,9 @@ void main() {
       final opening = at(0, 0, Team.red), late = at(7, 2, Team.red);
       expect(late.first.content, opening.first.content);
       expect(opening[1].content, contains('Your team still needs 9 agent(s); the opponent needs 8.'));
+      expect(opening[1].content, contains('This is turn 1 of ${kHarnessV2.maxTurns}.'));
+      expect(opening.first.content, contains('Each team\'s turn counts as one turn'));
+      expect(opening.first.content, isNot(contains('grid')));
       expect(late[1].content, contains('Your team still needs 2 agent(s); the opponent needs 6.'));
       expect(late[1].content, contains('YOUR agents, still hidden: HOUSE, IGLOO'));
       expect(late[1].content, contains('ASSASSIN: YACHT'));
@@ -253,7 +256,7 @@ void main() {
         'A proper noun (the name of a person, place, brand and\n   so on) is allowed if it is one word.',
         'There are 25 cards: 9 belong to the team that moves first, 8 to the other team, 7 are '
             'bystanders and 1 is the assassin.',
-        'giving again a\nclue word that was just rejected ends them at once',
+        'Giving again the\nword last rejected under rule 3 ends them at once; after any other rejection you may keep\nyour word and fix the rest.',
       ]) {
         expect(system, contains(rule));
       }
@@ -265,7 +268,7 @@ void main() {
       expect(ArenaPromptsV2.forfeitLossStreak, kHarnessV2.forfeitLossStreak);
       final system = at(0, 0, Team.red).first.content;
       expect(system, contains('You have ${kHarnessV2.attemptsPerAction} attempts each turn'));
-      expect(system, contains('no winner after ${kHarnessV2.maxTurns} turns is a draw'));
+      expect(system, contains('no winner after\n${kHarnessV2.maxTurns} turns (${kHarnessV2.maxTurns ~/ 2} for each team) is a draw'));
       expect(system, contains('loses ${kHarnessV2.forfeitLossStreak} of its turns in a row'));
       expect(system, contains('a whole number from 1 to 9'));
     });
@@ -288,11 +291,16 @@ void main() {
         'There are 25 cards: 9 belong to the team that moves first, 8 to the other team, 7 are '
             'bystanders and 1 is the assassin.',
         'wins, whichever team revealed them',
-        'no winner after ${kHarnessV2.maxTurns} turns is a draw',
+        'no winner after\n${kHarnessV2.maxTurns} turns (${kHarnessV2.maxTurns ~/ 2} for each team) is a draw',
         'It may be a proper noun',
       ]) {
         expect(system(clued), contains(rule));
       }
+      expect(system(clued), isNot(contains('grid')));
+      final user = p
+          .operativeDecision(clued, Team.red, clued.currentClue!, const [], const [])[1]
+          .content;
+      expect(user, contains('This is turn 1 of ${kHarnessV2.maxTurns}.'));
       // Counted over every card, so a reveal does not change the system message.
       final later = GameEngine.guess(clued, clued.cards.indexWhere((c) => c.word == 'APPLE'));
       expect(system(later), system(clued));

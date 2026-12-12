@@ -204,9 +204,10 @@ evidence for each change is in
 dart run eval/bin/arena_run.dart --set small-v2 --teams bot:careful,bot:p50
 ```
 
-**The v2 wording is not frozen yet.** `harness_v2.dart` may still be re-pinned
-while no rated v2 game is published. Publishing the first one freezes it: after
-that, a wording change is harness v3. The current fingerprint is `822b0697…`.
+**The v2 wording is signed off (2026-12-12) but not frozen yet.** `harness_v2.dart`
+may still be re-pinned while no rated v2 game is published. Publishing the first
+one freezes it: after that, a wording change is harness v3. The current
+fingerprint is `ea0799a3…`.
 Four smoke runs have been played, all under earlier wordings, and deliberately
 not published:
 
@@ -227,6 +228,13 @@ fingerprint (`822b0697…`) also covers the app engine's check of a clue's shape
 (one word, letters only, a number in range), which v2 still runs: its verdicts
 on a fixed list of words are hashed with the prompts. The table is not hashed;
 each record carries its version.
+
+The last wording fixes, from Gemini Neon's review of the prompts (`ea0799a3…`):
+the rejection rules say that only giving again the word last refused under the
+clue-word rule ends a turn's attempts; the operative's "the opponent's clues are
+information too" is gone, being advice; both prompts say the 40-turn cap counts
+team turns (20 each) and show the current turn on every move; and the table
+holds "a set of word cards", not "a grid", since no layout is shown.
 
 The probe run below played the wording before the table with Gemini Neon, Gemini Hydrogen and
 Haiku 4.5. Opus 5.5 and GPT-6.2 Astra have not played it, and no local model

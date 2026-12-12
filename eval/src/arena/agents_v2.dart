@@ -8,9 +8,9 @@
 // fallback move.
 
 import 'package:codenames_ai/ai/provider.dart';
-import 'package:codenames_ai/game/game_engine.dart';
 import 'package:codenames_ai/game/models.dart';
 
+import 'clue_rule_v2.dart';
 import 'harness_v2.dart';
 
 /// Why an action failed: the provider (the game is voided) or the model's
@@ -26,10 +26,16 @@ class ClueDecision {
   final String? error;
   final FailureKind? errorKind;
   final List<String> rejections;
-  const ClueDecision.ok(Clue this.clue, this.targets, this.rejections)
+
+  /// Every clue word the word rule was asked about this turn, in order, with
+  /// its verdict — the refused ones and the accepted one alike.
+  final List<ClueCheck> checks;
+  const ClueDecision.ok(Clue this.clue, this.targets, this.rejections,
+      [this.checks = const []])
       : error = null,
         errorKind = null;
-  const ClueDecision.failed(this.error, this.errorKind, this.rejections)
+  const ClueDecision.failed(this.error, this.errorKind, this.rejections,
+      [this.checks = const []])
       : clue = null,
         targets = const [];
   bool get failed => clue == null;
@@ -133,6 +139,7 @@ class SpymasterV2 {
         if (!c.revealed && c.kind.team == team) c.word.toUpperCase(): c.word
     };
     String? lastRejectedWord;
+    final checks = <ClueCheck>[];
     final r = await _attempt<(Clue, List<String>)>(
       provider: provider,
       prompts: prompts,
@@ -148,8 +155,15 @@ class SpymasterV2 {
         if (count == null) throw _Rejected(prompts.countRejection(json['count']));
         final clue =
             Clue(word: word, count: count, reasoning: json['reasoning']?.toString());
-        final invalid = GameEngine.validateClue(state, clue);
-        if (invalid != null) {
+        // One token of letters: the published "one word" rule, and all the
+        // spelling this harness looks at.
+        if (!RegExp(r'^[A-Za-z]+$').hasMatch(word)) {
+          throw _Rejected(prompts.clueShapeReason);
+        }
+        final card = ClueRuleV2.blockedIn(word, state);
+        checks.add(ClueCheck(word.toUpperCase(), card));
+        if (card != null) {
+          final invalid = prompts.clueBlockedReason(word, card);
           // Resubmitting the very word that was just rejected means the model
           // has stopped listening; further retries only burn calls.
           final again = lastRejectedWord == word.toUpperCase();
@@ -178,8 +192,8 @@ class SpymasterV2 {
     );
     final v = r.value;
     return v == null
-        ? ClueDecision.failed(r.error, r.kind, r.rejections)
-        : ClueDecision.ok(v.$1, v.$2, r.rejections);
+        ? ClueDecision.failed(r.error, r.kind, r.rejections, checks)
+        : ClueDecision.ok(v.$1, v.$2, r.rejections, checks);
   }
 }
 

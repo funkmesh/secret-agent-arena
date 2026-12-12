@@ -23,6 +23,7 @@ import 'package:codenames_ai/game/models.dart';
 
 import '../boards.dart';
 import 'agents_v2.dart';
+import 'clue_rule_v2.dart';
 import 'game_record.dart';
 import 'harness.dart';
 import 'harness_v2.dart';
@@ -420,6 +421,7 @@ Future<ArenaGameRecord> _playOneAtATime({
       error: c.error,
       errorKind: c.errorKind?.name,
       rejections: c.rejections,
+      clueChecks: c.checks,
       calls: spyRec[team]!.drain(),
     ));
     if (clue == null) {
@@ -432,7 +434,7 @@ Future<ArenaGameRecord> _playOneAtATime({
       state = GameEngine.forfeitTurn(state);
       continue;
     }
-    state = GameEngine.giveClue(state, clue);
+    state = GameEngine.giveClue(state, clue, wordRuleApplied: true);
     final played = state.currentClue!; // the engine's normalised copy
 
     // 2) Operative: one decision at a time.
@@ -528,6 +530,7 @@ Future<ArenaGameRecord> _playOneAtATime({
     replay: replay,
     harnessId: harness.id,
     harnessFingerprint: harness.fingerprint(),
+    clueTable: ClueRuleV2.tableVersion,
     red: red.ref,
     blue: blue.ref,
     startingTeam: board.startingTeam,

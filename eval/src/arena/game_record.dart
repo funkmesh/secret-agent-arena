@@ -6,6 +6,7 @@
 // provider returned. The heavy fields live under `events[].calls[]`; strip
 // those and what is left is a compact summary suitable for a database row.
 
+import 'clue_rule_v2.dart';
 import 'ratings.dart';
 
 const String kGameRecordSchema = 'saa.game.v1';
@@ -164,6 +165,11 @@ class ArenaEvent {
   /// or `failed` (no legal decision after a legal reveal).
   final String? stop;
 
+  /// Spymaster, harness v2 onward: every clue word the word rule was asked
+  /// about, with its verdict. What a later version of the table is replayed
+  /// against, and what the post-run review of refusals reads.
+  final List<ClueCheck> clueChecks;
+
   const ArenaEvent({
     required this.seq,
     required this.turn,
@@ -181,6 +187,7 @@ class ArenaEvent {
     this.calls = const [],
     this.targets,
     this.stop,
+    this.clueChecks = const [],
   });
 
   Map<String, dynamic> toJson({bool withCalls = true}) => {
@@ -198,6 +205,8 @@ class ArenaEvent {
         if (error != null) 'error': error,
         if (errorKind != null) 'errorKind': errorKind,
         if (rejections.isNotEmpty) 'rejections': rejections,
+        if (clueChecks.isNotEmpty)
+          'clueChecks': [for (final c in clueChecks) c.toJson()],
         'callCount': calls.length,
         // Kept in the summary (which drops the calls themselves) so totals
         // survive. Emitted only when EVERY call reported: a partial sum would
@@ -242,6 +251,11 @@ class ArenaGameRecord {
   final int replay;
   final String harnessId;
   final String harnessFingerprint;
+
+  /// Harness v2 onward: the version of the clue-word table
+  /// (clue_families.dart) this game's clues were checked against. Not part of
+  /// the fingerprint: the table may grow, the prompts may not.
+  final String? clueTable;
   final ArenaTeamRef red;
   final ArenaTeamRef blue;
   final String startingTeam;
@@ -270,6 +284,7 @@ class ArenaGameRecord {
     required this.replay,
     required this.harnessId,
     required this.harnessFingerprint,
+    this.clueTable,
     required this.red,
     required this.blue,
     required this.startingTeam,
@@ -306,7 +321,11 @@ class ArenaGameRecord {
         'evalSet': evalSetId,
         'boardId': boardId,
         'replay': replay,
-        'harness': {'id': harnessId, 'fingerprint': harnessFingerprint},
+        'harness': {
+          'id': harnessId,
+          'fingerprint': harnessFingerprint,
+          if (clueTable != null) 'clueTable': clueTable,
+        },
         'red': red.toJson(),
         'blue': blue.toJson(),
         if (configs.isNotEmpty) 'configs': configs,

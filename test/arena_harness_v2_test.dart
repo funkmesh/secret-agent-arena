@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../eval/src/arena/arena_runner.dart';
 import '../eval/src/arena/bots.dart';
+import '../eval/src/arena/clue_rule_v2.dart';
 import '../eval/src/arena/game_record.dart';
 import '../eval/src/arena/harness.dart';
 import '../eval/src/arena/harness_v2.dart';
@@ -29,7 +30,7 @@ import '../eval/src/boards.dart';
 
 /// Golden fingerprint of harness v2. See the file header before touching this.
 const _v2Fingerprint =
-    '5394bec3fd613f73efebe79678cecd757284427770b855eb80732d3c2cf5f5ad';
+    '822b0697b87d7cd03bf33a419661fe9e60d7813609c009888f5f262710c46509';
 
 const _red = ['APPLE', 'BREAD', 'CHAIR', 'DOOR', 'EAGLE', 'FLAME', 'GRAPE', 'HOUSE', 'IGLOO'];
 const _blue = ['JUICE', 'KNIFE', 'LEMON', 'MOUSE', 'NURSE', 'OCEAN', 'PIANO', 'QUEEN'];
@@ -149,9 +150,10 @@ void main() {
               'this may be re-pinned; after, add harness v3 instead.');
     });
 
-    test('covers which clue words are legal and what a refusal says', () {
-      // That rule lives in the app's game engine, outside this harness. Its
-      // verdicts on fixed words are hashed, so editing it moves the pin.
+    test('covers the engine\'s clue-shape check, not the clue table', () {
+      // v2 still runs the app engine's shape check on every clue. Its verdicts
+      // on fixed words are hashed, so editing it moves the pin. Which words
+      // clash with the board is the table, versioned in each record instead.
       final verdicts = {
         for (final part in arenaV2FingerprintParts())
           if (part.startsWith('[["'))
@@ -160,11 +162,10 @@ void main() {
       };
       expect(verdicts['HARBOUR'], isNull);
       expect(verdicts['Paris'], isNull, reason: 'a proper noun is legal');
-      expect(verdicts['ANCHORS'], isNull, reason: 'ANCHOR is already revealed');
       expect(verdicts['two words'], contains('single word'));
-      expect(verdicts['BRIDGE'], contains('is a word on the board'));
-      expect(verdicts['LAND'], contains('too close to board word "ISLAND"'));
-      expect(verdicts['ZIPPED'], contains('shares a root with board word "ZIPPER"'));
+      expect(verdicts['route66'], contains('single word'));
+      expect(verdicts[''], contains('empty'));
+      expect(verdicts['BRIDGE'], isNull, reason: 'the board clash is the table');
       expect(verdicts.length, greaterThan(40));
     });
 
@@ -249,7 +250,7 @@ void main() {
         'There is no zero clue, no unlimited clue and no pass.',
         'exactly as many as the number',
         'wins, whichever team revealed them',
-        'A proper noun (the name of a person,\n   place, brand and so on) is allowed if it is one word.',
+        'A proper noun (the name of a person, place, brand and\n   so on) is allowed if it is one word.',
         'There are 25 cards: 9 belong to the team that moves first, 8 to the other team, 7 are '
             'bystanders and 1 is the assassin.',
         'giving again a\nclue word that was just rejected ends them at once',
@@ -295,6 +296,44 @@ void main() {
       // Counted over every card, so a reveal does not change the system message.
       final later = GameEngine.guess(clued, clued.cards.indexWhere((c) => c.word == 'APPLE'));
       expect(system(later), system(clued));
+    });
+
+    test('the clue-word rule is stated to both roles as the game states it', () {
+      final state = _board.toState();
+      final spy = const ArenaPromptsV2().spymasterTurn(state, Team.red, const []).first.content;
+      expect(spy, contains('"planet" is legal with "PLANE"'));
+      expect(spy, contains('with "HORSESHOE" hidden you may not say "horse", "shoe" or'));
+      expect(spy, isNot(contains('contain')));
+      expect(spy, isNot(contains('no compound')));
+      final clued = GameEngine.giveClue(state, const Clue(word: 'ZEPHYR', count: 1));
+      final op = const ArenaPromptsV2()
+          .operativeDecision(clued, Team.red, const Clue(word: 'ZEPHYR', count: 1), const [], const [])
+          .first
+          .content;
+      expect(op, contains('("shoe" or "snowshoe" for "HORSESHOE")'));
+    });
+
+    test('a clue that only shares letters with a board word is legal; a form of '
+        'one is refused, repaired and recorded', () async {
+      // APPLE is on the board: APPLES is a form of it, GRAPPLE just contains it.
+      final red = _Team(
+          spy: (own, call) => switch (call) {
+                0 => _clue(1, [own.first], word: 'APPLES'),
+                1 => _clue(1, [own.first], word: 'GRAPPLE'),
+                _ => null,
+              });
+      final r = await _play(red, _Team());
+      final first = _of(r, 'red', 'spymaster').first;
+      expect(first.clueWord?.toUpperCase(), 'GRAPPLE');
+      expect(first.rejections.single, contains('is a form of the hidden board word "APPLE"'));
+      expect([for (final c in first.clueChecks) (c.word, c.blockedBy)],
+          [('APPLES', 'APPLE'), ('GRAPPLE', null)]);
+      final json = r.toJson();
+      expect((json['harness'] as Map)['clueTable'], ClueRuleV2.tableVersion);
+      expect(((json['events'] as List).first as Map)['clueChecks'], [
+        {'word': 'APPLES', 'blockedBy': 'APPLE'},
+        {'word': 'GRAPPLE'},
+      ]);
     });
 
     test('a one-word proper noun is a legal clue', () async {

@@ -32,10 +32,11 @@
 //   --skip-boards N     Skip the first N boards: `--skip-boards 5 --max-boards 5`
 //                       plays boards 6-10 without replaying 1-5.
 //   --concurrency N     Games in parallel (default 4).
-//   --tier T            Processing tier: standard (default), flex, 2h or 8h.
-//                       A discounted tier is slower and cheaper; it changes the
-//                       bill, never the prompt or the rating. Use standard for
-//                       a quick test and a discounted tier for a long run.
+//   --tier T            Processing tier: auto (default), standard, flex, 2h or
+//                       8h. A discounted tier is slower and cheaper; it changes
+//                       the bill, never the prompt or the rating. auto plays a
+//                       run of fewer than 20 games (a smoke test) at standard
+//                       and a larger one at flex; name a tier to override it.
 //                       OpenAI: flex is 50% off, 2h / 8h are background
 //                       completion windows at 30% / 40% off. Gemini: any
 //                       discounted tier is its flex, 50% off. Claude has no
@@ -214,10 +215,13 @@ Future<void> main(List<String> args) async {
   }
   final repeats = _positiveInt(opts, 'repeats', 1);
   final concurrency = _positiveInt(opts, 'concurrency', 4);
-  final tier = CostTier.parse(opts['tier'] ?? CostTier.standard.label) ??
-      _usageError('--tier must be one of '
-          '${CostTier.values.map((t) => t.label).join(', ')} '
-          '(got "${opts['tier']}").');
+  final tierArg = opts['tier'] ?? kAutoTierLabel;
+  final namedTier = CostTier.parse(tierArg);
+  if (namedTier == null && tierArg != kAutoTierLabel) {
+    _usageError('--tier must be one of $kAutoTierLabel, '
+        '${CostTier.values.map((t) => t.label).join(', ')} '
+        '(got "$tierArg").');
+  }
   final boards = selectBoards(set.boards, skip: skipBoards, max: maxBoards);
 
   for (final path in (opts['local-build'] ?? '').split(',')) {
@@ -284,6 +288,7 @@ Future<void> main(List<String> args) async {
     stderr.writeln('Nothing to play: need at least two different teams.');
     exit(2);
   }
+  final tier = namedTier ?? autoTier(matches.length);
 
   // Every config that plays, by fingerprint.
   final configs = <String, EvalConfig>{
@@ -343,6 +348,8 @@ Future<void> main(List<String> args) async {
     '  harness:  ${harness.id} ${harness.fingerprint().substring(0, 12)}\n'
     '  teams:    ${[...teams, ...versus].map((t) => t.label).join(' | ')}\n'
     '  games:    ${matches.length}\n'
+    '  tier:     ${tier.label}'
+    '${namedTier == null ? ' (auto: ${tier == CostTier.standard ? 'under' : 'at least'} $kAutoTierMinGames games)' : ''}\n'
     '  out:      $outDir\n',
   );
 
@@ -476,6 +483,8 @@ Future<void> main(List<String> args) async {
       'voided': summaries.where((s) => s['outcome'] == 'voided').length,
       'aborted': quotaExhausted(),
       'tier': tier.label,
+      // How the tier was chosen: named on the command line, or by auto.
+      'tierChosenBy': namedTier == null ? kAutoTierLabel : 'flag',
       // By config: which tier served its calls (as the provider reported it),
       // and how many the discounted tier could not serve. A config whose
       // provider has no such tier is not listed.

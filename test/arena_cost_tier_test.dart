@@ -85,6 +85,18 @@ void main() {
     expect(CostTier.parse('cheap'), isNull);
   });
 
+  test('auto is not a tier of its own', () {
+    expect(CostTier.parse(kAutoTierLabel), isNull);
+  });
+
+  test('auto plays a smoke test at standard and a large run at flex', () {
+    expect(autoTier(2), CostTier.standard); // one board, two teams
+    expect(autoTier(12), CostTier.standard); // one board, four teams
+    expect(autoTier(kAutoTierMinGames - 1), CostTier.standard);
+    expect(autoTier(kAutoTierMinGames), CostTier.flex);
+    expect(autoTier(60), CostTier.flex); // small-v2, three teams
+  });
+
   group('OpenAI request', () {
     test('standard asks for no tier and no background', () {
       final body = _openai(CostTier.standard, (_) async => _json({}))

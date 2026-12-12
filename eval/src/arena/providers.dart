@@ -168,8 +168,8 @@ const List<ProviderSpec> kProviders = [
     //    truncated replies in the v1 games were gemini-4-argon's, and
     //    gemini-4-neon reached 29,050 tokens in 12 v2 clue calls. The v1
     //    Gemini teams were played at 32k and keep their ids; `@tok32000`
-    //    names that config. NOT YET CONFIRMED LIVE: if the API refuses the
-    //    value, the first call fails and the game is voided, never rated.
+    //    names that config. Confirmed live by run v2-probe-cap-1
+    //    (2026-12-12): 8 of 8 games rated at 128k, no call refused.
     defaultMaxTokens: 128000,
     verified: true,
     docs: 'https://ai.google.dev/gemini-api/docs/openai',

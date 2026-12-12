@@ -217,10 +217,9 @@ words are legal and what a refusal says. That rule lives in the app's game
 engine (`GameEngine.validateClue`), so the engine's verdicts on a fixed list of
 words are hashed with the prompts, and an edit to the rule moves the pin.
 
-No Claude or Gemini model has played the wording with the three rule
-statements. No weak or local model has played any rules-only wording, and no
-reply has been rejected in any v2 run, so the repair wording is exercised only
-by tests.
+The probe run below played that wording with Gemini Neon, Gemini Hydrogen and
+Haiku 4.5. Opus 5.5 and GPT-6.2 Astra have not played it, and no local model
+has played any rules-only wording.
 
 **The v2 roster and its settings.** Four models, each at `medium` and `high`
 effort, all with a 128,000-token output limit:
@@ -235,10 +234,16 @@ google:gemini-4-neon@medium,google:gemini-4-neon@high
 The limit is part of a team's identity, and a reply that runs out of tokens
 costs one of the three attempts. Gemini teams used to default to 32,000 and
 were the only ones that truncated (19 of the 21 truncated replies in the v1
-games), so their default is now 128,000 like Claude's and OpenAI's. That value
-has not been confirmed against the live API yet; if it is refused, the first
-call fails and the game is voided, not rated. The v1 Gemini teams keep their
-ids; `@tok32000` names that config.
+games), so their default is now 128,000 like Claude's and OpenAI's. The probe
+run `v2-probe-cap-1` (2026-12-12, 8 games, not published) confirmed the API
+accepts it: Neon and Hydrogen played at 128,000 with no call refused, and
+their largest reply was 16,790 tokens. The v1 Gemini teams keep their ids;
+`@tok32000` names that config.
+
+The same probe is the first time a real model had replies rejected under v2.
+Hydrogen limited to 4,000 tokens ran out on 18 clue calls. It answered within
+its three attempts on all but two turns, which were lost as the rules say, and
+the games went on.
 
 ### Stopping and resuming a run
 

@@ -43,6 +43,15 @@
 //                       such tier and plays at standard (its prompt cache is
 //                       always on). A call the tier cannot serve is sent again
 //                       at standard. See eval/src/arena/cost_tier.dart.
+//   --time-limit MIN    Stop STARTING games this many minutes into the run.
+//                       Games already under way finish, run.json lists what
+//                       was not played, and the run exits cleanly. A CI job is
+//                       killed at its own limit, which loses the games in
+//                       flight; set this well below it. 0 starts no game and
+//                       only writes the schedule to run.json.
+//   --skip-games N      Skip the first N games of the schedule: how a run that
+//                       stopped early is picked up. run.json's `resumeSkipGames`
+//                       is the N to pass, with the same teams and boards.
 //   --out DIR           Output directory (default eval/results/arena-<runId>).
 //   --run-id ID         Override the generated run id.
 //
@@ -120,6 +129,8 @@ const _flags = {
   'skip-boards',
   'concurrency',
   'tier',
+  'time-limit',
+  'skip-games',
   'out',
   'run-id',
   'providers',
@@ -152,7 +163,7 @@ Future<void> main(List<String> args) async {
   for (final key in opts.keys) {
     if (!_flags.contains(key)) _usageError('unknown flag --$key.');
   }
-  for (final flag in ['set', 'harness', 'teams', 'role-grid', 'versus', 'local-build', 'out', 'run-id']) {
+  for (final flag in ['set', 'harness', 'teams', 'role-grid', 'versus', 'local-build', 'time-limit', 'skip-games', 'out', 'run-id']) {
     if (opts[flag] == 'true') _usageError('--$flag needs a value.');
   }
   if (opts.containsKey('providers')) {
@@ -174,7 +185,7 @@ Future<void> main(List<String> args) async {
     stdout.writeln(
       'Usage: dart run eval/bin/arena_run.dart --set small-v1 '
       '--teams a,b[,c] [--versus x,y] [--local-build FILE[,FILE]] [--repeats N] [--skip-boards N] [--max-boards N] '
-      '[--concurrency N] [--out DIR]\nSets: ${listEvalSetIds().join(', ')}',
+      '[--concurrency N] [--time-limit MIN] [--skip-games N] [--out DIR]\nSets: ${listEvalSetIds().join(', ')}',
     );
     exit(opts.containsKey('help') ? 0 : 2);
   }
@@ -223,6 +234,20 @@ Future<void> main(List<String> args) async {
         '(got "$tierArg").');
   }
   final boards = selectBoards(set.boards, skip: skipBoards, max: maxBoards);
+  final timeLimitRaw = opts['time-limit'];
+  final timeLimitMin = timeLimitRaw == null ? null : int.tryParse(timeLimitRaw);
+  if (timeLimitRaw != null && (timeLimitMin == null || timeLimitMin < 0)) {
+    _usageError('--time-limit must be a whole number of minutes, 0 or more '
+        '(got "$timeLimitRaw").');
+  }
+  final timeLimit =
+      timeLimitMin == null ? null : Duration(minutes: timeLimitMin);
+  final skipGamesRaw = opts['skip-games'] ?? '0';
+  final skipGames = int.tryParse(skipGamesRaw);
+  if (skipGames == null || skipGames < 0) {
+    _usageError('--skip-games must be a whole number of at least 0 '
+        '(got "$skipGamesRaw").');
+  }
 
   for (final path in (opts['local-build'] ?? '').split(',')) {
     if (path.trim().isEmpty) continue;
@@ -277,17 +302,24 @@ Future<void> main(List<String> args) async {
       'r${started.toIso8601String().replaceAll(RegExp(r'[-:T]'), '').substring(0, 14)}'
           '-${Random.secure().nextInt(0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
   final outDir = opts['out'] ?? 'eval/results/arena-$runId';
-  final matches = buildSchedule(
+  final schedule = buildSchedule(
     runId: runId,
     teams: teams,
     versus: versus,
     boards: boards,
     repeats: repeats,
   );
-  if (matches.isEmpty) {
+  if (schedule.isEmpty) {
     stderr.writeln('Nothing to play: need at least two different teams.');
     exit(2);
   }
+  if (skipGames >= schedule.length) {
+    _usageError('--skip-games $skipGames leaves no games: the schedule has '
+        '${schedule.length}.');
+  }
+  // Game ids keep their place in the whole schedule, so a resumed run's ids
+  // say which games it played.
+  final matches = schedule.sublist(skipGames);
   final tier = namedTier ?? autoTier(matches.length);
 
   // Every config that plays, by fingerprint.
@@ -347,7 +379,9 @@ Future<void> main(List<String> args) async {
     '  set:      ${set.id} (${boards.length} of ${set.boards.length} boards)\n'
     '  harness:  ${harness.id} ${harness.fingerprint().substring(0, 12)}\n'
     '  teams:    ${[...teams, ...versus].map((t) => t.label).join(' | ')}\n'
-    '  games:    ${matches.length}\n'
+    '  games:    ${matches.length}'
+    '${skipGames > 0 ? ' (skipping the first $skipGames of ${schedule.length})' : ''}\n'
+    '${timeLimit == null ? '' : '  limit:    no new game after ${timeLimit.inMinutes} min\n'}'
     '  tier:     ${tier.label}'
     '${namedTier == null ? ' (auto: ${tier == CostTier.standard ? 'under' : 'at least'} $kAutoTierMinGames games)' : ''}\n'
     '  out:      $outDir\n',
@@ -385,16 +419,91 @@ Future<void> main(List<String> args) async {
   final rated = <RatedGame>[];
   final failed = <Map<String, String>>[];
   var done = 0;
-  var skipped = 0;
+  var startedGames = 0;
+  var timedOut = false;
+  // By config: how many calls each served model id answered.
+  final servedModels = <String, Map<String, int>>{};
+  final clock = Stopwatch()..start();
+
+  // run.json is rewritten after every game, so a run that is killed (a CI job
+  // at its time limit) still leaves a description of what it finished.
+  const pretty = JsonEncoder.withIndent('  ');
+  final labels = {
+    for (final t in [...teams, ...versus]) t.id: t.label,
+  };
+  void writeRun({required bool finished}) {
+    final unplayed = [
+      for (final m in queue)
+        {
+          'gameId': m.gameId,
+          'boardId': m.board.id,
+          'red': m.red.id,
+          'blue': m.blue.id,
+          'replay': m.replay,
+        },
+    ];
+    File('$outDir/run.json').writeAsStringSync(
+      pretty.convert({
+        'schema': 'saa.run.v1',
+        'runId': runId,
+        'evalSet': set.id,
+        'boards': [for (final b in boards) b.id],
+        'harness': harness.toJson(),
+        'startedAt': started.toIso8601String(),
+        if (finished) 'finishedAt': DateTime.now().toUtc().toIso8601String(),
+        // False while games are still being played: a file left this way
+        // belongs to a run that was killed.
+        'finished': finished,
+        'args': args,
+        'scheduled': schedule.length,
+        'skippedAtStart': skipGames,
+        'planned': matches.length,
+        'played': done,
+        'skipped': queue.length,
+        'failed': failed,
+        'rated': rated.length,
+        'voided': summaries.where((s) => s['outcome'] == 'voided').length,
+        'aborted': quotaExhausted(),
+        'stoppedAtTimeLimit': timedOut,
+        // Games never started. Started games are always a prefix of the
+        // schedule, so `--skip-games resumeSkipGames` with the same teams and
+        // boards plays exactly these.
+        if (unplayed.isNotEmpty) ...{
+          'resumeSkipGames': skipGames + startedGames,
+          'unplayed': unplayed,
+        },
+        'tier': tier.label,
+        // How the tier was chosen: named on the command line, or by auto.
+        'tierChosenBy': namedTier == null ? kAutoTierLabel : 'flag',
+        // By config: which tier served its calls (as the provider reported it),
+        // and how many the discounted tier could not serve. A config whose
+        // provider has no such tier is not listed.
+        if (tier != CostTier.standard)
+          'tierUse': {
+            for (final e in shared.entries)
+              if (e.value case final TierFallbackProvider p) e.key: p.toJson(),
+          },
+        // By config: the model ids the provider said answered, with call
+        // counts. More than one id under a config means the provider changed
+        // the model behind the name during the run.
+        'servedModels': servedModels,
+        'configs': described,
+        'teams': labels,
+        'games': summaries,
+      }),
+    );
+  }
 
   Future<void> worker() async {
     while (queue.isNotEmpty) {
-      if (quotaExhausted()) {
-        skipped += queue.length;
-        queue.clear();
+      // Either way the queue is left as it is: run.json lists it as unplayed.
+      if (quotaExhausted()) break;
+      if (timeLimit != null && clock.elapsed >= timeLimit) {
+        timedOut = true;
         break;
       }
       final m = queue.removeFirst();
+      startedGames++;
       try {
         final record = await playArenaGame(
           harness: harness,
@@ -421,6 +530,15 @@ Future<void> main(List<String> args) async {
         final r = record.toRatedGame();
         if (r != null) rated.add(r);
         done++;
+        for (final e in record.events) {
+          for (final c in e.calls) {
+            final model = c.servedModel;
+            if (model == null) continue;
+            final counts = servedModels.putIfAbsent(e.configId, () => {});
+            counts[model] = (counts[model] ?? 0) + 1;
+          }
+        }
+        writeRun(finished: false);
         final result = switch (record.outcome) {
           ArenaOutcome.win => '${record.winner} wins (${record.endKind})',
           ArenaOutcome.draw => 'draw',
@@ -447,10 +565,8 @@ Future<void> main(List<String> args) async {
     List.generate(min(concurrency, matches.length), (_) => worker()),
   );
 
+  final skipped = queue.length;
   final ratings = computeRatings(rated);
-  final labels = {
-    for (final t in [...teams, ...versus]) t.id: t.label,
-  };
   final leaderboard = {
     'evalSet': set.id,
     'harness': harness.toJson(),
@@ -458,46 +574,13 @@ Future<void> main(List<String> args) async {
     ...ratings.toJson(),
     'labels': labels,
   };
-  const pretty = JsonEncoder.withIndent('  ');
   File(
     '$outDir/leaderboard.json',
   ).writeAsStringSync(pretty.convert(leaderboard));
   File(
     '$outDir/leaderboard.md',
   ).writeAsStringSync(_markdown(ratings, labels, set.id, harness.id));
-  File('$outDir/run.json').writeAsStringSync(
-    pretty.convert({
-      'schema': 'saa.run.v1',
-      'runId': runId,
-      'evalSet': set.id,
-      'boards': [for (final b in boards) b.id],
-      'harness': harness.toJson(),
-      'startedAt': started.toIso8601String(),
-      'finishedAt': DateTime.now().toUtc().toIso8601String(),
-      'args': args,
-      'planned': matches.length,
-      'played': done,
-      'skipped': skipped,
-      'failed': failed,
-      'rated': rated.length,
-      'voided': summaries.where((s) => s['outcome'] == 'voided').length,
-      'aborted': quotaExhausted(),
-      'tier': tier.label,
-      // How the tier was chosen: named on the command line, or by auto.
-      'tierChosenBy': namedTier == null ? kAutoTierLabel : 'flag',
-      // By config: which tier served its calls (as the provider reported it),
-      // and how many the discounted tier could not serve. A config whose
-      // provider has no such tier is not listed.
-      if (tier != CostTier.standard)
-        'tierUse': {
-          for (final e in shared.entries)
-            if (e.value case final TierFallbackProvider p) e.key: p.toJson(),
-        },
-      'configs': described,
-      'teams': labels,
-      'games': summaries,
-    }),
-  );
+  writeRun(finished: true);
 
   stdout.writeln('\n${_markdown(ratings, labels, set.id, harness.id)}');
   if (quotaExhausted()) {
@@ -506,6 +589,21 @@ Future<void> main(List<String> args) async {
       'OpenAI insufficient_quota) is exhausted. $skipped game(s) were '
       'skipped, not voided.',
     );
+  }
+  if (timedOut) {
+    stdout.writeln(
+      '!! Stopped at the ${timeLimit!.inMinutes}-minute limit with '
+      '${queue.length} game(s) not started. To play them, run again with the '
+      'same teams and boards and --skip-games ${skipGames + startedGames}.',
+    );
+  }
+  for (final e in servedModels.entries) {
+    if (e.value.length > 1) {
+      stdout.writeln(
+        '!! ${described[e.key]?['label'] ?? e.key} was answered by more than '
+        'one model id: ${e.value.keys.join(', ')}.',
+      );
+    }
   }
   stdout.writeln(
     'Wrote $outDir/{games/*.json, run.json, leaderboard.json, '

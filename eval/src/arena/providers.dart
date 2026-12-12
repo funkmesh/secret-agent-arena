@@ -163,6 +163,14 @@ const List<ProviderSpec> kProviders = [
     //  * No reasoning text comes back, so `high` being honoured rests on
     //    those token counts, not on a trace.
     //  * gemini-4-carbon at `high` did not finish a game in 95 minutes.
+    //  * 128k, the limit Claude and OpenAI teams play with, since 2026-12-12.
+    //    At 32k Gemini was the only family that truncated: 19 of the 21
+    //    truncated replies in the v1 games were gemini-4-argon's, and
+    //    gemini-4-neon reached 29,050 tokens in 12 v2 clue calls. The v1
+    //    Gemini teams were played at 32k and keep their ids; `@tok32000`
+    //    names that config. NOT YET CONFIRMED LIVE: if the API refuses the
+    //    value, the first call fails and the game is voided, never rated.
+    defaultMaxTokens: 128000,
     verified: true,
     docs: 'https://ai.google.dev/gemini-api/docs/openai',
   ),

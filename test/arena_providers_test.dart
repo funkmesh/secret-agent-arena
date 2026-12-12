@@ -162,6 +162,26 @@ void main() {
           isNot(configFingerprint(named)));
     });
 
+    test('Claude, OpenAI and Gemini teams play with one output limit', () {
+      // A lower limit handicaps a family: a reply that runs out of tokens
+      // costs an attempt. Gemini played v1 at 32k and truncated; nobody else
+      // did.
+      final limits = {
+        for (final spec in [
+          'anthropic:claude-opus-5-5@high',
+          'openai:gpt-6.2-astra@high',
+          'google:gemini-4-neon@high',
+          'google:gemini-4-hydrogen@medium',
+        ])
+          spec: registryConfig(spec)!.maxTokens,
+      };
+      expect(limits.values.toSet(), {128000}, reason: '$limits');
+      expect(configById('opus55-high')!.maxTokens, 128000);
+      // The limit v1's Gemini teams played with is still nameable.
+      expect(registryConfig('google:gemini-4-hydrogen@high@tok32000')!.maxTokens,
+          32000);
+    });
+
     test('GPT-6.2 model ids parse with a medium effort', () {
       for (final model in ['gpt-6.2-sol', 'gpt-6.2-astra']) {
         final c = registryConfig('openai:$model@medium')!;

@@ -193,6 +193,7 @@ class EvalOpenAiProvider implements LlmProvider {
       cachedInputTokens: res.cachedInputTokens,
       cacheWriteTokens: res.cacheWriteTokens,
       serviceTier: res.serviceTier,
+      servedModel: res.servedModel,
     );
   }
 

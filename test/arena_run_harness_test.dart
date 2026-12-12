@@ -52,6 +52,58 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  Map<String, dynamic> runJson() =>
+      jsonDecode(File('${tmp.path}/out/run.json').readAsStringSync())
+          as Map<String, dynamic>;
+
+  test('--time-limit stops starting games and says how to pick the run up', () {
+    final r = run([
+      '--set', 'small-v2', '--teams', 'bot:careful,bot:p50',
+      '--max-boards', '2', '--time-limit', '0',
+    ]);
+    expect(r.exitCode, 0, reason: '${r.stderr}');
+    expect(r.stdout, contains('--skip-games 0'));
+    expect(games(), isEmpty);
+    final j = runJson();
+    expect(j['finished'], isTrue);
+    expect(j['stoppedAtTimeLimit'], isTrue);
+    expect(j['played'], 0);
+    expect(j['skipped'], 4);
+    expect(j['resumeSkipGames'], 0);
+    expect([for (final g in j['unplayed'] as List) (g as Map)['boardId']],
+        ['sb-001', 'sb-001', 'sb-002', 'sb-002']);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('--skip-games plays the rest of the schedule under its own game ids', () {
+    final r = run([
+      '--set', 'small-v2', '--teams', 'bot:careful,bot:p50',
+      '--max-boards', '2', '--skip-games', '3', '--run-id', 'resumed',
+    ]);
+    expect(r.exitCode, 0, reason: '${r.stderr}');
+    final all = games();
+    expect(all.single['gameId'], 'resumed-0004');
+    expect(all.single['boardId'], 'sb-002');
+    final j = runJson();
+    expect(j['finished'], isTrue);
+    expect(j['stoppedAtTimeLimit'], isFalse);
+    expect(j['scheduled'], 4);
+    expect(j['skippedAtStart'], 3);
+    expect(j['planned'], 1);
+    expect(j['played'], 1);
+    expect(j.containsKey('unplayed'), isFalse);
+    // Bots report no model id, so nothing is listed.
+    expect(j['servedModels'], isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('--skip-games past the end is refused', () {
+    final r = run([
+      '--set', 'small-v2', '--teams', 'bot:careful,bot:p50',
+      '--max-boards', '1', '--skip-games', '2',
+    ]);
+    expect(r.exitCode, 2);
+    expect(r.stderr, contains('leaves no games'));
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   test('an unknown harness is refused before anything is played', () {
     final r = run(['--set', 'small-v1', '--harness', 'arena-v9', '--teams', 'bot:careful,bot:random']);
     expect(r.exitCode, 2);

@@ -1,7 +1,8 @@
 // Harness v2 plays one card at a time, shows both roles the public history,
 // and has spymasters declare their targets. These tests pin:
 //
-//   * its FINGERPRINT (everything it can put in front of a model);
+//   * its FINGERPRINT (everything it can put in front of a model, and the
+//     game engine's verdicts on which clue words are legal);
 //   * what a fingerprint cannot see: the one-at-a-time loop, the attempts each
 //     decision gets, the count+1 cap, what a failure costs, and that nothing
 //     private (targets, spymaster reasoning) ever reaches an operative.
@@ -28,7 +29,7 @@ import '../eval/src/boards.dart';
 
 /// Golden fingerprint of harness v2. See the file header before touching this.
 const _v2Fingerprint =
-    'a423e93cf9de85d19a7daf753b90ab38406c0f7045b3af57e477f5d1ac23d611';
+    '5394bec3fd613f73efebe79678cecd757284427770b855eb80732d3c2cf5f5ad';
 
 const _red = ['APPLE', 'BREAD', 'CHAIR', 'DOOR', 'EAGLE', 'FLAME', 'GRAPE', 'HOUSE', 'IGLOO'];
 const _blue = ['JUICE', 'KNIFE', 'LEMON', 'MOUSE', 'NURSE', 'OCEAN', 'PIANO', 'QUEEN'];
@@ -146,6 +147,25 @@ void main() {
       expect(kHarnessV2.fingerprint(), _v2Fingerprint,
           reason: 'Harness v2 changed. Before a rated v2 game is published '
               'this may be re-pinned; after, add harness v3 instead.');
+    });
+
+    test('covers which clue words are legal and what a refusal says', () {
+      // That rule lives in the app's game engine, outside this harness. Its
+      // verdicts on fixed words are hashed, so editing it moves the pin.
+      final verdicts = {
+        for (final part in arenaV2FingerprintParts())
+          if (part.startsWith('[["'))
+            for (final v in jsonDecode(part) as List)
+              (v as List)[0] as String: v[1] as String?,
+      };
+      expect(verdicts['HARBOUR'], isNull);
+      expect(verdicts['Paris'], isNull, reason: 'a proper noun is legal');
+      expect(verdicts['ANCHORS'], isNull, reason: 'ANCHOR is already revealed');
+      expect(verdicts['two words'], contains('single word'));
+      expect(verdicts['BRIDGE'], contains('is a word on the board'));
+      expect(verdicts['LAND'], contains('too close to board word "ISLAND"'));
+      expect(verdicts['ZIPPED'], contains('shares a root with board word "ZIPPER"'));
+      expect(verdicts.length, greaterThan(40));
     });
 
     test('is not v1, and v1 is registered unchanged beside it', () {

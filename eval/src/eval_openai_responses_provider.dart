@@ -215,6 +215,7 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
           cachedInputTokens: r.cachedInputTokens,
           cacheWriteTokens: r.cacheWriteTokens,
           serviceTier: tier.label,
+          servedModel: r.servedModel,
         );
 
   static const _waiting = {'queued', 'in_progress'};
@@ -402,6 +403,7 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
           : null,
       serviceTier:
           json['service_tier'] is String ? json['service_tier'] as String : null,
+      servedModel: json['model'] is String ? json['model'] as String : null,
     );
   }
 

@@ -46,7 +46,11 @@
 //
 // It is a self-contained copy, like v1: nothing in lib/ai/prompts.dart or
 // harness_v1.dart can move a v2 rating. Even the JSON extraction is its own
-// (see [extractJsonV2]).
+// (see [extractJsonV2]). The one thing v2 takes from the app is the game
+// engine, which decides whether a clue word is legal and words the rejection a
+// spymaster is shown. That cannot be copied without two engines drifting
+// apart, so its verdicts on a fixed list of words are part of the fingerprint
+// instead (see [_legalityProbes]).
 
 import 'dart:convert';
 
@@ -563,6 +567,22 @@ const EvalBoard _fixtureBoardV2 = EvalBoard(
   startingTeam: 'red',
 );
 
+/// Clue words whose legality is part of the v2 contract. Judged in the
+/// fingerprint position, where ANCHOR, RIBBON and JACKET are revealed and
+/// every other fixture word is still hidden.
+const List<String> _legalityProbes = [
+  'HARBOUR', 'harbour', 'Paris', 'IBM', // legal: any case, proper nouns
+  '', ' ', 'two words', 'ice-cream', 'route66', "don't", 'café', // one word, letters only
+  'BRIDGE', 'bridge', // a hidden board word
+  'ANCHOR', 'ANCHORS', 'RIBBONS', // a revealed word no longer restricts
+  'BRIDGES', 'ABRIDGE', 'ISLANDER', 'LAND', 'PEN', 'KETTLEDRUM', // contains / contained by
+  'FOREST', 'FORESTER',
+  'LADDERS', 'HAMMERING', 'HAMMERED', 'GARDENER', 'TUNNELS', // same root
+  'CANDY', 'CANDIES', 'DESERTED', 'DESSERT', 'ORANGES', 'RANGE', 'MARK', 'MARKED',
+  'NEEDLES', 'NEEDY', 'WINDOWS', 'WIND', 'WINDING', 'ZIP', 'ZIPPED', 'ZIPPING',
+  'SADDEST', 'UMPIRING', 'VALLEYS', 'ENGINEER', 'ENGINES', 'QUART', 'YOGURTS',
+];
+
 /// Everything v2 can put in front of a model that the generic harness
 /// fingerprint does not already render: the history-carrying prompts, the
 /// second-and-later guessing decision, and every v2 rejection.
@@ -636,6 +656,14 @@ List<String> arenaV2FingerprintParts() {
         reveals: [PublicReveal('ZIPPER', CardKind.assassin)],
       ),
     ], const [])),
+    // Which clue words are legal, and what a spymaster is told when one is
+    // not, is decided by the app's game engine (GameEngine.validateClue). Its
+    // verdicts on fixed words at a fixed position are hashed here, so an edit
+    // to that rule or to its wording moves this fingerprint.
+    jsonEncode([
+      for (final word in _legalityProbes)
+        [word, GameEngine.validateClue(clued, Clue(word: word, count: 2))],
+    ]),
     for (final reason in [
       p.noTargetsReason,
       p.targetsCountReason(3, 1),

@@ -264,6 +264,11 @@ Hydrogen limited to 4,000 tokens ran out on 18 clue calls. It answered within
 its three attempts on all but two turns, which were lost as the rules say, and
 the games went on.
 
+**The first roster board** (`v2-roster-b1`, 2026-12-12, not published) played
+all eight teams on `sb-001` under the current fingerprint: 56 of 56 games
+rated, one rejected reply, no lost turn. It is written up in
+`eval/reports/arena-v2-roster-board-1-2026-12-12.md`.
+
 ### Stopping and resuming a run
 
 A CI job is killed at 300 minutes, which loses every game in flight. So

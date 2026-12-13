@@ -264,10 +264,21 @@ Hydrogen limited to 4,000 tokens ran out on 18 clue calls. It answered within
 its three attempts on all but two turns, which were lost as the rules say, and
 the games went on.
 
-**The first roster board** (`v2-roster-b1`, 2026-12-12, not published) played
-all eight teams on `sb-001` under the current fingerprint: 56 of 56 games
-rated, one rejected reply, no lost turn. It is written up in
-`eval/reports/arena-v2-roster-board-1-2026-12-12.md`.
+**Roster runs so far**, neither published:
+
+| Run | Boards | Fingerprint | Games | Result |
+|---|---|---|---:|---|
+| `v2-roster-b1`, 2026-12-12 | `sb-001` | `5394bec3…` (superseded) | 56 | All rated, one rejected reply, no lost turn. `eval/reports/arena-v2-roster-board-1-2026-12-12.md` |
+| `v2-roster-b2-3`, 2026-12-12 | `sb-002`, `sb-003` | `ea0799a3…` (current) | 112 | All rated, no rejected reply, no lost turn. No report yet |
+
+The wording changed between the two runs, so board 1's games are not on the
+current fingerprint and are not rated with the others. Replaying `sb-001`
+costs about $30 at list prices.
+
+Both efforts stay in the roster. On board 1 no model did better at `high`
+than at `medium`; on boards 2 and 3 `high` was ahead for GPT-6.2 Astra
+(20–8 against 11–17), Opus 5.5 (10–18 against 5–23) and Gemini Neon (21–7
+against 19–9), and behind for Gemini Hydrogen (11–17 against 15–13).
 
 ### Stopping and resuming a run
 

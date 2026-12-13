@@ -92,3 +92,36 @@ List<ArenaMatch> buildSchedule({
   }
   return matches;
 }
+
+/// A game's place in its whole schedule, 1-based: the number its id ends in
+/// (`v2-rated-2-0277` is 277).
+int gameNumber(String gameId) =>
+    int.parse(gameId.substring(gameId.lastIndexOf('-') + 1));
+
+/// The games of [schedule] whose numbers are in [csv] (`--only-games
+/// 205,207,300`), in schedule order. This is how scattered games are played
+/// again, such as those a run voided when an account ran out of credits:
+/// with the same teams and boards a game's number names the same board and
+/// sides. A number twice, a malformed one, or one past the end is an error,
+/// never silently dropped.
+List<ArenaMatch> selectGames(List<ArenaMatch> schedule, String csv) {
+  final wanted = <int>{};
+  for (final raw in csv.split(',')) {
+    final s = raw.trim();
+    if (s.isEmpty) continue;
+    final n = int.tryParse(s);
+    if (n == null || n < 1) {
+      throw FormatException('"$s" is not a game number (1 or more)');
+    }
+    if (n > schedule.length) {
+      throw FormatException(
+          'game $n is past the end of the schedule (${schedule.length} games)');
+    }
+    if (!wanted.add(n)) throw FormatException('game $n is named twice');
+  }
+  if (wanted.isEmpty) throw const FormatException('no game numbers given');
+  return [
+    for (var i = 0; i < schedule.length; i++)
+      if (wanted.contains(i + 1)) schedule[i],
+  ];
+}

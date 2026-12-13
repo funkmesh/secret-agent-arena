@@ -52,6 +52,10 @@
 //   --skip-games N      Skip the first N games of the schedule: how a run that
 //                       stopped early is picked up. run.json's `resumeSkipGames`
 //                       is the N to pass, with the same teams and boards.
+//   --only-games N,N    Play only these games of the schedule, by number (the
+//                       4-digit end of a game id), with the same teams and
+//                       boards: how games voided by a provider failure are
+//                       played again. Cannot be combined with --skip-games.
 //   --out DIR           Output directory (default eval/results/arena-<runId>).
 //   --run-id ID         Override the generated run id.
 //
@@ -131,6 +135,7 @@ const _flags = {
   'tier',
   'time-limit',
   'skip-games',
+  'only-games',
   'out',
   'run-id',
   'providers',
@@ -163,7 +168,7 @@ Future<void> main(List<String> args) async {
   for (final key in opts.keys) {
     if (!_flags.contains(key)) _usageError('unknown flag --$key.');
   }
-  for (final flag in ['set', 'harness', 'teams', 'role-grid', 'versus', 'local-build', 'time-limit', 'skip-games', 'out', 'run-id']) {
+  for (final flag in ['set', 'harness', 'teams', 'role-grid', 'versus', 'local-build', 'time-limit', 'skip-games', 'only-games', 'out', 'run-id']) {
     if (opts[flag] == 'true') _usageError('--$flag needs a value.');
   }
   if (opts.containsKey('providers')) {
@@ -185,7 +190,7 @@ Future<void> main(List<String> args) async {
     stdout.writeln(
       'Usage: dart run eval/bin/arena_run.dart --set small-v1 '
       '--teams a,b[,c] [--versus x,y] [--local-build FILE[,FILE]] [--repeats N] [--skip-boards N] [--max-boards N] '
-      '[--concurrency N] [--time-limit MIN] [--skip-games N] [--out DIR]\nSets: ${listEvalSetIds().join(', ')}',
+      '[--concurrency N] [--time-limit MIN] [--skip-games N | --only-games N,N] [--out DIR]\nSets: ${listEvalSetIds().join(', ')}',
     );
     exit(opts.containsKey('help') ? 0 : 2);
   }
@@ -242,6 +247,10 @@ Future<void> main(List<String> args) async {
   }
   final timeLimit =
       timeLimitMin == null ? null : Duration(minutes: timeLimitMin);
+  final onlyGames = opts['only-games'];
+  if (onlyGames != null && opts['skip-games'] != null) {
+    _usageError('--only-games and --skip-games cannot be combined.');
+  }
   final skipGamesRaw = opts['skip-games'] ?? '0';
   final skipGames = int.tryParse(skipGamesRaw);
   if (skipGames == null || skipGames < 0) {
@@ -319,7 +328,16 @@ Future<void> main(List<String> args) async {
   }
   // Game ids keep their place in the whole schedule, so a resumed run's ids
   // say which games it played.
-  final matches = schedule.sublist(skipGames);
+  final List<ArenaMatch> matches;
+  if (onlyGames != null) {
+    try {
+      matches = selectGames(schedule, onlyGames);
+    } on FormatException catch (e) {
+      _usageError('--only-games: ${e.message}.');
+    }
+  } else {
+    matches = schedule.sublist(skipGames);
+  }
   final tier = namedTier ?? autoTier(matches.length);
 
   // Every config that plays, by fingerprint.
@@ -380,7 +398,7 @@ Future<void> main(List<String> args) async {
     '  harness:  ${harness.id} ${harness.fingerprint().substring(0, 12)}\n'
     '  teams:    ${[...teams, ...versus].map((t) => t.label).join(' | ')}\n'
     '  games:    ${matches.length}'
-    '${skipGames > 0 ? ' (skipping the first $skipGames of ${schedule.length})' : ''}\n'
+    '${onlyGames != null ? ' (only those named, of ${schedule.length})' : skipGames > 0 ? ' (skipping the first $skipGames of ${schedule.length})' : ''}\n'
     '${timeLimit == null ? '' : '  limit:    no new game after ${timeLimit.inMinutes} min\n'}'
     '  tier:     ${tier.label}'
     '${namedTier == null ? ' (auto: ${tier == CostTier.standard ? 'under' : 'at least'} $kAutoTierMinGames games)' : ''}\n'
@@ -468,8 +486,12 @@ Future<void> main(List<String> args) async {
         // Games never started. Started games are always a prefix of the
         // schedule, so `--skip-games resumeSkipGames` with the same teams and
         // boards plays exactly these.
+        // With --only-games the unplayed games are scattered, so they are
+        // named instead: `--only-games resumeOnlyGames`.
         if (unplayed.isNotEmpty) ...{
-          'resumeSkipGames': skipGames + startedGames,
+          if (onlyGames == null) 'resumeSkipGames': skipGames + startedGames,
+          if (onlyGames != null)
+            'resumeOnlyGames': queue.map((m) => gameNumber(m.gameId)).join(','),
           'unplayed': unplayed,
         },
         'tier': tier.label,
@@ -594,7 +616,8 @@ Future<void> main(List<String> args) async {
     stdout.writeln(
       '!! Stopped at the ${timeLimit!.inMinutes}-minute limit with '
       '${queue.length} game(s) not started. To play them, run again with the '
-      'same teams and boards and --skip-games ${skipGames + startedGames}.',
+      'same teams and boards and '
+      '${onlyGames == null ? '--skip-games ${skipGames + startedGames}' : '--only-games ${queue.map((m) => gameNumber(m.gameId)).join(',')}'}.',
     );
   }
   for (final e in servedModels.entries) {

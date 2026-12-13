@@ -211,6 +211,28 @@ void main() {
       expect(buildSchedule(runId: 'r', teams: [t1, t1], boards: boards),
           isEmpty);
     });
+
+    test('--only-games picks games by number, matching another run id', () {
+      // A voided game from one run is replayed under a new run id: the same
+      // number must name the same board and sides.
+      final old = buildSchedule(runId: 'v-2', teams: [t1, t2, t3], boards: boards);
+      final again = buildSchedule(runId: 'v-3', teams: [t1, t2, t3], boards: boards);
+      final picked = selectGames(again, ' 7,2 , 18');
+      expect(picked.map((m) => m.gameId), ['v-3-0002', 'v-3-0007', 'v-3-0018']);
+      for (final m in picked) {
+        final o = old[gameNumber(m.gameId) - 1];
+        expect(gameNumber(o.gameId), gameNumber(m.gameId));
+        expect((m.board.id, m.red.id, m.blue.id), (o.board.id, o.red.id, o.blue.id));
+      }
+      expect(gameNumber('v2-rated-2-0277'), 277);
+    });
+
+    test('--only-games rejects bad lists instead of dropping games', () {
+      final s = buildSchedule(runId: 'r', teams: [t1, t2], boards: boards);
+      for (final bad in ['', '0', 'x', '3,3', '${s.length + 1}']) {
+        expect(() => selectGames(s, bad), throwsFormatException, reason: bad);
+      }
+    });
   });
 
   group('bots', () {

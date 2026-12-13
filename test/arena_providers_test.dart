@@ -12,6 +12,7 @@ import 'package:http/testing.dart';
 
 import '../eval/src/arena/eval_sets.dart';
 import '../eval/src/arena/harness.dart';
+import '../eval/src/arena/prices.dart';
 import '../eval/src/arena/providers.dart';
 import '../eval/src/arena/site_builder.dart';
 import '../eval/src/arena/teams.dart';
@@ -202,6 +203,17 @@ void main() {
       expect(configFingerprint(c), '065e45ce6a4c'); // as published
       expect(() => registryConfig('anthropic:claude-haiku-4-5@high'),
           throwsFormatException);
+    });
+
+    test('Haiku 5.5 thinks adaptively at the effort it is given', () {
+      // Unlike Haiku 4.5 it takes an effort, and its API default (medium)
+      // differs from the other current models, so the effort is always sent.
+      final c = registryConfig('anthropic:claude-haiku-5-5@medium@tok128000')!;
+      expect(c.thinking, ThinkingMode.adaptive);
+      expect(c.effortParam, 'medium');
+      expect(configFingerprint(c),
+          configFingerprint(configById('haiku55-medium')!));
+      expect(priceFor('anthropic', 'claude-haiku-5-5')!.outputPerMTok, 0.50);
     });
   });
 

@@ -341,6 +341,21 @@ const List<EvalConfig> kCurrentGenConfigs = [
     inputPricePerMTok: 5.0,
     outputPricePerMTok: 25.0,
   ),
+  // Haiku 5.5 thinks adaptively and its API default effort is `medium`; the
+  // effort is sent anyway so the label always names what was played. The same
+  // config as the registry spec `anthropic:claude-haiku-5-5@medium@tok128000`.
+  EvalConfig(
+    id: 'haiku55-medium',
+    label: 'Haiku 5.5 · medium',
+    model: 'claude-haiku-5-5',
+    effortTier: 'medium',
+    effortParam: 'medium',
+    thinking: ThinkingMode.adaptive,
+    budgetTokens: null,
+    maxTokens: 128000,
+    inputPricePerMTok: 0.10,
+    outputPricePerMTok: 0.50,
+  ),
   // Opus 5.5 CANNOT run with thinking off (disabled/budget_tokens are a 400 at
   // every effort), and its API default effort is `medium`, one level below
   // Opus 5's `high`. `effortParam: 'high'` is therefore load-bearing: leaving

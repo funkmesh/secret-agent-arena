@@ -384,7 +384,9 @@ EvalConfig? registryConfig(String spec) {
     // Haiku 4.5 rejects adaptive thinking and has no effort setting, so it
     // plays with thinking OFF — which, at its 4,000-token default, is exactly
     // the long-standing `haiku-medium` config and lands on the same team.
-    if (model.contains('haiku')) {
+    // Haiku 5.5 and later think adaptively and take an effort, like the other
+    // current models, so they fall through to the general case below.
+    if (model.startsWith('claude-haiku-4') || model.startsWith('claude-3')) {
       if (effort != null) {
         throw const FormatException(
             'Haiku has no effort setting — use anthropic:<haiku model> alone');

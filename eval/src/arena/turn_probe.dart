@@ -164,7 +164,7 @@ Future<GuessProbe> probeGuesses({
     final idx = s.cards.indexWhere((c) => !c.revealed && c.word == d.word);
     final kind = s.cards[idx].kind;
     s = GameEngine.guess(s, idx);
-    reveals.add(PublicReveal(d.word!, kind));
+    reveals.add(PublicReveal(d.word!, kind, reasoning: d.reasoning));
     if (s.isOver) return GuessProbe(reveals: reveals, stop: 'game_over');
     if (s.phase != Phase.awaitingGuess) {
       return GuessProbe(reveals: reveals, stop: kind.team == team ? 'limit' : 'miss');

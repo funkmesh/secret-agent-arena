@@ -464,7 +464,7 @@ Future<ArenaGameRecord> _playOneAtATime({
         state = GameEngine.guess(state, idx);
         final correct = kind.team == team;
         revealed.add(ArenaGuess(d.word!, kind.name, correct, reasoning: d.reasoning));
-        shown.add(PublicReveal(d.word!, kind));
+        shown.add(PublicReveal(d.word!, kind, reasoning: d.reasoning));
         if (state.isOver) {
           stop = 'game_over';
         } else if (state.phase != Phase.awaitingGuess) {
@@ -500,6 +500,8 @@ Future<ArenaGameRecord> _playOneAtATime({
       reveals: shown,
       stopped: stop == 'pass',
       targets: c.targets,
+      clueReasoning: clue.reasoning,
+      stopReasoning: stopReasoning,
     ));
     if (forfeited) {
       if (forfeit(team)) break;

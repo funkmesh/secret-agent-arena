@@ -180,13 +180,22 @@ void main() {
     test('covers the history, the later-guess prompt and every v2 rejection', () {
       final parts = arenaV2FingerprintParts().join('\n');
       for (final needle in [
-        'EARLIER TURNS (both teams saw every clue and every reveal):',
+        'EARLIER TURNS (both teams saw every clue and every reveal; what is marked "your" only you see):',
+        '0. The cards were dealt.',
+        'THE BOARD AS DEALT (all 25 cards, the same list all game):',
+        'THE BOARD AS DEALT (all 25 words, the same list all game; some are revealed by now):',
+        'Your reasoning: "Both sit by the water; nothing of blue\'s does."', // a spymaster's own
+        // An operative's own, made one line with no double quotes of its own.
+        'Your reasoning — ANCHOR: "A ship drops anchor in a harbour."; '
+            'RIBBON: "A stretch: ribbons on a \'launch\' day."',
+        'Your reasoning — JACKET: "Clothing, plainly."; stopping: "Nothing else is clearly clothing."',
+        '${'x' * ArenaPromptsV2.reasoningShownMax}…"', // cut at the limit
         'Your targets were ANCHOR, BRIDGE.', // a spymaster sees its own
         'then stopped',
         'gave no clue; the turn was lost.',
         'Nothing was revealed; the turn was lost.',
-        'THIS TURN SO FAR: no reveals yet',
-        'THIS TURN SO FAR: you revealed FOREST (your agent).',
+        'Revealed so far this turn: no reveals yet',
+        'Revealed so far this turn: FOREST (your agent).',
         'Reveal another card, or stop?',
         'opponent agent',
         'the assassin',
@@ -236,7 +245,7 @@ void main() {
       final opening = at(0, 0, Team.red), late = at(7, 2, Team.red);
       expect(late.first.content, opening.first.content);
       expect(opening[1].content, contains('Your team still needs 9 agent(s); the opponent needs 8.'));
-      expect(opening[1].content, contains('This is turn 1 of ${kHarnessV2.maxTurns}.'));
+      expect(opening[1].content, contains('NOW: turn 1 of ${kHarnessV2.maxTurns}.'));
       expect(opening.first.content, contains('Each team\'s turn counts as one turn'));
       expect(opening.first.content, isNot(contains('grid')));
       expect(late[1].content, contains('Your team still needs 2 agent(s); the opponent needs 6.'));
@@ -300,7 +309,7 @@ void main() {
       final user = p
           .operativeDecision(clued, Team.red, clued.currentClue!, const [], const [])[1]
           .content;
-      expect(user, contains('This is turn 1 of ${kHarnessV2.maxTurns}.'));
+      expect(user, contains('THIS TURN: turn 1 of ${kHarnessV2.maxTurns}.'));
       // Counted over every card, so a reveal does not change the system message.
       final later = GameEngine.guess(clued, clued.cards.indexWhere((c) => c.word == 'APPLE'));
       expect(system(later), system(clued));
@@ -371,10 +380,11 @@ void main() {
       expect(prompts[0], contains('no reveals yet — you must reveal a card'));
       expect(prompts[0], contains('up to 3 more card(s)')); // 2 + the extra
       expect(prompts[0], contains('Which card do you reveal first?'));
-      expect(prompts[1], contains('you revealed APPLE (your agent).'));
+      expect(prompts[1], contains('Revealed so far this turn: APPLE (your agent). Your reasoning — APPLE: "g"'));
       expect(prompts[1], contains('up to 2 more card(s)'));
       expect(prompts[1], isNot(contains('Remaining words on the board: APPLE')));
-      expect(prompts[2], contains('you revealed APPLE (your agent), BREAD (your agent).'));
+      expect(prompts[2], contains('Revealed so far this turn: APPLE (your agent), BREAD (your agent). '
+          'Your reasoning — APPLE: "g"; BREAD: "g"'));
       expect(prompts[2], contains('Reveal another card, or stop?'));
 
       expect(_of(r, 'red', 'spymaster').first.targets, ['APPLE', 'BREAD']);
@@ -468,7 +478,7 @@ void main() {
 
     test('a provider failure mid-turn voids the game', () async {
       final inner = _Team(size: 2);
-      final red = _Throws(inner, (m) => m[1].content.contains('you revealed APPLE'),
+      final red = _Throws(inner, (m) => m[1].content.contains('Revealed so far this turn: APPLE'),
           LlmException('503 from provider'));
       final r = await _play(red, _Team());
       expect(r.outcome, ArenaOutcome.voided);
@@ -542,7 +552,7 @@ void main() {
         expect(text, contains('1. Red (opponent): clue "ZEPHYR" for 2. '
             'Revealed APPLE (opponent agent), BREAD (opponent agent), then stopped.'));
       }
-      expect(red.spyPrompts.first[1].content, contains('EARLIER TURNS: none'));
+      expect(red.spyPrompts.first[1].content, contains('0. The cards were dealt.'));
       // Red's second turn sees its own first turn and blue's reply.
       final redOp = red.opPrompts[3][1].content;
       expect(redOp, contains('1. Red (your team): clue "ZEPHYR" for 2.'));
@@ -575,6 +585,82 @@ void main() {
           expect(c.messages.map((m) => m['content']).join(), isNot(contains('SECRETMARK')));
         }
       }
+    });
+
+    test('each agent gets its OWN earlier reasoning back, and nobody else\'s', () async {
+      String op(String mark, String user, List<String> targets) {
+        final hidden = _line(user, 'Remaining words on the board:');
+        final next = targets.where(hidden.contains);
+        return jsonEncode(next.isEmpty
+            ? {'reasoning': '$mark-STOP', 'stop': true}
+            : {'reasoning': '$mark-${next.first}', 'guess': next.first});
+      }
+
+      final red = _Team(
+        spy: (own, _) => _clue(2, own.take(2).toList(), why: 'REDSPY'),
+        op: (user, targets, _) => op('REDOP', user, targets),
+      );
+      final blue = _Team(
+        spy: (own, _) => _clue(1, [own.first], why: 'BLUESPY'),
+        op: (user, targets, _) => op('BLUEOP', user, targets),
+      );
+      await _play(red, blue);
+
+      // Red's second turn: its spymaster reads its own clue reasoning, its
+      // operative its own reveal and stop reasoning.
+      final spy2 = red.spyPrompts[1][1].content;
+      expect(spy2, contains('Your targets were APPLE, BREAD. Your reasoning: "REDSPY"'));
+      final op2 = red.opPrompts[3][1].content;
+      expect(
+          op2,
+          contains('Revealed APPLE (your agent), BREAD (your agent), then stopped. '
+              'Your reasoning — APPLE: "REDOP-APPLE"; BREAD: "REDOP-BREAD"; stopping: "REDOP-STOP"'));
+
+      // Nothing crosses roles or teams.
+      for (final m in red.spyPrompts) {
+        expect(_text(m), isNot(anyOf(contains('REDOP'), contains('BLUESPY'), contains('BLUEOP'))));
+      }
+      for (final m in red.opPrompts) {
+        expect(_text(m), isNot(anyOf(contains('REDSPY'), contains('BLUESPY'), contains('BLUEOP'))));
+      }
+      for (final m in blue.spyPrompts) {
+        expect(_text(m), isNot(anyOf(contains('BLUEOP'), contains('REDSPY'), contains('REDOP'))));
+      }
+      for (final m in blue.opPrompts) {
+        expect(_text(m), isNot(anyOf(contains('BLUESPY'), contains('REDSPY'), contains('REDOP'))));
+      }
+    });
+
+    test('the deal comes first, then the turns, and that part only ever grows', () async {
+      final red = _Team(size: 2), blue = _Team();
+      await _play(red, blue);
+
+      // Everything above the last block: the deal and the finished turns.
+      String stable(String user, String marker) => user.substring(0, user.indexOf(marker));
+      for (final (prompts, marker) in [
+        (red.spyPrompts, '\n\nNOW: turn'),
+        (blue.spyPrompts, '\n\nNOW: turn'),
+        (red.opPrompts, '\n\nTHIS TURN: turn'),
+        (blue.opPrompts, '\n\nTHIS TURN: turn'),
+      ]) {
+        expect(prompts.length, greaterThan(2));
+        for (var i = 0; i < prompts.length; i++) {
+          final user = prompts[i][1].content;
+          expect(user, startsWith('THE BOARD AS DEALT'));
+          expect(user.indexOf('THE BOARD AS DEALT'), lessThan(user.indexOf('EARLIER TURNS')));
+          expect(user.indexOf('EARLIER TURNS'), lessThan(user.indexOf(marker)));
+          if (i == 0) continue;
+          expect(prompts[i].first.content, prompts[i - 1].first.content);
+          expect(stable(user, marker), startsWith(stable(prompts[i - 1][1].content, marker)));
+        }
+      }
+      // Within a turn the clue and the reveals so far only grow too.
+      final a = red.opPrompts[1][1].content, b = red.opPrompts[2][1].content;
+      final cut = a.indexOf('. Your reasoning —', a.indexOf('Revealed so far this turn:'));
+      expect(b, startsWith(a.substring(0, cut)));
+      // The operative's deal has every word and no identities.
+      final deal = red.opPrompts.last[1].content.split('\n')[1];
+      expect(deal.split(', '), _board.words);
     });
   });
 

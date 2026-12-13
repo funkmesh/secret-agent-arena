@@ -17,6 +17,16 @@
 //     by both teams. The v1 operative saw only the current clue, so the extra
 //     guess ("for a word an earlier clue pointed at") had nothing to act on —
 //     it was taken on 7 of 6,475 clues.
+//     EACH AGENT ALSO GETS ITS OWN WORDS BACK: the "reasoning" field of its
+//     earlier replies in the same game (a spymaster's with its targets, an
+//     operative's beside each reveal and stop), as a player at a table
+//     remembers why they said what they said. Only that field, cut to
+//     [ArenaPromptsV2.reasoningShownMax] characters: no hidden thinking, no
+//     one else's reasoning, nothing from another game. Each call is still
+//     one system message and one user message. The user message is ordered
+//     so that it only grows: the board as dealt, then the finished turns,
+//     then the current position. A provider that caches by prefix re-reads
+//     the first two parts at its cache rate.
 //  3. NEITHER PROMPT GIVES STRATEGIC ADVICE. v1 told operatives to "STOP WHILE
 //     AHEAD" and to save the extra guess for near-certainties; one model then
 //     stopped early on 79% of its multi-word clues. v1 also coached spymasters
@@ -75,18 +85,25 @@ import 'package:codenames_ai/game/models.dart';
 
 import '../boards.dart';
 
-/// One card revealed during a turn. Public.
+/// One card revealed during a turn. The word and what it was are public.
+///
+/// [reasoning] is PRIVATE: what the operative that revealed the card said in
+/// its reply's "reasoning" field. It is shown back to that operative alone.
 class PublicReveal {
   final String word;
   final CardKind kind;
-  const PublicReveal(this.word, this.kind);
+  final String? reasoning;
+  const PublicReveal(this.word, this.kind, {this.reasoning});
 }
 
 /// One finished turn, as everyone at the table saw it.
 ///
-/// [targets] is the one PRIVATE field: the words the spymaster said its clue
-/// pointed at. It is shown back to that team's own spymaster and to nobody
-/// else — the operative prompt never reads it.
+/// Three fields are PRIVATE. [targets] (the words the spymaster said its clue
+/// pointed at) and [clueReasoning] (the "reasoning" field of that reply) are
+/// shown back to that team's own spymaster and to nobody else — the operative
+/// prompt never reads them. [stopReasoning] (the "reasoning" field of the
+/// operative's reply that stopped the turn) is shown back to that team's own
+/// operative and to nobody else, like [PublicReveal.reasoning].
 class PublicTurn {
   final Team team;
 
@@ -98,6 +115,8 @@ class PublicTurn {
   /// The operative chose to stop with guesses still available.
   final bool stopped;
   final List<String> targets;
+  final String? clueReasoning;
+  final String? stopReasoning;
 
   const PublicTurn({
     required this.team,
@@ -106,6 +125,8 @@ class PublicTurn {
     this.reveals = const [],
     this.stopped = false,
     this.targets = const [],
+    this.clueReasoning,
+    this.stopReasoning,
   });
 }
 
@@ -346,18 +367,32 @@ legal clue or of a legal first reveal, loses the game.
 
 Do your thinking in your own reasoning; then output ONLY a JSON object, no prose, where
 "reasoning" is a CONCISE final justification (one or two sentences — not your full
-deliberation) and "targets" lists the words of yours the clue points at:
+deliberation) and "targets" lists the words of yours the clue points at. Your
+"reasoning" and "targets" are shown back to you, and to nobody else, on your later turns
+of this game:
 {"reasoning": "<concise final justification>", "word": "<your clue>", "count": <integer $minCount-$maxCount>, "targets": ["WORD1", "WORD2"]}''';
 
+    List<String> dealt(CardKind k) =>
+        state.cards.where((c) => c.kind == k).map((c) => c.word).toList();
+
+    // Ordered so that everything above NOW only ever grows: the deal is fixed
+    // for the game and each finished turn adds one line. A provider that
+    // caches by prefix can reuse all of it on this spymaster's next turn.
     final user = '''
+THE BOARD AS DEALT (all ${state.cards.length} cards, the same list all game):
+YOUR agents: ${_fmt(dealt(CardKind.agentFor(team)))}
+OPPONENT agents: ${_fmt(dealt(CardKind.agentFor(team.other)))}
+BYSTANDERS: ${_fmt(dealt(CardKind.bystander))}
+ASSASSIN: ${_fmt(dealt(CardKind.assassin))}
+
+${_history(history, team, forSpymaster: true)}
+
+NOW: turn ${history.length + 1} of $maxTurns.
 YOUR agents, still hidden: ${_fmt(own)}
 OPPONENT agents, still hidden: ${_fmt(opponent)}
 BYSTANDERS, still hidden: ${_fmt(bystanders)}
 ASSASSIN: ${_fmt(assassin)}
-
-This is turn ${history.length + 1} of $maxTurns. Your team still needs ${own.length} agent(s); the opponent needs ${opponent.length}.
-
-${_history(history, team, forSpymaster: true)}
+Your team still needs ${own.length} agent(s); the opponent needs ${opponent.length}.
 
 Give your clue now. Respond as JSON.''';
 
@@ -420,25 +455,33 @@ of a legal clue or of a legal first reveal, loses the game.
 
 Think it through in your own reasoning; then output ONLY a JSON object, no prose, where
 "reasoning" is a CONCISE final justification (one or two sentences — not your full
-deliberation). To reveal a card:
+deliberation). Your "reasoning" is shown back to you, and to nobody else, at your later
+decisions in this game. To reveal a card:
 {"reasoning": "<concise final justification>", "guess": "WORD"}
 To stop and end your turn (allowed only after at least one reveal this turn):
 {"reasoning": "<concise final justification>", "stop": true}
 Give the word EXACTLY as it appears on the board.''';
 
     final soFar = first
-        ? 'THIS TURN SO FAR: no reveals yet — you must reveal a card.'
-        : 'THIS TURN SO FAR: you revealed '
-            '${thisTurn.map((r) => '${r.word} (${_kind(r.kind, team)})').join(', ')}.';
+        ? 'Revealed so far this turn: no reveals yet — you must reveal a card.'
+        : 'Revealed so far this turn: '
+            '${thisTurn.map((r) => '${r.word} (${_kind(r.kind, team)})').join(', ')}.'
+            '${_ownReasoning([for (final r in thisTurn) (r.word, r.reasoning)])}';
 
+    // Ordered like the spymaster's: the deal, then the finished turns, then
+    // this turn's clue and reveals, each of which only grows; what changes
+    // with every reveal comes last.
     final user = '''
-Clue: "${clue.word}"   Number: ${clue.count}
+THE BOARD AS DEALT (all ${state.cards.length} words, the same list all game; some are revealed by now):
+${_fmt([for (final c in state.cards) c.word])}
 
 ${_history(history, team, forSpymaster: false)}
 
+THIS TURN: turn ${history.length + 1} of $maxTurns.
+Clue: "${clue.word}"   Number: ${clue.count}
 $soFar
-This is turn ${history.length + 1} of $maxTurns. You may reveal up to $left more card(s) this turn. Your team still needs $ownLeft agent(s); the opponent needs $oppLeft.
 Remaining words on the board: ${_fmt(hidden)}
+You may reveal up to $left more card(s) this turn. Your team still needs $ownLeft agent(s); the opponent needs $oppLeft.
 
 ${first ? 'Which card do you reveal first?' : 'Reveal another card, or stop?'} Respond as JSON.''';
 
@@ -447,13 +490,20 @@ ${first ? 'Which card do you reveal first?' : 'Reveal another card, or stop?'} R
 
   // ---- rendering helpers ---------------------------------------------------
 
+  /// The finished turns. Every line is final once written, and the heading
+  /// never changes, so the text only ever grows.
+  ///
+  /// PRIVATE parts, by viewer: a spymaster gets its OWN earlier targets and
+  /// reasoning; an operative gets its OWN earlier reasoning. Nobody gets a
+  /// team-mate's or an opponent's.
   static String _history(List<PublicTurn> history, Team viewer,
       {required bool forSpymaster}) {
-    if (history.isEmpty) {
-      return 'EARLIER TURNS: none — this is the first turn of the game.';
-    }
     final b = StringBuffer(
-        'EARLIER TURNS (both teams saw every clue and every reveal):');
+        'EARLIER TURNS (both teams saw every clue and every reveal; what is '
+        'marked "your" only you see):\n'
+        // A line of its own that stays for the whole game, so the first
+        // turn's text is a prefix of every later turn's.
+        '0. The cards were dealt.');
     for (var i = 0; i < history.length; i++) {
       final t = history[i];
       final who = '${t.team.label} (${t.team == viewer ? 'your team' : 'opponent'})';
@@ -470,12 +520,43 @@ ${first ? 'Which card do you reveal first?' : 'Reveal another card, or stop?'} R
             '${t.reveals.map((r) => '${r.word} (${_kind(r.kind, viewer)})').join(', ')}'
             '${t.stopped ? ', then stopped' : ''}.');
       }
-      // PRIVATE: a spymaster is reminded of its OWN earlier targets only.
-      if (forSpymaster && t.team == viewer && t.targets.isNotEmpty) {
-        b.write(' Your targets were ${t.targets.join(', ')}.');
+      if (t.team != viewer) continue;
+      if (forSpymaster) {
+        if (t.targets.isNotEmpty) b.write(' Your targets were ${t.targets.join(', ')}.');
+        final why = _quote(t.clueReasoning);
+        if (why != null) b.write(' Your reasoning: $why');
+      } else {
+        b.write(_ownReasoning([
+          for (final r in t.reveals) (r.word, r.reasoning),
+          if (t.stopped) ('stopping', t.stopReasoning),
+        ]));
       }
     }
     return b.toString();
+  }
+
+  /// " Your reasoning — WORD: "…"; stopping: "…"" for the steps that have any,
+  /// or nothing.
+  static String _ownReasoning(List<(String, String?)> steps) {
+    final parts = [
+      for (final (label, text) in steps)
+        if (_quote(text) case final q?) '$label: $q',
+    ];
+    return parts.isEmpty ? '' : ' Your reasoning — ${parts.join('; ')}';
+  }
+
+  /// Longest stated reasoning shown back, in characters. The longest in the
+  /// 168 roster games played before this existed was 356.
+  static const int reasoningShownMax = 400;
+
+  /// A model's own words, made safe to put back in a prompt: one line, no
+  /// double quotes of its own, at most [reasoningShownMax] characters.
+  static String? _quote(String? text) {
+    if (text == null) return null;
+    var t = text.replaceAll(RegExp(r'\s+'), ' ').replaceAll('"', "'").trim();
+    if (t.isEmpty) return null;
+    if (t.length > reasoningShownMax) t = '${t.substring(0, reasoningShownMax)}…';
+    return '"$t"';
   }
 
   /// What the grid is made of. Counted over every card, revealed or not, so
@@ -639,18 +720,25 @@ List<String> arenaV2FingerprintParts() {
       clueWord: 'HARBOUR',
       clueCount: 2,
       reveals: [
-        PublicReveal('ANCHOR', CardKind.redAgent),
-        PublicReveal('RIBBON', CardKind.bystander),
+        PublicReveal('ANCHOR', CardKind.redAgent,
+            reasoning: 'A ship drops anchor in a harbour.'),
+        PublicReveal('RIBBON', CardKind.bystander,
+            reasoning: 'A stretch:\n ribbons  on a "launch" day.'),
       ],
       targets: ['ANCHOR', 'BRIDGE'],
+      clueReasoning: 'Both sit by the water; nothing of blue\'s does.',
     ),
     PublicTurn(
       team: Team.blue,
       clueWord: 'CLOTHING',
       clueCount: 2,
-      reveals: [PublicReveal('JACKET', CardKind.blueAgent)],
+      reveals: [
+        PublicReveal('JACKET', CardKind.blueAgent, reasoning: 'Clothing, plainly.')
+      ],
       stopped: true,
       targets: ['JACKET', 'ZIPPER'],
+      clueReasoning: 'Two things you wear or fasten.',
+      stopReasoning: 'Nothing else is clearly clothing.',
     ),
     PublicTurn(team: Team.red),
     PublicTurn(team: Team.blue, clueWord: 'METAL', clueCount: 1),
@@ -658,14 +746,18 @@ List<String> arenaV2FingerprintParts() {
   const clue = Clue(word: 'WOODS', count: 2);
   final clued = GameEngine.giveClue(state, clue);
   final afterOne = GameEngine.guess(clued, clued.cards.indexWhere((c) => c.word == 'FOREST'));
-  const revealed = [PublicReveal('FOREST', CardKind.redAgent)];
+  final revealed = [
+    PublicReveal('FOREST', CardKind.redAgent, reasoning: 'x' * (ArenaPromptsV2.reasoningShownMax + 1))
+  ];
 
   final base = p.spymasterTurn(state, Team.red, history);
   return [
     'v2',
     render(base),
     render(p.spymasterTurn(state, Team.blue, history)),
+    render(p.spymasterTurn(_fixtureBoardV2.toState(), Team.red, const [])),
     render(p.operativeDecision(clued, Team.red, clue, history, const [])),
+    render(p.operativeDecision(clued, Team.blue, clue, history, const [])),
     render(p.operativeDecision(afterOne, Team.red, clue, history, revealed)),
     // A reveal that was an opponent's card and one that was the assassin are
     // worded differently in a history line.

@@ -13,7 +13,7 @@
 import '../eval_config.dart';
 
 /// The date the table below was last reviewed.
-const String kPricesAsOf = '2026-11-29';
+const String kPricesAsOf = '2026-12-13';
 
 class ModelPrice {
   /// USD per million tokens.
@@ -37,6 +37,8 @@ const Map<String, ModelPrice> _registryPrices = {
   // eval/reports/arena-ci-medium-2026-11-24.md
   'openai|gpt-6.2-astra': ModelPrice(8, 40, verified: false),
   'openai|gpt-6.2-sol': ModelPrice(2, 10, verified: false),
+  // Launch coverage, 2026-12-11 (VentureBeat, Fortune): same price as 6.2.
+  'openai|gpt-6.3-astra': ModelPrice(8, 40, verified: false),
   // eval/reports/arena-ci-gemini-2026-11-25.md
   'google|gemini-4-argon': ModelPrice(2, 10, verified: false),
   'google|gemini-4-hydrogen': ModelPrice(1.50, 7.50, verified: false),

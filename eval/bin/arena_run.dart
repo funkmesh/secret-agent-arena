@@ -585,9 +585,9 @@ Future<void> main(List<String> args) async {
   stdout.writeln('\n${_markdown(ratings, labels, set.id, harness.id)}');
   if (quotaExhausted()) {
     stdout.writeln(
-      '!! Aborted: a provider quota (Anthropic workspace usage limit or '
-      'OpenAI insufficient_quota) is exhausted. $skipped game(s) were '
-      'skipped, not voided.',
+      '!! Aborted: a provider account is out of quota or credits (Anthropic '
+      'workspace usage limit, OpenAI insufficient_quota or no credits, Gemini '
+      'prepayment depleted). $skipped game(s) were skipped, not voided.',
     );
   }
   if (timedOut) {

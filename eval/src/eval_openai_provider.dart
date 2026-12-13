@@ -17,6 +17,7 @@ import 'package:http/http.dart' as http;
 
 import 'eval_anthropic_provider.dart' show UsageTotals;
 import 'eval_config.dart';
+import 'out_of_credits.dart';
 
 class EvalOpenAiProvider implements LlmProvider {
   final EvalConfig config;
@@ -37,6 +38,11 @@ class EvalOpenAiProvider implements LlmProvider {
 
   /// Cumulative usage across all calls made through this provider.
   final UsageTotals usage = UsageTotals();
+
+  /// Set once the account has run out of credits (see [isOutOfCredits]).
+  /// Every later call fails at once, and the arena runner stops starting
+  /// games instead of voiding them one by one.
+  bool quotaExhausted = false;
 
   /// Per-request timeout. Defaults to [defaultTimeout], overridable with
   /// `EVAL_LOCAL_TIMEOUT_SEC` — a big slow local reasoner needs a bigger one
@@ -97,6 +103,10 @@ class EvalOpenAiProvider implements LlmProvider {
     Map<String, dynamic>? jsonSchema,
     String schemaName = 'response',
   }) async {
+    if (quotaExhausted) {
+      throw LlmException('${config.id}: the account is out of credits.',
+          statusCode: 402);
+    }
     LlmException? lastError;
     for (var attempt = 0; attempt <= maxRetries; attempt++) {
       final startedAt = DateTime.now();
@@ -135,9 +145,14 @@ class EvalOpenAiProvider implements LlmProvider {
         return _rescueAnswerFromReasoning(res);
       } on LlmException catch (e) {
         lastError = e;
+        final status = e.statusCode;
+        if (status != 200 && isOutOfCredits(status, e.message)) {
+          quotaExhausted = true;
+          stderr.writeln('[${config.id}] out of credits: ${e.message.replaceAll(RegExp(r'\s+'), ' ')}');
+          rethrow;
+        }
         // Retry connection failures and transient server errors; local
         // servers briefly 503 while a model is loading.
-        final status = e.statusCode;
         final retryable = status == null
             ? retryTransportErrors
             : status == 429 ||

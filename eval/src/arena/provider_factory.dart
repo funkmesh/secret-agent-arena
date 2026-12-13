@@ -137,7 +137,8 @@ bool providerQuotaExhausted(LlmProvider p) =>
         (providerQuotaExhausted(p.discounted) ||
             providerQuotaExhausted(p.standard))) ||
     (p is EvalAnthropicProvider && p.quotaExhausted) ||
-    (p is EvalOpenAiResponsesProvider && p.quotaExhausted);
+    (p is EvalOpenAiResponsesProvider && p.quotaExhausted) ||
+    (p is EvalOpenAiProvider && p.quotaExhausted);
 
 /// Resolves a config name for the arena's measuring tools (board screen,
 /// position bank): `bot:…`, `local:<model>[@flags]`, `provider:model[@effort]`

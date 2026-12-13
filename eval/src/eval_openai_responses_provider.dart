@@ -43,6 +43,7 @@ import 'package:http/http.dart' as http;
 import 'arena/cost_tier.dart';
 import 'eval_anthropic_provider.dart' show UsageTotals;
 import 'eval_config.dart';
+import 'out_of_credits.dart';
 
 class EvalOpenAiResponsesProvider implements LlmProvider {
   final EvalConfig config;
@@ -316,7 +317,12 @@ class EvalOpenAiResponsesProvider implements LlmProvider {
   LlmResponse parseResponse(http.Response res) {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       final error = _error(res.body);
-      if (error.code == 'insufficient_quota') quotaExhausted = true;
+      // "You have no credits remaining" comes without the insufficient_quota
+      // code (run v2-rated-2), so the message is checked too.
+      if (error.code == 'insufficient_quota' ||
+          isOutOfCredits(res.statusCode, error.message)) {
+        quotaExhausted = true;
+      }
       throw LlmException(error.message, statusCode: res.statusCode);
     }
 

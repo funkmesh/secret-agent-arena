@@ -11,7 +11,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../eval/src/eval_config.dart';
+import '../eval/src/arena/provider_factory.dart' show providerQuotaExhausted;
 import '../eval/src/eval_openai_provider.dart';
+import '../eval/src/out_of_credits.dart';
 
 EvalConfig _config() => const EvalConfig(
       id: 'gemma-local',
@@ -97,6 +99,61 @@ void main() {
         provider.complete([const ChatMessage.user('hi')]),
         throwsA(isA<LlmException>()));
     expect(attempts, 1);
+  });
+
+  test('a Gemini 402 (prepayment depleted) stops at once and stays stopped',
+      () async {
+    var attempts = 0;
+    final provider = EvalOpenAiProvider(
+      config: _config(),
+      client: MockClient((req) async {
+        attempts++;
+        return http.Response(
+            '[{"error":{"code":402,"message":"Your prepayment credits are '
+            'depleted. Please go to AI Studio to manage your project."}}]',
+            402);
+      }),
+    );
+    await expectLater(provider.complete([const ChatMessage.user('hi')]),
+        throwsA(isA<LlmException>()));
+    expect(attempts, 1);
+    expect(provider.quotaExhausted, isTrue);
+    expect(providerQuotaExhausted(provider), isTrue);
+    await expectLater(provider.complete([const ChatMessage.user('hi')]),
+        throwsA(isA<LlmException>()));
+    expect(attempts, 1); // later calls fail without going on the wire
+  });
+
+  test('a Gemini 429 rate limit is retried, not taken as out of credits',
+      () async {
+    var attempts = 0;
+    final provider = EvalOpenAiProvider(
+      config: _config(),
+      client: MockClient((req) async {
+        attempts++;
+        if (attempts < 2) {
+          return http.Response(
+              '[{"error":{"code":429,"message":"You exceeded your current '
+              'quota, please check your plan and billing details.",'
+              '"status":"RESOURCE_EXHAUSTED"}}]',
+              429);
+        }
+        return http.Response(_completion('ok'), 200);
+      }),
+    );
+    expect((await provider.complete([const ChatMessage.user('hi')])).content,
+        'ok');
+    expect(provider.quotaExhausted, isFalse);
+  });
+
+  test('isOutOfCredits', () {
+    expect(isOutOfCredits(402, ''), isTrue);
+    expect(
+        isOutOfCredits(429,
+            'You have no credits remaining. Add credits to continue using the API.'),
+        isTrue);
+    expect(isOutOfCredits(429, 'You exceeded your current quota'), isFalse);
+    expect(isOutOfCredits(503, 'overloaded'), isFalse);
   });
 
   test('gemma-local config reads endpoint/model from the environment', () {

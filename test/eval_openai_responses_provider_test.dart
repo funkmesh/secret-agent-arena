@@ -294,5 +294,20 @@ void main() {
       await _failure(p);
       expect(calls, 1); // later calls fail without going on the wire
     });
+
+    test('"no credits remaining" without a code also stops (run v2-rated-2)',
+        () async {
+      var calls = 0;
+      final p = _provider((req) async {
+        calls++;
+        return http.Response(
+            '{"error":{"message":"You have no credits remaining. Add credits '
+            'to continue using the API."}}',
+            429);
+      });
+      await _failure(p);
+      expect(calls, 1);
+      expect(p.quotaExhausted, isTrue);
+    });
   });
 }

@@ -182,8 +182,8 @@ void main() {
           32000);
     });
 
-    test('GPT-6.2 model ids parse with a medium effort', () {
-      for (final model in ['gpt-6.2-sol', 'gpt-6.2-astra']) {
+    test('GPT-6.2 and 6.3 model ids parse with a medium effort', () {
+      for (final model in ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.3-astra']) {
         final c = registryConfig('openai:$model@medium')!;
         expect(c.model, model);
         expect(c.reasoningEffort, 'medium');

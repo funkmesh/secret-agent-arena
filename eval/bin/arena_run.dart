@@ -609,7 +609,7 @@ Future<void> main(List<String> args) async {
     stdout.writeln(
       '!! Aborted: a provider account is out of quota or credits (Anthropic '
       'workspace usage limit, OpenAI insufficient_quota or no credits, Gemini '
-      'prepayment depleted). $skipped game(s) were skipped, not voided.',
+      'prepayment depleted or project spend cap reached). $skipped game(s) were skipped, not voided.',
     );
   }
   if (timedOut) {

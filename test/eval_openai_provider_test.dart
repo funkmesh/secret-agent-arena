@@ -152,6 +152,10 @@ void main() {
         isOutOfCredits(429,
             'You have no credits remaining. Add credits to continue using the API.'),
         isTrue);
+    expect(
+        isOutOfCredits(429,
+            'Your project is temporarily rate-limited to prevent exceeding its monthly spending cap. Please raise your project spend cap or wait before retrying.'),
+        isTrue);
     expect(isOutOfCredits(429, 'You exceeded your current quota'), isFalse);
     expect(isOutOfCredits(503, 'overloaded'), isFalse);
   });

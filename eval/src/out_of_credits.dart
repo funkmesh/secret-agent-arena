@@ -6,6 +6,11 @@
 // code). Neither was recognized, so the runner went on starting games and
 // voided them one by one instead of stopping and listing them as unplayed.
 //
+// Run v2-rated-4 (2026-12-14) voided 4 more: the Google project reached its
+// monthly spend cap (429 RESOURCE_EXHAUSTED, "rate-limited to prevent
+// exceeding its monthly spending cap"), which also does not clear by waiting
+// within a run.
+//
 // A rate limit must NOT match: Gemini's ordinary 429 also says "You exceeded
 // your current quota", and that one clears by waiting.
 
@@ -16,5 +21,7 @@ bool isOutOfCredits(int? statusCode, String message) {
   final m = message.toLowerCase();
   return m.contains('insufficient_quota') ||
       m.contains('credits are depleted') ||
-      m.contains('no credits remaining');
+      m.contains('no credits remaining') ||
+      m.contains('spending cap') ||
+      m.contains('spend cap');
 }

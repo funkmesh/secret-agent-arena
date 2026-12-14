@@ -79,6 +79,7 @@ import '../src/arena/harness.dart';
 import '../src/arena/provider_factory.dart';
 import '../src/arena/providers.dart';
 import '../src/arena/ratings.dart';
+import '../src/arena/run_usage.dart';
 import '../src/arena/schedule.dart';
 import '../src/arena/teams.dart';
 import '../src/arena/versions.dart';
@@ -441,6 +442,8 @@ Future<void> main(List<String> args) async {
   var timedOut = false;
   // By config: how many calls each served model id answered.
   final servedModels = <String, Map<String, int>>{};
+  // Tokens and list-price cost, by team, by config and in total.
+  final usage = RunUsage();
   final clock = Stopwatch()..start();
 
   // run.json is rewritten after every game, so a run that is killed (a CI job
@@ -509,6 +512,7 @@ Future<void> main(List<String> args) async {
         // counts. More than one id under a config means the provider changed
         // the model behind the name during the run.
         'servedModels': servedModels,
+        'usage': usage.toJson(),
         'configs': described,
         'teams': labels,
         'games': summaries,
@@ -544,9 +548,9 @@ Future<void> main(List<String> args) async {
         );
         // The full record goes to disk immediately; only a summary stays in
         // memory, so a long run does not hold every prompt it ever sent.
-        File(
-          '$outDir/games/${m.gameId}.json',
-        ).writeAsStringSync(jsonEncode(record.toJson()));
+        final full = record.toJson();
+        File('$outDir/games/${m.gameId}.json').writeAsStringSync(jsonEncode(full));
+        usage.addGame(full);
         final summary = record.toJson(withCalls: false)..remove('events');
         summaries.add(summary);
         final r = record.toRatedGame();
@@ -601,10 +605,10 @@ Future<void> main(List<String> args) async {
   ).writeAsStringSync(pretty.convert(leaderboard));
   File(
     '$outDir/leaderboard.md',
-  ).writeAsStringSync(_markdown(ratings, labels, set.id, harness.id));
+  ).writeAsStringSync(_markdown(ratings, labels, set.id, harness.id, usage));
   writeRun(finished: true);
 
-  stdout.writeln('\n${_markdown(ratings, labels, set.id, harness.id)}');
+  stdout.writeln('\n${_markdown(ratings, labels, set.id, harness.id, usage)}');
   if (quotaExhausted()) {
     stdout.writeln(
       '!! Aborted: a provider account is out of quota or credits (Anthropic '
@@ -646,21 +650,26 @@ String _markdown(
   Map<String, String> labels,
   String setId,
   String harnessId,
+  RunUsage usage,
 ) {
   final b = StringBuffer()
     ..writeln('## Leaderboard — $setId · $harnessId (this run only)')
     ..writeln()
-    ..writeln('| # | Team | Elo | 95% CI | Games | W–L–D |')
-    ..writeln('|---|---|---:|---|---:|---|');
+    ..writeln('| # | Team | Elo | 95% CI | Games | W–L–D | Output tok/game | List \$/game |')
+    ..writeln('|---|---|---:|---|---:|---|---:|---:|');
   for (var i = 0; i < r.teams.length; i++) {
     final t = r.teams[i];
     final wins = (t.wins - t.draws / 2).round();
     final losses = (t.losses - t.draws / 2).round();
+    final per = usage.teamPerGame(t.team);
+    final cost = per.listCostPerGame;
     b.writeln(
       '| ${i + 1} | ${labels[t.team] ?? t.team} | '
       '${t.elo.toStringAsFixed(0)} | '
       '${t.ciLow.toStringAsFixed(0)}–${t.ciHigh.toStringAsFixed(0)} | '
-      '${t.games} | $wins–$losses–${t.draws} |',
+      '${t.games} | $wins–$losses–${t.draws} | '
+      '${per.outputTokensPerGame ?? '—'} | '
+      '${cost == null ? '—' : '\$${cost.toStringAsFixed(3)}'} |',
     );
   }
   b
@@ -671,7 +680,9 @@ String _markdown(
       '${r.components > 1 ? ' · WARNING: ${r.components} groups of teams '
                 'never played each other' : ''}'
       '${r.converged ? '' : ' · WARNING: fit did not converge'}',
-    );
+    )
+    ..writeln()
+    ..writeln(usage.summaryLine());
   return b.toString();
 }
 

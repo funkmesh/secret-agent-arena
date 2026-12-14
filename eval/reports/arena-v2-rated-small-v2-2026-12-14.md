@@ -82,6 +82,38 @@ games come to about $352. With Gemini at half price, the estimated bill is about
 **$235**: Gemini ≈ $118, Astra ≈ $57, Opus ≈ $59. Voided games cost nothing
 because their calls were refused.
 
+### Tokens and list cost by team
+
+These figures come from `dart run eval/bin/run_usage.dart` over the four
+blocks. They are list prices, before the flex discount and cache savings, so
+every team is measured the same way. Per-game figures count rated games only.
+
+| Team | Elo | Rated games | Input tokens | Output tokens | Output tok/game | List $ | List $/game |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Neon · high | 1728 | 137 | 2.21M | 7.54M | 55,058 | $119.77 | $0.874 |
+| Neon · medium | 1605 | 138 | 2.24M | 2.94M | 21,301 | $50.83 | $0.368 |
+| Astra 6.2 · high | 1600 | 140 | 2.13M | 0.41M | 2,901 | $33.26 | $0.238 |
+| Hydrogen · high | 1531 | 138 | 2.24M | 5.20M | 37,670 | $42.35 | $0.307 |
+| Astra 6.2 · medium | 1513 | 140 | 2.20M | 0.14M | 989 | $23.15 | $0.165 |
+| Hydrogen · medium | 1468 | 139 | 2.25M | 2.66M | 19,147 | $23.33 | $0.168 |
+| Opus 5.5 · high | 1294 | 140 | 3.16M | 0.94M | 6,749 | $31.55 | $0.225 |
+| Opus 5.5 · medium | 1261 | 140 | 3.12M | 0.73M | 5,197 | $27.01 | $0.193 |
+
+Rated games total $351 at list price. All 826 games played, including the 270
+voided ones (which stopped part-way), total $361 for 20.2M input and 21.1M
+output tokens.
+
+- **Rating against cost.** Neon high's lead costs 5.3× Astra medium per game. Astra
+  high matches Neon medium for two-thirds of the price and about a seventh of
+  the output tokens.
+- **Cheapest per game.** Astra medium and Hydrogen medium cost the least, at
+  about $0.17.
+- **Opus 5.5 is dominated.** It costs more than either of those and rates
+  roughly 200–250 Elo lower.
+- **Input tokens are roughly flat across teams** (about 2.2M each; about 3.1M
+  for Opus because Claude counts tokens differently). Price differences come
+  from output.
+
 ## Next
 
 - Replay games 554, 556, 557 and 559 once the Google spend cap is raised.

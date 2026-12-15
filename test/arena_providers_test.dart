@@ -287,7 +287,7 @@ void main() {
 
     test('priced per model', () {
       final p = priceFor('openrouter', 'moonshotai/kimi-k3.1-pro')!;
-      expect(p.outputPerMTok, 10);
+      expect(p.outputPerMTok, 8.10);
       expect(p.verified, isFalse);
       expect(priceFor('openrouter', 'no/such-model'), isNull);
     });

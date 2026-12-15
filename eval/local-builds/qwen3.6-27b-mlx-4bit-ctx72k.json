@@ -1,0 +1,19 @@
+{
+  "model": "qwen/qwen3.6-27b",
+  "weightsSource": "lmstudio-community/Qwen3.6-27B-MLX-4bit",
+  "weightsSha256": "79c974f2c07d02855ad0ec568e50c9c2fbc2d3cd408101f7d9ef532bb6728642",
+  "format": "mlx",
+  "quantization": "4bit",
+  "runtime": "LM Studio",
+  "runtimeVersion": "0.4.28+2",
+  "engine": "mlx-llm-mac-arm64-apple-metal-advsimd 1.14.0",
+  "contextLength": 73728,
+  "sampling": {
+    "temperature": 0.6,
+    "top_k": 20,
+    "top_p": 0.95
+  },
+  "reasoning": "on",
+  "hardware": "Apple M4 Max, 64 GB, macOS 27",
+  "notes": "lms load --parallel 1 --context-length 73728 so @tok64000 fits beside a ~2k-token prompt. Sampling is the LM Studio catalog default for qwen/qwen3.6-27b."
+}

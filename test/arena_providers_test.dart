@@ -56,6 +56,7 @@ void main() {
         'anthropic',
         'openai',
         'google',
+        'openrouter',
       ]);
     });
   });

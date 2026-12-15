@@ -456,7 +456,8 @@ Things to know:
 
 Open-weight models play through OpenRouter as
 `openrouter:<model>@<effort>`, with the key read from `OPENROUTER_API_KEY`.
-The provider is **not yet verified**: no game has been played through it.
+Verified by run `v2-openrouter-smoke-1` (2026-12-15): 2 of 2 games rated,
+reasoning returned on every call.
 
 **A team is the model and its effort, whatever host serves it.** OpenRouter
 serves one model id from many hosts. On 2026-12-15 DeepSeek V4.1 Flash 1017
@@ -512,8 +513,9 @@ Pass means `run.json` shows `rated: 2, voided: 0`, every call has token
 counts, and the `thinking` field is non-empty (OpenRouter returns the model's
 own reasoning in `message.reasoning`, so fidelity should be `full`; the
 registry still says `full` by default and the smoke run is what confirms it).
-Then set `verified: true` on the `openrouter` entry and update the test that
-pins the verified list.
+It passed on 2026-12-15 (report:
+`eval/reports/arena-v2-openrouter-smoke-2026-12-15.md`), and the `openrouter`
+entry is now `verified: true`.
 
 ## Cost: the prompt cache and discounted tiers
 

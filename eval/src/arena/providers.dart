@@ -309,6 +309,7 @@ const List<ProviderSpec> kProviders = [
       'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', //
     ],
     defaultMaxTokens: 128000,
+    verified: true, // run v2-openrouter-smoke-1, 2026-12-15
     docs: 'https://openrouter.ai/docs/features/provider-routing',
   ),
   ProviderSpec(

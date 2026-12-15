@@ -22,40 +22,57 @@ import '../eval/src/eval_openai_responses_provider.dart';
 
 void main() {
   group('registry', () {
-    test('ids are unique, hosts are https, and the Chinese labs are covered',
-        () {
-      final ids = kProviders.map((p) => p.id).toList();
-      expect(ids.toSet().length, ids.length);
-      for (final p in kProviders) {
-        expect(Uri.parse(p.baseUrl).scheme, 'https', reason: p.id);
-        expect(p.keyEnv, matches(RegExp(r'^[A-Z][A-Z0-9_]*_KEY$')), reason: p.id);
-        expect(['full', 'summarized', 'none'], contains(p.thinkingFidelity));
-      }
-      expect(
+    test(
+      'ids are unique, hosts are https, and the Chinese labs are covered',
+      () {
+        final ids = kProviders.map((p) => p.id).toList();
+        expect(ids.toSet().length, ids.length);
+        for (final p in kProviders) {
+          expect(Uri.parse(p.baseUrl).scheme, 'https', reason: p.id);
+          expect(
+            p.keyEnv,
+            matches(RegExp(r'^[A-Z][A-Z0-9_]*_KEY$')),
+            reason: p.id,
+          );
+          expect(['full', 'summarized', 'none'], contains(p.thinkingFidelity));
+        }
+        expect(
           kProviders.where((p) => p.region == 'cn').map((p) => p.id).toSet(),
-          containsAll(
-              ['deepseek', 'qwen', 'moonshot', 'zhipu', 'minimax', 'doubao']));
-    });
+          containsAll([
+            'deepseek',
+            'qwen',
+            'moonshot',
+            'zhipu',
+            'minimax',
+            'doubao',
+          ]),
+        );
+      },
+    );
 
-    test('only providers with a real game behind them are marked verified',
-        () {
+    test('only providers with a real game behind them are marked verified', () {
       // Flip a flag here only after a rated game has been played through it.
-      expect(kProviders.where((p) => p.verified).map((p) => p.id),
-          ['anthropic', 'openai', 'google']);
+      expect(kProviders.where((p) => p.verified).map((p) => p.id), [
+        'anthropic',
+        'openai',
+        'google',
+      ]);
     });
   });
 
   group('registryConfig', () {
-    test('binds a spec to the registry\'s host, never a caller-supplied one',
-        () {
-      final c = registryConfig('deepseek:deepseek-v4-pro@high@tok32000')!;
-      expect(c.providerId, 'deepseek');
-      expect(c.baseUrl, 'https://api.deepseek.com');
-      expect(c.model, 'deepseek-v4-pro');
-      expect(c.reasoningEffort, 'high');
-      expect(c.maxTokens, 32000);
-      expect(c.kind, ProviderKind.openaiCompatible);
-    });
+    test(
+      'binds a spec to the registry\'s host, never a caller-supplied one',
+      () {
+        final c = registryConfig('deepseek:deepseek-v4-pro@high@tok32000')!;
+        expect(c.providerId, 'deepseek');
+        expect(c.baseUrl, 'https://api.deepseek.com');
+        expect(c.model, 'deepseek-v4-pro');
+        expect(c.reasoningEffort, 'high');
+        expect(c.maxTokens, 32000);
+        expect(c.kind, ProviderKind.openaiCompatible);
+      },
+    );
 
     test('defaults the token limit per provider', () {
       expect(registryConfig('deepseek:m')!.maxTokens, 64000);
@@ -68,8 +85,10 @@ void main() {
       }
       // `minimal` was dropped with GPT-6; accepting it would send a request
       // the API rejects, voiding every game that team plays.
-      expect(() => registryConfig('openai:gpt-6-sol@minimal'),
-          throwsFormatException);
+      expect(
+        () => registryConfig('openai:gpt-6-sol@minimal'),
+        throwsFormatException,
+      );
     });
 
     test('is not a registry spec -> null, so other config kinds can match', () {
@@ -113,20 +132,23 @@ void main() {
       }
     });
 
-    test('anthropic specs land on the same team as the named Claude configs',
-        () {
-      final named = configById('opus5-high')!;
-      final viaRegistry = registryConfig('anthropic:claude-opus-5@high')!;
-      expect(viaRegistry.kind, ProviderKind.anthropic);
-      expect(configFingerprint(viaRegistry), configFingerprint(named));
-      // `high` is the API default, so omitting it is the SAME team — not a
-      // second leaderboard row for identical behaviour.
-      expect(configFingerprint(registryConfig('anthropic:claude-opus-5')!),
-          configFingerprint(named));
-    });
+    test(
+      'anthropic specs land on the same team as the named Claude configs',
+      () {
+        final named = configById('opus5-high')!;
+        final viaRegistry = registryConfig('anthropic:claude-opus-5@high')!;
+        expect(viaRegistry.kind, ProviderKind.anthropic);
+        expect(configFingerprint(viaRegistry), configFingerprint(named));
+        // `high` is the API default, so omitting it is the SAME team — not a
+        // second leaderboard row for identical behaviour.
+        expect(
+          configFingerprint(registryConfig('anthropic:claude-opus-5')!),
+          configFingerprint(named),
+        );
+      },
+    );
 
-    test('Opus 5.5 plays at an EXPLICIT high effort, never the API default',
-        () {
+    test('Opus 5.5 plays at an EXPLICIT high effort, never the API default', () {
       // Its API default is `medium`; an unsent effort would be a weaker config
       // wearing the `high` label.
       final named = configById('opus55-high')!;
@@ -136,11 +158,15 @@ void main() {
       expect(named.inputPricePerMTok, 4.0);
       expect(named.outputPricePerMTok, 20.0);
       expect(isRanked(named), isTrue);
-      expect(configFingerprint(named),
-          isNot(configFingerprint(configById('opus5-high')!)));
+      expect(
+        configFingerprint(named),
+        isNot(configFingerprint(configById('opus5-high')!)),
+      );
       // Registry spec, with or without @high, is the same team and SENDS high.
-      for (final spec in ['anthropic:claude-opus-5-5@high',
-                          'anthropic:claude-opus-5-5']) {
+      for (final spec in [
+        'anthropic:claude-opus-5-5@high',
+        'anthropic:claude-opus-5-5',
+      ]) {
         final c = registryConfig(spec)!;
         expect(c.effortParam, 'high', reason: spec);
         expect(configFingerprint(c), configFingerprint(named), reason: spec);
@@ -159,8 +185,10 @@ void main() {
       expect(isRanked(named), isTrue);
       final viaRegistry = registryConfig('anthropic:claude-fable-5-2@medium')!;
       expect(configFingerprint(viaRegistry), configFingerprint(named));
-      expect(configFingerprint(registryConfig('anthropic:claude-fable-5-2')!),
-          isNot(configFingerprint(named)));
+      expect(
+        configFingerprint(registryConfig('anthropic:claude-fable-5-2')!),
+        isNot(configFingerprint(named)),
+      );
     });
 
     test('Claude, OpenAI and Gemini teams play with one output limit', () {
@@ -179,8 +207,10 @@ void main() {
       expect(limits.values.toSet(), {128000}, reason: '$limits');
       expect(configById('opus55-high')!.maxTokens, 128000);
       // The limit v1's Gemini teams played with is still nameable.
-      expect(registryConfig('google:gemini-4-hydrogen@high@tok32000')!.maxTokens,
-          32000);
+      expect(
+        registryConfig('google:gemini-4-hydrogen@high@tok32000')!.maxTokens,
+        32000,
+      );
     });
 
     test('GPT-6.2 and 6.3 model ids parse with a medium effort', () {
@@ -199,10 +229,15 @@ void main() {
       final c = registryConfig('anthropic:claude-haiku-4-5')!;
       expect(c.thinking, ThinkingMode.none);
       expect(c.effortParam, isNull);
-      expect(configFingerprint(c), configFingerprint(configById('haiku-medium')!));
+      expect(
+        configFingerprint(c),
+        configFingerprint(configById('haiku-medium')!),
+      );
       expect(configFingerprint(c), '065e45ce6a4c'); // as published
-      expect(() => registryConfig('anthropic:claude-haiku-4-5@high'),
-          throwsFormatException);
+      expect(
+        () => registryConfig('anthropic:claude-haiku-4-5@high'),
+        throwsFormatException,
+      );
     });
 
     test('Haiku 5.5 thinks adaptively at the effort it is given', () {
@@ -211,70 +246,50 @@ void main() {
       final c = registryConfig('anthropic:claude-haiku-5-5@medium@tok128000')!;
       expect(c.thinking, ThinkingMode.adaptive);
       expect(c.effortParam, 'medium');
-      expect(configFingerprint(c),
-          configFingerprint(configById('haiku55-medium')!));
+      expect(
+        configFingerprint(c),
+        configFingerprint(configById('haiku55-medium')!),
+      );
       expect(priceFor('anthropic', 'claude-haiku-5-5')!.outputPerMTok, 0.50);
     });
   });
 
   group('OpenRouter', () {
-    test('a spec names one endpoint, and the endpoint is part of identity',
-        () {
-      final a = registryConfig(
-          'openrouter:z-ai/glm-5.3-flash@high@via=z-ai/fp8')!;
-      final b = registryConfig(
-          'openrouter:z-ai/glm-5.3-flash@high@via=deepinfra/fp4')!;
+    test('a team is the model and its effort; the host is not part of it', () {
+      final a = registryConfig('openrouter:z-ai/glm-5.3-flash@high')!;
       expect(a.baseUrl, 'https://openrouter.ai/api/v1');
-      expect(a.upstream, 'z-ai/fp8');
       expect(a.maxTokens, 128000);
-      expect(a.label, 'z-ai/glm-5.3-flash · high via z-ai/fp8');
-      expect(configIdentity(a)['upstream'], 'z-ai/fp8');
-      expect(configFingerprint(a), isNot(configFingerprint(b)));
+      expect(a.label, 'z-ai/glm-5.3-flash · high');
       expect(isRanked(a), isTrue);
-    });
-
-    test('flag order does not matter', () {
       expect(
-          configFingerprint(registryConfig(
-              'openrouter:minimax/minimax-m3.1-flash@via=minimax@low')!),
-          configFingerprint(registryConfig(
-              'openrouter:minimax/minimax-m3.1-flash@low@via=minimax')!));
+        configFingerprint(a),
+        isNot(
+          configFingerprint(
+            registryConfig('openrouter:z-ai/glm-5.3-flash@low')!,
+          ),
+        ),
+      );
     });
 
-    test('an unpinned or effortless spec is refused, not routed freely', () {
-      expect(() => registryConfig('openrouter:z-ai/glm-5.3-flash@high'),
-          throwsFormatException);
-      expect(() => registryConfig('openrouter:z-ai/glm-5.3-flash@via=z-ai/fp8'),
-          throwsFormatException);
-      for (final bad in ['Z-AI/FP8', 'a/b/c/d/e', '/fp8', 'z-ai fp8', '']) {
-        expect(
-            () => registryConfig('openrouter:z-ai/glm-5.3-flash@high@via=$bad'),
-            throwsFormatException,
-            reason: bad);
-      }
-    });
-
-    test('@via= belongs to OpenRouter only', () {
-      expect(() => registryConfig('deepseek:deepseek-v4-pro@high@via=deepseek'),
-          throwsFormatException);
-    });
-
-    test('configs without an upstream keep their published fingerprints', () {
-      final c = registryConfig('google:gemini-4-neon@high')!;
-      expect(configIdentity(c).containsKey('upstream'), isFalse);
-    });
-
-    test('priced per endpoint; no endpoint, no price', () {
+    test('an effortless spec is refused: the default differs by model', () {
       expect(
-          priceFor('openrouter', 'moonshotai/kimi-k3.1-pro',
-                  upstream: 'moonshotai/mxfp4')!
-              .outputPerMTok,
-          10);
-      expect(priceFor('openrouter', 'moonshotai/kimi-k3.1-pro'), isNull);
+        () => registryConfig('openrouter:z-ai/glm-5.3-flash'),
+        throwsFormatException,
+      );
+    });
+
+    test('@via= is no longer a flag', () {
       expect(
-          priceFor('openrouter', 'moonshotai/kimi-k3.1-pro',
-              upstream: 'wafer/us'),
-          isNull);
+        () => registryConfig('openrouter:z-ai/glm-5.3-flash@high@via=z-ai/fp8'),
+        throwsFormatException,
+      );
+    });
+
+    test('priced per model', () {
+      final p = priceFor('openrouter', 'moonshotai/kimi-k3.1-pro')!;
+      expect(p.outputPerMTok, 10);
+      expect(p.verified, isFalse);
+      expect(priceFor('openrouter', 'no/such-model'), isNull);
     });
   });
 
@@ -301,8 +316,10 @@ void main() {
   });
 
   group('on the wire', () {
-    Future<Map<String, dynamic>> sentBody(String spec,
-        {void Function(http.BaseRequest)? onRequest}) async {
+    Future<Map<String, dynamic>> sentBody(
+      String spec, {
+      void Function(http.BaseRequest)? onRequest,
+    }) async {
       final config = registryConfig(spec)!;
       final provider = providerById(config.providerId!)!;
       late Map<String, dynamic> body;
@@ -316,30 +333,39 @@ void main() {
           onRequest?.call(req);
           body = jsonDecode(req.body) as Map<String, dynamic>;
           return http.Response(
-              jsonEncode({
-                'choices': [
-                  {
-                    'finish_reason': 'stop',
-                    'message': {'content': '{}'}
-                  }
-                ]
-              }),
-              200);
+            jsonEncode({
+              'choices': [
+                {
+                  'finish_reason': 'stop',
+                  'message': {'content': '{}'},
+                },
+              ],
+            }),
+            200,
+          );
         }),
       );
-      await HarnessPolicyProvider(p, kHarnessV1, maxTokens: config.maxTokens)
-          .complete([const ChatMessage.user('hi')],
-              temperature: 0.7, jsonSchema: const {'type': 'object'});
+      await HarnessPolicyProvider(
+        p,
+        kHarnessV1,
+        maxTokens: config.maxTokens,
+      ).complete(
+        [const ChatMessage.user('hi')],
+        temperature: 0.7,
+        jsonSchema: const {'type': 'object'},
+      );
       return body;
     }
 
-    test('a provider that renames the token limit gets it under that name',
-        () async {
-      final body = await sentBody('moonshot:some-model@high@tok64000');
-      expect(body['max_completion_tokens'], 64000);
-      expect(body.containsKey('max_tokens'), isFalse);
-      expect(body['reasoning_effort'], 'high');
-    });
+    test(
+      'a provider that renames the token limit gets it under that name',
+      () async {
+        final body = await sentBody('moonshot:some-model@high@tok64000');
+        expect(body['max_completion_tokens'], 64000);
+        expect(body.containsKey('max_tokens'), isFalse);
+        expect(body['reasoning_effort'], 'high');
+      },
+    );
 
     test('a provider that uses max_tokens gets the config value', () async {
       final body = await sentBody('deepseek:some-model@tok16000');
@@ -349,20 +375,16 @@ void main() {
 
     test('provider extras are always sent', () async {
       expect((await sentBody('minimax:some-model'))['reasoning_split'], isTrue);
-      expect((await sentBody('stepfun:some-model'))['reasoning_format'],
-          'deepseek-style');
+      expect(
+        (await sentBody('stepfun:some-model'))['reasoning_format'],
+        'deepseek-style',
+      );
     });
 
-    test('OpenRouter: pinned to one endpoint, no fallback, effort sent',
-        () async {
-      final body = await sentBody(
-          'openrouter:moonshotai/kimi-k3.1-pro@high@via=moonshotai/mxfp4');
+    test('OpenRouter: any host that honours the effort; effort sent', () async {
+      final body = await sentBody('openrouter:moonshotai/kimi-k3.1-pro@high');
       expect(body['model'], 'moonshotai/kimi-k3.1-pro');
-      expect(body['provider'], {
-        'order': ['moonshotai/mxfp4'],
-        'allow_fallbacks': false,
-        'require_parameters': true,
-      });
+      expect(body['provider'], {'require_parameters': true});
       expect(body['reasoning_effort'], 'high');
       expect(body['max_tokens'], 128000);
       expect(body.containsKey('response_format'), isFalse);
@@ -375,52 +397,68 @@ void main() {
     });
 
     test('only OpenAI plays on the Responses API', () {
-      expect(kProviders.where((p) => p.api == 'responses').map((p) => p.id),
-          ['openai']);
+      expect(kProviders.where((p) => p.api == 'responses').map((p) => p.id), [
+        'openai',
+      ]);
       expect(kProviders.map((p) => p.api).toSet(), {'chat', 'responses'});
     });
 
-    test('OpenAI: Responses request to the registry host, harness policy kept',
-        () async {
-      final config = registryConfig('openai:gpt-6-sol@high@tok64000')!;
-      final spec = providerById(config.providerId!)!;
-      late http.Request sent;
-      final p = EvalOpenAiResponsesProvider(
-        config: config,
-        apiKey: 'PLACEHOLDER',
-        baseUrl: spec.baseUrl,
-        client: MockClient((req) async {
-          sent = req;
-          return http.Response(
+    test(
+      'OpenAI: Responses request to the registry host, harness policy kept',
+      () async {
+        final config = registryConfig('openai:gpt-6-sol@high@tok64000')!;
+        final spec = providerById(config.providerId!)!;
+        late http.Request sent;
+        final p = EvalOpenAiResponsesProvider(
+          config: config,
+          apiKey: 'PLACEHOLDER',
+          baseUrl: spec.baseUrl,
+          client: MockClient((req) async {
+            sent = req;
+            return http.Response(
               jsonEncode({
                 'status': 'completed',
                 'output': [
                   {
                     'type': 'message',
                     'content': [
-                      {'type': 'output_text', 'text': '{}'}
-                    ]
-                  }
-                ]
+                      {'type': 'output_text', 'text': '{}'},
+                    ],
+                  },
+                ],
               }),
-              200);
-        }),
-      );
-      await HarnessPolicyProvider(p, kHarnessV1, maxTokens: config.maxTokens)
-          .complete([const ChatMessage.user('hi')],
-              temperature: 0.7, jsonSchema: const {'type': 'object'});
-      expect(sent.url.toString(), 'https://api.openai.com/v1/responses');
-      expect(sent.headers['Authorization'], 'Bearer PLACEHOLDER');
-      final body = jsonDecode(sent.body) as Map<String, dynamic>;
-      expect(body['model'], 'gpt-6-sol');
-      expect(body['reasoning'], {'effort': 'high', 'summary': 'auto'});
-      expect(body['max_output_tokens'], 64000);
-      expect(body['store'], isFalse);
-      for (final k in ['temperature', 'text', 'response_format', 'messages',
-          'max_completion_tokens', 'reasoning_effort']) {
-        expect(body.containsKey(k), isFalse, reason: k);
-      }
-    });
+              200,
+            );
+          }),
+        );
+        await HarnessPolicyProvider(
+          p,
+          kHarnessV1,
+          maxTokens: config.maxTokens,
+        ).complete(
+          [const ChatMessage.user('hi')],
+          temperature: 0.7,
+          jsonSchema: const {'type': 'object'},
+        );
+        expect(sent.url.toString(), 'https://api.openai.com/v1/responses');
+        expect(sent.headers['Authorization'], 'Bearer PLACEHOLDER');
+        final body = jsonDecode(sent.body) as Map<String, dynamic>;
+        expect(body['model'], 'gpt-6-sol');
+        expect(body['reasoning'], {'effort': 'high', 'summary': 'auto'});
+        expect(body['max_output_tokens'], 64000);
+        expect(body['store'], isFalse);
+        for (final k in [
+          'temperature',
+          'text',
+          'response_format',
+          'messages',
+          'max_completion_tokens',
+          'reasoning_effort',
+        ]) {
+          expect(body.containsKey(k), isFalse, reason: k);
+        }
+      },
+    );
 
     test('the request goes to the registry host', () async {
       late Uri url;
@@ -433,41 +471,45 @@ void main() {
   group('the public leaderboard never rates an unranked config', () {
     final sets = [for (final id in listEvalSetIds()) loadEvalSet(id)];
     Map<String, dynamic> game(String id, {required bool botInvolved}) => {
-          'schema': 'saa.game.v1',
-          'gameId': id,
-          'runId': 'r',
-          'evalSet': 'small-v1',
-          'boardId': 'sa-001',
-          'replay': 0,
-          'harness': {'id': 'arena-v1', 'fingerprint': kHarnessV1.fingerprint()},
-          'red': {'teamId': 'A', 'spymaster': 'A', 'operative': 'A'},
-          'blue': {'teamId': 'B', 'spymaster': 'B', 'operative': 'B'},
-          'configs': {
-            'A': {'label': 'Model A', 'ranked': true},
-            'B': {'label': 'B', 'ranked': !botInvolved},
-          },
-          'startingTeam': 'red',
-          'outcome': 'win',
-          'winner': 'red',
-          'endKind': 'agents',
-          'endReason': '',
-          'turns': 8,
-          'startedAt': '2026-09-21T00:00:00.000Z',
-          'events': const [],
-        };
-    Map<String, dynamic> build(List<Map<String, dynamic>> r,
-            {bool includeUnranked = false}) =>
-        buildSiteIndex(
-          records: r,
-          sets: sets,
-          harness: kHarnessV1,
-          now: DateTime.utc(2026, 9, 21),
-          includeUnranked: includeUnranked,
-        ).json;
+      'schema': 'saa.game.v1',
+      'gameId': id,
+      'runId': 'r',
+      'evalSet': 'small-v1',
+      'boardId': 'sa-001',
+      'replay': 0,
+      'harness': {'id': 'arena-v1', 'fingerprint': kHarnessV1.fingerprint()},
+      'red': {'teamId': 'A', 'spymaster': 'A', 'operative': 'A'},
+      'blue': {'teamId': 'B', 'spymaster': 'B', 'operative': 'B'},
+      'configs': {
+        'A': {'label': 'Model A', 'ranked': true},
+        'B': {'label': 'B', 'ranked': !botInvolved},
+      },
+      'startingTeam': 'red',
+      'outcome': 'win',
+      'winner': 'red',
+      'endKind': 'agents',
+      'endReason': '',
+      'turns': 8,
+      'startedAt': '2026-09-21T00:00:00.000Z',
+      'events': const [],
+    };
+    Map<String, dynamic> build(
+      List<Map<String, dynamic>> r, {
+      bool includeUnranked = false,
+    }) => buildSiteIndex(
+      records: r,
+      sets: sets,
+      harness: kHarnessV1,
+      now: DateTime.utc(2026, 9, 21),
+      includeUnranked: includeUnranked,
+    ).json;
 
     test('listed, flagged, not rated', () {
       final idx = build([game('g', botInvolved: true)]);
-      expect(((idx['leaderboards'] as Map)['small-v1'] as Map)['teams'], isEmpty);
+      expect(
+        ((idx['leaderboards'] as Map)['small-v1'] as Map)['teams'],
+        isEmpty,
+      );
       final listed = (idx['games'] as List).single as Map;
       expect(listed['unranked'], isTrue);
       expect(listed['inScope'], isFalse);

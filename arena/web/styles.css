@@ -183,4 +183,13 @@ pre {
 .cost-chart .pt-label { fill: var(--text); }
 .cost-chart .pt { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
 .cost-chart .pt.on { fill: var(--accent); stroke: var(--accent); }
+.cost-chart .leader { stroke: var(--muted); stroke-width: 1; }
 .cost-chart .frontier { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.cost-chart .trend { stroke: var(--muted); stroke-width: 1; opacity: .6; }
+.cost-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.cost-row .cost-chart { flex: 1 1 420px; min-width: 0; }
+.value-table { flex: 0 1 300px; }
+.value-table table { width: 100%; font-size: .85rem; }
+.value-table td, .value-table th { padding: .3rem .5rem; }
+.value-table th.group { text-align: left; font-weight: 600; background: var(--bg); }
+.value-table .num { text-align: right; white-space: nowrap; }

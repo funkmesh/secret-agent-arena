@@ -11,6 +11,12 @@
 //            directories are copied to data/positions/<runId>.json.
 // --web      Where the UI lives (default arena/web).
 // --notice   Optional banner text shown on every page (e.g. "Demo data").
+// --trace-base  Absolute https URL that full traces are loaded from, ending in
+//            `/` (e.g. the storage account's `.../data/traces/`). The page
+//            then fetches `<base><id>.json` instead of `data/traces/<id>.json`,
+//            and the page's Content-Security-Policy allows that origin. Used by
+//            deploy.sh so the Static Web App need not hold the traces. Default:
+//            traces load from the same site, as before.
 // --include-unranked  Also RATE games involving unranked configs (test bots,
 //            `local:` endpoints with no declared build). Demos and
 //            development only.
@@ -44,6 +50,17 @@ void main(List<String> args) {
     exit(2);
   }
   final webDir = Directory(opts['web'] ?? 'arena/web');
+  final traceBase = opts['trace-base'];
+  Uri? traceOrigin;
+  if (traceBase != null) {
+    final u = Uri.tryParse(traceBase);
+    if (u == null || u.scheme != 'https' || u.host.isEmpty || !traceBase.endsWith('/') ||
+        u.hasQuery || u.hasFragment) {
+      stderr.writeln('--trace-base must be an https URL ending in "/": $traceBase');
+      exit(2);
+    }
+    traceOrigin = Uri(scheme: u.scheme, host: u.host, port: u.hasPort ? u.port : null);
+  }
 
   final out = Directory(outDir);
   if (webDir.existsSync()) {
@@ -52,6 +69,19 @@ void main(List<String> args) {
       final target = File('${out.path}/$rel');
       target.parent.createSync(recursive: true);
       f.copySync(target.path);
+    }
+    // The page's CSP only lets it fetch from its own origin. Traces served from
+    // elsewhere need that one origin added for fetch() (connect-src), nothing more.
+    if (traceOrigin != null) {
+      final page = File('${out.path}/index.html');
+      const anchor = "default-src 'self';";
+      final html = page.existsSync() ? page.readAsStringSync() : '';
+      if (!html.contains(anchor)) {
+        stderr.writeln('--trace-base: index.html has no "$anchor" CSP to extend');
+        exit(2);
+      }
+      page.writeAsStringSync(html.replaceFirst(
+          anchor, "$anchor connect-src 'self' $traceOrigin;"));
     }
   } else {
     stderr.writeln('warning: no web UI found at ${webDir.path}; writing data only');
@@ -147,7 +177,8 @@ void main(List<String> args) {
     includeUnranked: opts.containsKey('include-unranked'),
     positionRuns: positionRuns,
   );
-  File('${out.path}/data/index.json').writeAsStringSync(jsonEncode(index.json));
+  File('${out.path}/data/index.json').writeAsStringSync(
+      jsonEncode({...index.json, 'traceBase': ?traceBase}));
 
   if (duplicates > 0) {
     stderr.writeln('warning: $duplicates record(s) reused a game id that was '

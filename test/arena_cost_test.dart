@@ -86,6 +86,9 @@ void main() {
     expect(priceFor('openai', 'gpt-6.3-astra')!.outputPerMTok, 40);
     expect(priceFor('openai', 'gpt-6.3-astra')!.verified, isFalse);
     expect(priceFor('google', 'gemini-4-argon')!.cost(1000000, 1000000), 12);
+    expect(priceFor('openaiCompatible', 'qwen/qwen3.6-27b')!.outputPerMTok, 3.20);
+    expect(priceFor('openaiCompatible', 'local/gemma-4-31b-mlx')!.verified, isFalse);
+    expect(priceFor('openaiCompatible', 'some/unknown-local'), isNull);
     expect(priceFor('openai', 'no-such-model'), isNull);
     expect(priceFor('bot', 'bot:careful'), isNull);
     expect(priceFor(null, 'claude-opus-5'), isNull);

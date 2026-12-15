@@ -282,13 +282,33 @@ const List<ProviderSpec> kProviders = [
     docs:
         'https://platform.stepfun.com/docs/api-reference/chat/chat-completion-create',
   ),
+  // OpenRouter (checked against its docs and live /models data, 2026-12-15).
+  //  * One model id is served by many hosts: DeepSeek V4.1 Flash 1017 had 60
+  //    endpoints, at fp4, fp8 and unquantised, with output caps from 64k to
+  //    943k and a 25x spread in price. So every OpenRouter config names ONE
+  //    endpoint with `@via=<slug>` (the slug on the model's provider list,
+  //    e.g. `moonshotai/mxfp4`). It is sent as `provider.order` with
+  //    fallbacks off, and it is part of the fingerprint: the same model
+  //    through two endpoints is two configs.
+  //  * An effort is required. The API default differs by model (`max` on
+  //    GLM 5.3 Flash, Kimi K3.1 Pro and MiniMax M3.1 Flash; `high` on
+  //    DeepSeek), so an unsent effort would put different play under one
+  //    label. Sent as top-level `reasoning_effort`, which the Chat Completions
+  //    reference defines as the same as `reasoning.effort`.
+  //  * Reasoning text comes back in `message.reasoning` (read as a fallback
+  //    for `reasoning_content`). Out of credits is HTTP 402.
+  //  * 128k like every other hosted team; reasoning counts against it.
   ProviderSpec(
     id: 'openrouter',
     name: 'OpenRouter',
     region: 'aggregator',
     baseUrl: 'https://openrouter.ai/api/v1',
     keyEnv: 'OPENROUTER_API_KEY',
-    docs: 'https://openrouter.ai/docs/use-cases/reasoning-tokens',
+    effortValues: [
+      'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', //
+    ],
+    defaultMaxTokens: 128000,
+    docs: 'https://openrouter.ai/docs/features/provider-routing',
   ),
   ProviderSpec(
     id: 'together',
@@ -319,6 +339,13 @@ const List<ProviderSpec> kProviders = [
 
 /// Model ids: see [registryConfig] for why this is strict.
 final RegExp kSafeModelId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._/:-]{0,99}$');
+
+/// The provider whose configs must name one upstream endpoint (`@via=`).
+const String kOpenRouterProviderId = 'openrouter';
+
+/// An OpenRouter endpoint slug: `provider[/variant][/region][/tier]`, lower
+/// case, e.g. `deepinfra/fp8` or `fireworks/us/spot`.
+final RegExp kUpstreamSlug = RegExp(r'^[a-z0-9][a-z0-9._-]{0,39}(/[a-z0-9._-]{1,40}){0,3}$');
 
 /// The only output-token limits a registry spec may ask for.
 const List<int> kTokenLimits = [
@@ -357,9 +384,17 @@ EvalConfig? registryConfig(String spec) {
         'model ids may use letters, digits and . _ / : - only (max 100)');
   }
   String? effort;
+  String? upstream;
   var maxTokens = provider.defaultMaxTokens;
   for (final flag in parts.skip(1)) {
-    if (flag.startsWith('tok')) {
+    if (flag.startsWith('via=') && provider.id == kOpenRouterProviderId) {
+      final slug = flag.substring(4);
+      if (!kUpstreamSlug.hasMatch(slug)) {
+        throw const FormatException('@via= takes an OpenRouter endpoint slug '
+            'such as deepinfra/fp8 (lower case, at most four parts)');
+      }
+      upstream = slug;
+    } else if (flag.startsWith('tok')) {
       // The token limit is part of a config's fingerprint, so a free choice of
       // N would let one model mint unlimited leaderboard rows and keep the
       // luckiest. Only a fixed ladder of values is accepted.
@@ -377,6 +412,17 @@ EvalConfig? registryConfig(String spec) {
       throw FormatException('unknown @flag for '
           '${provider.name}'
           '${provider.effortParam == null ? ' (it has no effort setting)' : ' (effort: ${provider.effortValues.join(', ')})'}');
+    }
+  }
+
+  if (provider.id == kOpenRouterProviderId) {
+    if (upstream == null) {
+      throw const FormatException('OpenRouter teams must name one endpoint: '
+          'add @via=<endpoint slug>, e.g. @via=deepinfra/fp8');
+    }
+    if (effort == null) {
+      throw FormatException('OpenRouter teams must name an effort '
+          '(${provider.effortValues.join(', ')}): the default differs by model');
     }
   }
 
@@ -426,7 +472,8 @@ EvalConfig? registryConfig(String spec) {
   }
   return EvalConfig(
     id: spec,
-    label: '$model${effort != null ? ' · $effort' : ''}',
+    label: '$model${effort != null ? ' · $effort' : ''}'
+        '${upstream != null ? ' via $upstream' : ''}',
     model: model,
     effortTier: effort ?? 'default',
     effortParam: null,
@@ -439,14 +486,24 @@ EvalConfig? registryConfig(String spec) {
     baseUrl: provider.baseUrl,
     reasoningEffort: effort,
     providerId: provider.id,
+    upstream: upstream,
   );
 }
 
 /// The always-sent body for a registry config: the provider's extras, its
 /// effort field, and — when the provider does not call it `max_tokens` — the
-/// output-token limit under the right name.
+/// output-token limit under the right name. An aggregator config is pinned
+/// to its one upstream endpoint, with no fallback to another host; and
+/// `require_parameters` makes the endpoint refuse, rather than ignore, a
+/// field it does not support (the effort, above all).
 Map<String, dynamic> registryExtraBody(ProviderSpec p, EvalConfig c) => {
       ...p.extraBody,
+      if (c.upstream != null)
+        'provider': {
+          'order': [c.upstream],
+          'allow_fallbacks': false,
+          'require_parameters': true,
+        },
       if (c.reasoningEffort != null && p.effortParam != null)
         p.effortParam!: c.reasoningEffort,
       if (p.maxTokensParam != 'max_tokens') p.maxTokensParam: c.maxTokens,

@@ -452,6 +452,70 @@ Things to know:
   stops scheduling games, as it does for an exhausted Anthropic quota. The
   remaining games are counted as `skipped`, not voided.
 
+## Playing open-weight models (OpenRouter)
+
+Open-weight models play through OpenRouter as
+`openrouter:<model>@<effort>@via=<endpoint>`, with the key read from
+`OPENROUTER_API_KEY`. The provider is **not yet verified**: no game has been
+played through it.
+
+**Every team names one endpoint.** OpenRouter serves one model id from many
+hosts. On 2026-12-15 DeepSeek V4.1 Flash 1017 had 60 endpoints, at fp4, fp8
+and full precision, with output caps from 64k to 943k and a 25x spread in
+price. Unpinned, the calls in one game could reach different builds. `@via=`
+takes the endpoint slug from the model's provider list (lower case, for
+example `moonshotai/mxfp4` or `deepinfra/fp8`). It is sent as
+`provider: {order: [slug], allow_fallbacks: false, require_parameters: true}`,
+so a busy endpoint fails the call instead of moving it to another host, and
+an endpoint refuses a field it cannot honour instead of ignoring it. The
+endpoint is part of the team's identity: one model through two endpoints is
+two teams. **The effort is required too**, because the API default differs by
+model (`max` on GLM, Kimi and MiniMax; `high` on DeepSeek).
+
+**The roster priced so far.** These are the most-used open-weight models on
+OpenRouter in the week to 2026-12-15 (by its weekly token ranking, open-weight
+as flagged by its own API), each on its maker's own endpoint where there is
+one. Prices are USD per million tokens, input / output, from OpenRouter's
+endpoint list and Azure's retail price API (Global Standard, East US 2), both
+read on 2026-12-15.
+
+| Spec | OpenRouter | Azure Foundry | Efforts |
+|---|---|---|---|
+| `openrouter:deepseek/deepseek-v4.1-flash-1017@high@via=together` | 0.30 / 1.20 | 0.30 / 1.20 | none low high max |
+| `openrouter:deepseek/deepseek-v4-pro-0813@high@via=deepseek` | 0.66 / 1.98 | 1.74 / 3.48 (V4 Pro, older snapshot) | none low high max |
+| `openrouter:z-ai/glm-5.3-flash@high@via=z-ai/fp8` | 0.15 / 0.50 | 0.15 / 0.50 (via Baseten) | low high max |
+| `openrouter:z-ai/glm-5.4@high@via=z-ai/fp8` | 1.40 / 4.40 | not offered | low high max |
+| `openrouter:moonshotai/kimi-k3.1-pro@high@via=moonshotai/mxfp4` | 2.00 / 10.00 | 2.30 / 11.50 | none low high max |
+| `openrouter:minimax/minimax-m3.1-flash@high@via=minimax` | 0.075 / 0.30 | not offered | low … max |
+| `openrouter:qwen/qwen4-35b-a3b@high@via=alibaba` | 0.06 / 0.36 | not offered | none low high xhigh |
+| `openrouter:nvidia/nemotron-3-ultra-550b-a55b@high@via=baseten/fp4` | 0.60 / 2.40 | 0.66 / 2.64 (via Fireworks, US data zone) | none medium high |
+| `openrouter:openai/gpt-oss-120b@high@via=nebius/fp4@tok64000` | 0.15 / 0.60 | 0.15 / 0.60 | low medium high |
+
+Azure is never cheaper than the matching OpenRouter endpoint, and it lacks
+three of the nine models, so the arena plays these through OpenRouter. gpt-oss
+needs `@tok64000` because that endpoint caps output at 117,964 tokens. A model
+or endpoint missing from `prices.dart` plays but shows no cost.
+
+**1. Add the key (once).**
+
+    gh secret set OPENROUTER_API_KEY
+
+**2. Smoke test: 2 games, under 5 cents of OpenRouter credit** (Haiku's side
+is a few cents more). GLM 5.3 Flash is the cheapest model above that thinks
+at every effort:
+
+    gh workflow run eval.yml --ref main -f arena="--set small-v2 \
+      --teams openrouter:z-ai/glm-5.3-flash@high@via=z-ai/fp8 \
+      --versus haiku-medium --max-boards 1 --concurrency 2 \
+      --run-id v2-openrouter-smoke-1"
+
+Pass means `run.json` shows `rated: 2, voided: 0`, every call has token
+counts, and the `thinking` field is non-empty (OpenRouter returns the model's
+own reasoning in `message.reasoning`, so fidelity should be `full`; the
+registry still says `full` by default and the smoke run is what confirms it).
+Then set `verified: true` on the `openrouter` entry and update the test that
+pins the verified list.
+
 ## Cost: the prompt cache and discounted tiers
 
 Neither changes a prompt, a model setting or a rating. They change the bill,

@@ -42,6 +42,9 @@ Map<String, dynamic> configIdentity(EvalConfig c) {
     // Only present for a self-hosted config, so every fingerprint published
     // before self-hosted builds existed is unchanged.
     if (c.selfHostedBuild != null) 'build': c.selfHostedBuild!.identity(),
+    // Only present for an aggregator config pinned to one upstream host, so
+    // no fingerprint published before pinning existed moves.
+    if (c.upstream != null) 'upstream': c.upstream,
   };
 }
 

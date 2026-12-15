@@ -217,6 +217,67 @@ void main() {
     });
   });
 
+  group('OpenRouter', () {
+    test('a spec names one endpoint, and the endpoint is part of identity',
+        () {
+      final a = registryConfig(
+          'openrouter:z-ai/glm-5.3-flash@high@via=z-ai/fp8')!;
+      final b = registryConfig(
+          'openrouter:z-ai/glm-5.3-flash@high@via=deepinfra/fp4')!;
+      expect(a.baseUrl, 'https://openrouter.ai/api/v1');
+      expect(a.upstream, 'z-ai/fp8');
+      expect(a.maxTokens, 128000);
+      expect(a.label, 'z-ai/glm-5.3-flash · high via z-ai/fp8');
+      expect(configIdentity(a)['upstream'], 'z-ai/fp8');
+      expect(configFingerprint(a), isNot(configFingerprint(b)));
+      expect(isRanked(a), isTrue);
+    });
+
+    test('flag order does not matter', () {
+      expect(
+          configFingerprint(registryConfig(
+              'openrouter:minimax/minimax-m3.1-flash@via=minimax@low')!),
+          configFingerprint(registryConfig(
+              'openrouter:minimax/minimax-m3.1-flash@low@via=minimax')!));
+    });
+
+    test('an unpinned or effortless spec is refused, not routed freely', () {
+      expect(() => registryConfig('openrouter:z-ai/glm-5.3-flash@high'),
+          throwsFormatException);
+      expect(() => registryConfig('openrouter:z-ai/glm-5.3-flash@via=z-ai/fp8'),
+          throwsFormatException);
+      for (final bad in ['Z-AI/FP8', 'a/b/c/d/e', '/fp8', 'z-ai fp8', '']) {
+        expect(
+            () => registryConfig('openrouter:z-ai/glm-5.3-flash@high@via=$bad'),
+            throwsFormatException,
+            reason: bad);
+      }
+    });
+
+    test('@via= belongs to OpenRouter only', () {
+      expect(() => registryConfig('deepseek:deepseek-v4-pro@high@via=deepseek'),
+          throwsFormatException);
+    });
+
+    test('configs without an upstream keep their published fingerprints', () {
+      final c = registryConfig('google:gemini-4-neon@high')!;
+      expect(configIdentity(c).containsKey('upstream'), isFalse);
+    });
+
+    test('priced per endpoint; no endpoint, no price', () {
+      expect(
+          priceFor('openrouter', 'moonshotai/kimi-k3.1-pro',
+                  upstream: 'moonshotai/mxfp4')!
+              .outputPerMTok,
+          10);
+      expect(priceFor('openrouter', 'moonshotai/kimi-k3.1-pro'), isNull);
+      expect(
+          priceFor('openrouter', 'moonshotai/kimi-k3.1-pro',
+              upstream: 'wafer/us'),
+          isNull);
+    });
+  });
+
   group('identity and ranking', () {
     test('one model id on two hosts is two configs', () {
       final a = registryConfig('deepseek:deepseek-v4-pro')!;
@@ -290,6 +351,21 @@ void main() {
       expect((await sentBody('minimax:some-model'))['reasoning_split'], isTrue);
       expect((await sentBody('stepfun:some-model'))['reasoning_format'],
           'deepseek-style');
+    });
+
+    test('OpenRouter: pinned to one endpoint, no fallback, effort sent',
+        () async {
+      final body = await sentBody(
+          'openrouter:moonshotai/kimi-k3.1-pro@high@via=moonshotai/mxfp4');
+      expect(body['model'], 'moonshotai/kimi-k3.1-pro');
+      expect(body['provider'], {
+        'order': ['moonshotai/mxfp4'],
+        'allow_fallbacks': false,
+        'require_parameters': true,
+      });
+      expect(body['reasoning_effort'], 'high');
+      expect(body['max_tokens'], 128000);
+      expect(body.containsKey('response_format'), isFalse);
     });
 
     test('harness policy still holds: no schema, no temperature', () async {

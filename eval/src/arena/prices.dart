@@ -13,7 +13,7 @@
 import '../eval_config.dart';
 
 /// The date the table below was last reviewed.
-const String kPricesAsOf = '2026-12-13';
+const String kPricesAsOf = '2026-12-15';
 
 class ModelPrice {
   /// USD per million tokens.
@@ -45,10 +45,34 @@ const Map<String, ModelPrice> _registryPrices = {
   'google|gemini-4-neon': ModelPrice(3, 15, verified: false),
 };
 
+/// OpenRouter prices are per ENDPOINT, keyed `openrouter|model|endpoint`: one
+/// model costs up to 25 times more on one host than another, and a config is
+/// pinned to one (see providers.dart). Taken from OpenRouter's own
+/// `/api/v1/models/<id>/endpoints` on 2026-12-15, so they count as verified.
+/// The endpoints are the most-used open-weight models of that week, each on
+/// its maker's own endpoint where OpenRouter has one.
+const Map<String, ModelPrice> _openRouterPrices = {
+  // No DeepSeek endpoint for this model; Together charges what Azure does.
+  'deepseek/deepseek-v4.1-flash-1017|together': ModelPrice(0.30, 1.20),
+  'deepseek/deepseek-v4-pro-0813|deepseek': ModelPrice(0.66, 1.98),
+  'z-ai/glm-5.3-flash|z-ai/fp8': ModelPrice(0.15, 0.50),
+  'z-ai/glm-5.4|z-ai/fp8': ModelPrice(1.40, 4.40),
+  'moonshotai/kimi-k3.1-pro|moonshotai/mxfp4': ModelPrice(2, 10),
+  'minimax/minimax-m3.1-flash|minimax': ModelPrice(0.075, 0.30),
+  'qwen/qwen4-35b-a3b|alibaba': ModelPrice(0.06, 0.36),
+  'nvidia/nemotron-3-ultra-550b-a55b|baseten/fp4': ModelPrice(0.60, 2.40),
+  // Output cap 117,964 at this endpoint: play it at @tok64000.
+  'openai/gpt-oss-120b|nebius/fp4': ModelPrice(0.15, 0.60),
+};
+
 /// The list price of [model] at [provider] (`anthropic`, `openai`, `google`,
-/// …), or null when it is not known.
-ModelPrice? priceFor(String? provider, String? model) {
+/// …), or null when it is not known. An OpenRouter config is priced at the
+/// [upstream] endpoint it is pinned to, and has no price without one.
+ModelPrice? priceFor(String? provider, String? model, {String? upstream}) {
   if (provider == null || model == null) return null;
+  if (provider == 'openrouter') {
+    return upstream == null ? null : _openRouterPrices['$model|$upstream'];
+  }
   if (provider == 'anthropic') {
     for (final c in [...kDefaultConfigs, ...kCurrentGenConfigs]) {
       if (c.model == model) {

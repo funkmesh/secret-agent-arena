@@ -66,11 +66,25 @@ const Map<String, ModelPrice> _openRouterPrices = {
   'openai/gpt-oss-120b': ModelPrice(0.09, 0.36, verified: false),
 };
 
+/// Open-weight models played locally (`openaiCompatible`, LM Studio) cost
+/// nothing per call. So the site can still compare them, each is priced as an
+/// estimate at its OpenRouter model-level price (as above, read 2026-12-15),
+/// keyed by the local model id. Unverified, so the site marks it with ~.
+const Map<String, ModelPrice> _localOpenRouterEstimates = {
+  // openai/gpt-oss-20b on OpenRouter
+  'openai/gpt-oss-20b': ModelPrice(0.03, 0.13, verified: false),
+  // google/gemma-4-31b-it on OpenRouter
+  'local/gemma-4-31b-mlx': ModelPrice(0.20, 0.40, verified: false),
+  // qwen/qwen3.6-27b on OpenRouter
+  'qwen/qwen3.6-27b': ModelPrice(0.32, 3.20, verified: false),
+};
+
 /// The list price of [model] at [provider] (`anthropic`, `openai`, `google`,
 /// …), or null when it is not known.
 ModelPrice? priceFor(String? provider, String? model) {
   if (provider == null || model == null) return null;
   if (provider == 'openrouter') return _openRouterPrices[model];
+  if (provider == 'openaiCompatible') return _localOpenRouterEstimates[model];
   if (provider == 'anthropic') {
     for (final c in [...kDefaultConfigs, ...kCurrentGenConfigs]) {
       if (c.model == model) {

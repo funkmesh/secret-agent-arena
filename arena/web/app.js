@@ -119,7 +119,7 @@ function leaderboardTable(board) {
           h('td', { class: 'num' }, `${t.boardsPlayed}/${board.boards}`))))));
 }
 
-const COST_TITLE = 'Both roles, input and output tokens, at list prices. ~ marks a price taken from a third-party page. — means a price or a token count is missing.';
+const COST_TITLE = 'Both roles, input and output tokens, at list prices. ~ marks a price taken from a third-party page; open models run locally are priced as an estimate at their OpenRouter price. — means a price or a token count is missing.';
 
 /** Elo against list-price cost per game (log scale), with the cost frontier. */
 function costChart(board) {
@@ -215,7 +215,7 @@ SAA.views.leaderboard = (params) => {
           costChart(board),
           h('p', { class: 'muted small' },
             'Each point is a team, numbered by its rank above. Filled points are on the cost frontier: no other team is rated at least as high for less. ',
-            `Cost is both roles’ tokens at list prices as of ${idx.pricesAsOf}; ~ in the table marks a price taken from a third-party page.`)),
+            `Cost is both roles’ tokens at list prices as of ${idx.pricesAsOf}; ~ in the table marks a price taken from a third-party page; open models run locally are estimated at their OpenRouter price.`)),
         h('h2', null, 'Head to head'),
         headToHead(board),
       ];

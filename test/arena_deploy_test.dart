@@ -44,10 +44,29 @@ case "$1 $2 ${3:-}" in
     cp -R "$(get --source)/." "$store.uploaded/" ;;
   "storage account show")
     echo "https://fake.example/" ;;
+  "staticwebapp secrets list")
+    echo "fake-swa-token" ;;
+  "staticwebapp show")
+    echo "fake-swa.example" ;;
   *)
     echo "fake az: unexpected call: $*" >&2
     exit 9 ;;
 esac
+''';
+
+// A stand-in for `npx @azure/static-web-apps-cli deploy DIR`: copies DIR to
+// FAKE_SWA_OUT and notes whether storage had already been written.
+const _fakeNpx = r'''#!/usr/bin/env bash
+set -euo pipefail
+for a in "$@"; do
+  if [[ -d "$a" ]]; then
+    [[ -d "${FAKE_AZ_STORE:?}.uploaded" ]] && touch "${FAKE_SWA_OUT:?}.storage-first"
+    mkdir -p "$FAKE_SWA_OUT" && cp -R "$a/." "$FAKE_SWA_OUT/"
+    exit 0
+  fi
+done
+echo "fake npx: no directory given: $*" >&2
+exit 9
 ''';
 
 Future<Map<String, dynamic>> _game(String id, int seed) async {
@@ -100,7 +119,8 @@ void main() {
     File('${tmp.path}/bin/az')
       ..createSync(recursive: true)
       ..writeAsStringSync(_fakeAz);
-    Process.runSync('chmod', ['+x', '${tmp.path}/bin/az']);
+    File('${tmp.path}/bin/npx').writeAsStringSync(_fakeNpx);
+    Process.runSync('chmod', ['+x', '${tmp.path}/bin/az', '${tmp.path}/bin/npx']);
     void put(String path, Object json) => File(path)
       ..createSync(recursive: true)
       ..writeAsStringSync(jsonEncode(json));
@@ -113,7 +133,7 @@ void main() {
   });
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  ProcessResult deploy({String? overcount}) => Process.runSync(
+  ProcessResult deploy({String? overcount, String swa = ''}) => Process.runSync(
         'bash',
         ['arena/deploy.sh', incoming, 'A notice'],
         environment: {
@@ -123,8 +143,11 @@ void main() {
           'ARENA_PUBLISHED_DIR': '${tmp.path}/build/published',
           'FAKE_AZ_STORE': store,
           'FAKE_AZ_OVERCOUNT': ?overcount,
-          // Never a real Static Web App, whatever the caller's shell has set.
-          'ARENA_SWA_NAME': '',
+          // Never a real Static Web App, whatever the caller's shell has set:
+          // `npx` and `az` are the stand-ins above.
+          'ARENA_SWA_NAME': swa,
+          'ARENA_TRACE_BASE': '',
+          'FAKE_SWA_OUT': '${tmp.path}/swa',
         },
       );
 
@@ -166,5 +189,35 @@ void main() {
     expect(r.exitCode, 1);
     expect(r.stderr, contains('2 position run(s) are published but only 1 were fetched'));
     expect(Directory('$store.uploaded').existsSync(), isFalse);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('without a Static Web App, traces load from the same site', () {
+    final r = deploy();
+    expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+    final index = jsonDecode(File('$store.uploaded/data/index.json').readAsStringSync()) as Map;
+    expect(index.containsKey('traceBase'), isFalse);
+    expect(File('$store.uploaded/index.html').readAsStringSync(), isNot(contains('connect-src')));
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('with a Static Web App, traces stay in storage and load from there', () {
+    final r = deploy(swa: 'fake-swa');
+    expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+    final swaOut = '${tmp.path}/swa';
+    // Storage is written before the app, which then lists only games whose
+    // traces are already there.
+    expect(File('$swaOut.storage-first').existsSync(), isTrue);
+    expect(File('$store.uploaded/data/traces/new-game.json').existsSync(), isTrue);
+    // The app gets no traces at all, but keeps the index and the summaries.
+    expect(Directory('$swaOut/data/traces').existsSync(), isFalse);
+    expect(File('$swaOut/data/games/old-game.json').existsSync(), isTrue);
+    expect(File('$swaOut/data/games/new-game.json').existsSync(), isTrue);
+    // Both copies of the page fetch traces from the storage endpoint, and
+    // their CSP allows exactly that origin.
+    for (final dir in [swaOut, '$store.uploaded']) {
+      final index = jsonDecode(File('$dir/data/index.json').readAsStringSync()) as Map;
+      expect(index['traceBase'], 'https://fake.example/data/traces/');
+      expect(File('$dir/index.html').readAsStringSync(),
+          contains("default-src 'self'; connect-src 'self' https://fake.example;"));
+    }
   }, timeout: const Timeout(Duration(minutes: 4)));
 }

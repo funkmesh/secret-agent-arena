@@ -65,7 +65,7 @@
       btn.disabled = true;
       btn.textContent = 'Loading trace…';
       try {
-        state.trace ??= await getJson(`data/traces/${encodeURIComponent(game.gameId)}.json`);
+        state.trace ??= await getJson(`${SAA.site.traceBase || 'data/traces/'}${encodeURIComponent(game.gameId)}.json`);
         const full = state.trace.events.find((x) => x.seq === e.seq);
         traceBox.replaceChildren(...(full?.calls || []).map((c, n) => callBlock(c, n + 1, fidelity)));
         btn.remove();

@@ -19,10 +19,27 @@ downloads every published record from `$web/data/traces`, rebuilds the site from
 them plus the new run, and publishes to both. The Static Web App can be deleted
 and recreated from the records at any time; the records cannot.
 
-One limit to watch: the Free tier caps an app at **250 MB**, which is roughly
-2,000 games at ~14 MB per 112. When that gets close, serve `data/` from the
-storage account's HTTPS endpoint and keep only the shell in the app (it is
-44 KB), or put Azure Front Door in front of storage instead (~$35/month).
+The Free tier caps an app at **250 MB**, and full traces are ~90% of the
+bytes (1,924 games came to ~229 MB). So the Static Web App holds the page, the
+index and the per-game summaries (~10 KB a game, room for ~20,000 games), and
+each **trace loads from the storage account's own HTTPS endpoint**
+(`https://saarenad6a00ca417.z13.web.core.windows.net/data/traces/`). `deploy.sh`
+does this whenever `ARENA_SWA_NAME` is set: it writes storage first, then
+deploys the app without `data/traces`. `index.json` carries the trace URL as
+`traceBase`, and the page's CSP allows that one origin for `fetch`.
+
+That needs one CORS rule on the account's blob service, which the static
+website endpoint should honour (the data is public, so any origin may read it):
+
+```
+az storage cors add --account-name saarenad6a00ca417 --services b \
+    --methods GET HEAD OPTIONS --origins '*' --allowed-headers '*' \
+    --exposed-headers '*' --max-age 3600
+```
+
+Check it with `curl -sI -H 'Origin: https://secretagentarena.com'
+<trace url> | grep -i access-control-allow-origin`. Without the rule the
+leaderboard and game pages still work; only expanding a trace fails.
 
 The domain is registered through Azure (auto-renewing, WHOIS privacy on) and
 its DNS is an Azure DNS zone in the same resource group. Azure App Service

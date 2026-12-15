@@ -103,34 +103,26 @@ if [ "$FETCHED_RUNS" -ne "$POSITION_RUNS" ]; then
 fi
 echo "Already published: $POSITION_RUNS position-bank run(s)"
 
-# arena_site de-duplicates by game id, so re-publishing a run is harmless.
-if [ -n "$NOTICE" ]; then
-  dart run eval/bin/arena_site.dart --records "$EXISTING,$RECORDS" --out "$OUT" --notice "$NOTICE"
-else
-  dart run eval/bin/arena_site.dart --records "$EXISTING,$RECORDS" --out "$OUT"
-fi
+WEB_ENDPOINT=$(az storage account show -n "$ACCOUNT" \
+  --query primaryEndpoints.web -o tsv 2>/dev/null) \
+  || WEB_ENDPOINT="https://${ACCOUNT}.z13.web.core.windows.net/"
+WEB_ENDPOINT="${WEB_ENDPOINT%/}/"
 
-# The public face of the arena is an Azure Static Web App, because Azure
-# Storage serves a custom domain over plain HTTP only and Google sign-in needs
-# HTTPS. It is deployed FIRST, while $OUT still holds every game: a Static Web
-# App deployment replaces the whole app, so it must be given the complete site,
-# not the delta that the storage upload below sends.
-#
-# Storage remains the database of record. If the Static Web App is ever lost,
-# nothing is: the next deploy rebuilds it from the records in $web.
-if [ -n "${ARENA_SWA_NAME:-}" ]; then
-  SWA_TOKEN=$(az staticwebapp secrets list --name "$ARENA_SWA_NAME" \
-    --resource-group "${ARENA_RG:-secret-agent-arena-rg}" \
-    --query properties.apiKey --output tsv) \
-    || { echo "deploy: could not read the Static Web App deployment token." >&2; exit 1; }
-  # The token must not reach the log: swa echoes its arguments on failure.
-  npx -y @azure/static-web-apps-cli@latest deploy "$OUT" \
-    --deployment-token "$SWA_TOKEN" --env production >/dev/null 2>&1 \
-    || { echo "deploy: publishing to the Static Web App failed." >&2; exit 1; }
-  echo "Published: https://$(az staticwebapp show --name "$ARENA_SWA_NAME" \
-    --resource-group "${ARENA_RG:-secret-agent-arena-rg}" \
-    --query defaultHostname --output tsv)"
+# With a Static Web App, the site there does NOT hold the traces: they are
+# ~90% of the bytes and the Free plan caps an app at 250 MB (1,924 games were
+# ~229 MB). Pages load each trace from the storage account's own HTTPS
+# endpoint instead, which needs a CORS rule on the account's blob service
+# (GET/HEAD, any origin — the data is public). See arena/README.md.
+TRACE_BASE="${ARENA_TRACE_BASE:-}"
+if [ -z "$TRACE_BASE" ] && [ -n "${ARENA_SWA_NAME:-}" ]; then
+  TRACE_BASE="${WEB_ENDPOINT}data/traces/"
 fi
+SITE_ARGS=(--records "$EXISTING,$RECORDS" --out "$OUT")
+[ -n "$NOTICE" ] && SITE_ARGS+=(--notice "$NOTICE")
+[ -n "$TRACE_BASE" ] && SITE_ARGS+=(--trace-base "$TRACE_BASE")
+
+# arena_site de-duplicates by game id, so re-publishing a run is harmless.
+dart run eval/bin/arena_site.dart "${SITE_ARGS[@]}"
 
 # Traces are immutable and large (~100 KB each): the ones fetched above are
 # already on the site, byte for byte, so re-uploading them on every publish
@@ -149,7 +141,30 @@ az storage blob upload-batch \
   --destination '$web' --source "$OUT" \
   --overwrite --content-cache-control "no-cache" --output none
 
-WEB_ENDPOINT=$(az storage account show -n "$ACCOUNT" \
-  --query primaryEndpoints.web -o tsv 2>/dev/null) \
-  || WEB_ENDPOINT="https://${ACCOUNT}.z13.web.core.windows.net/"
 echo "Published: $WEB_ENDPOINT"
+
+# The public face of the arena is an Azure Static Web App, because Azure
+# Storage serves a custom domain over plain HTTP only and Google sign-in needs
+# HTTPS. It is deployed LAST, after storage holds every trace, because its
+# pages load traces from storage: deploying it first could list a game whose
+# trace is not there yet. A Static Web App deployment replaces the whole app,
+# so it gets the whole site except data/traces (the index and the per-game
+# summaries stay on it, so a storage outage costs only the trace view).
+#
+# Storage remains the database of record. If the Static Web App is ever lost,
+# nothing is: the next deploy rebuilds it from the records in $web.
+if [ -n "${ARENA_SWA_NAME:-}" ]; then
+  rm -rf "$OUT/data/traces"
+  SWA_TOKEN=$(az staticwebapp secrets list --name "$ARENA_SWA_NAME" \
+    --resource-group "${ARENA_RG:-secret-agent-arena-rg}" \
+    --query properties.apiKey --output tsv) \
+    || { echo "deploy: could not read the Static Web App deployment token." >&2; exit 1; }
+  # The token must not reach the log: swa echoes its arguments on failure.
+  npx -y @azure/static-web-apps-cli@latest deploy "$OUT" \
+    --deployment-token "$SWA_TOKEN" --env production >/dev/null 2>&1 \
+    || { echo "deploy: publishing to the Static Web App failed." >&2; exit 1; }
+  echo "Published: https://$(az staticwebapp show --name "$ARENA_SWA_NAME" \
+    --resource-group "${ARENA_RG:-secret-agent-arena-rg}" \
+    --query defaultHostname --output tsv)"
+fi
+

@@ -204,10 +204,9 @@ evidence for each change is in
 dart run eval/bin/arena_run.dart --set small-v2 --teams bot:careful,bot:p50
 ```
 
-**The v2 wording is signed off (2026-12-12) but not frozen yet.** `harness_v2.dart`
-may still be re-pinned while no rated v2 game is published. Publishing the first
-one freezes it: after that, a wording change is harness v3. The current
-fingerprint is `ea0799a3…`.
+**The v2 wording is frozen.** The first rated v2 games were published on
+2026-12-15 (1,006 rated games under fingerprint `ea0799a3…`), so a wording
+change to `harness_v2.dart` is now harness v3.
 Four smoke runs have been played, all under earlier wordings, and deliberately
 not published:
 

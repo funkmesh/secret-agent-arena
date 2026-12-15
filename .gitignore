@@ -60,3 +60,5 @@ eval/runs.log
 .claude/*
 !.claude/launch.json
 !.claude/settings.json
+
+.openrouter-pkce

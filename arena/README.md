@@ -455,46 +455,45 @@ Things to know:
 ## Playing open-weight models (OpenRouter)
 
 Open-weight models play through OpenRouter as
-`openrouter:<model>@<effort>@via=<endpoint>`, with the key read from
-`OPENROUTER_API_KEY`. The provider is **not yet verified**: no game has been
-played through it.
+`openrouter:<model>@<effort>`, with the key read from `OPENROUTER_API_KEY`.
+The provider is **not yet verified**: no game has been played through it.
 
-**Every team names one endpoint.** OpenRouter serves one model id from many
-hosts. On 2026-12-15 DeepSeek V4.1 Flash 1017 had 60 endpoints, at fp4, fp8
-and full precision, with output caps from 64k to 943k and a 25x spread in
-price. Unpinned, the calls in one game could reach different builds. `@via=`
-takes the endpoint slug from the model's provider list (lower case, for
-example `moonshotai/mxfp4` or `deepinfra/fp8`). It is sent as
-`provider: {order: [slug], allow_fallbacks: false, require_parameters: true}`,
-so a busy endpoint fails the call instead of moving it to another host, and
-an endpoint refuses a field it cannot honour instead of ignoring it. The
-endpoint is part of the team's identity: one model through two endpoints is
-two teams. **The effort is required too**, because the API default differs by
+**A team is the model and its effort, whatever host serves it.** OpenRouter
+serves one model id from many hosts. On 2026-12-15 DeepSeek V4.1 Flash 1017
+had 60 endpoints, at fp4, fp8 and full precision, at prices up to 25x apart.
+The arena accepts those build differences rather than pinning a host:
+OpenRouter's default routing picks the host per call, favouring cheaper ones,
+and the host is not part of the team's identity. One team per host would
+multiply the games, and the cost, to measure small differences within one
+model version. Every request sends `provider: {require_parameters: true}`, so
+OpenRouter only routes to hosts that honour the effort instead of silently
+dropping it. **The effort is required**, because the API default differs by
 model (`max` on GLM, Kimi and MiniMax; `high` on DeepSeek).
 
 **The roster priced so far.** These are the most-used open-weight models on
 OpenRouter in the week to 2026-12-15 (by its weekly token ranking, open-weight
-as flagged by its own API), each on its maker's own endpoint where there is
-one. Prices are USD per million tokens, input / output, from OpenRouter's
-endpoint list and Azure's retail price API (Global Standard, East US 2), both
-read on 2026-12-15.
+as flagged by its own API). Prices are USD per million tokens, input / output,
+read on 2026-12-15. The OpenRouter column is the reference price the cost page
+uses: the maker's own endpoint where there is one. The host OpenRouter picks
+may charge less, so costs are marked as estimates. The Azure column is from
+Azure's retail price API (Global Standard, East US 2).
 
 | Spec | OpenRouter | Azure Foundry | Efforts |
 |---|---|---|---|
-| `openrouter:deepseek/deepseek-v4.1-flash-1017@high@via=together` | 0.30 / 1.20 | 0.30 / 1.20 | none low high max |
-| `openrouter:deepseek/deepseek-v4-pro-0813@high@via=deepseek` | 0.66 / 1.98 | 1.74 / 3.48 (V4 Pro, older snapshot) | none low high max |
-| `openrouter:z-ai/glm-5.3-flash@high@via=z-ai/fp8` | 0.15 / 0.50 | 0.15 / 0.50 (via Baseten) | low high max |
-| `openrouter:z-ai/glm-5.4@high@via=z-ai/fp8` | 1.40 / 4.40 | not offered | low high max |
-| `openrouter:moonshotai/kimi-k3.1-pro@high@via=moonshotai/mxfp4` | 2.00 / 10.00 | 2.30 / 11.50 | none low high max |
-| `openrouter:minimax/minimax-m3.1-flash@high@via=minimax` | 0.075 / 0.30 | not offered | low … max |
-| `openrouter:qwen/qwen4-35b-a3b@high@via=alibaba` | 0.06 / 0.36 | not offered | none low high xhigh |
-| `openrouter:nvidia/nemotron-3-ultra-550b-a55b@high@via=baseten/fp4` | 0.60 / 2.40 | 0.66 / 2.64 (via Fireworks, US data zone) | none medium high |
-| `openrouter:openai/gpt-oss-120b@high@via=nebius/fp4@tok64000` | 0.15 / 0.60 | 0.15 / 0.60 | low medium high |
+| `openrouter:deepseek/deepseek-v4.1-flash-1017@high` | 0.30 / 1.20 | 0.30 / 1.20 | none low high max |
+| `openrouter:deepseek/deepseek-v4-pro-0813@high` | 0.66 / 1.98 | 1.74 / 3.48 (V4 Pro, older snapshot) | none low high max |
+| `openrouter:z-ai/glm-5.3-flash@high` | 0.15 / 0.50 | 0.15 / 0.50 (via Baseten) | low high max |
+| `openrouter:z-ai/glm-5.4@high` | 1.40 / 4.40 | not offered | low high max |
+| `openrouter:moonshotai/kimi-k3.1-pro@high` | 2.00 / 10.00 | 2.30 / 11.50 | none low high max |
+| `openrouter:minimax/minimax-m3.1-flash@high` | 0.075 / 0.30 | not offered | low … max |
+| `openrouter:qwen/qwen4-35b-a3b@high` | 0.06 / 0.36 | not offered | none low high xhigh |
+| `openrouter:nvidia/nemotron-3-ultra-550b-a55b@high` | 0.60 / 2.40 | 0.66 / 2.64 (via Fireworks, US data zone) | none medium high |
+| `openrouter:openai/gpt-oss-120b@high@tok64000` | 0.15 / 0.60 | 0.15 / 0.60 | low medium high |
 
-Azure is never cheaper than the matching OpenRouter endpoint, and it lacks
-three of the nine models, so the arena plays these through OpenRouter. gpt-oss
-needs `@tok64000` because that endpoint caps output at 117,964 tokens. A model
-or endpoint missing from `prices.dart` plays but shows no cost.
+Azure is never cheaper than OpenRouter, and it lacks three of the nine
+models, so the arena plays these through OpenRouter. gpt-oss plays at
+`@tok64000` because several of its hosts cap output below 128k. A model
+missing from `prices.dart` plays but shows no cost.
 
 **1. Add the key (once).**
 
@@ -505,7 +504,7 @@ is a few cents more). GLM 5.3 Flash is the cheapest model above that thinks
 at every effort:
 
     gh workflow run eval.yml --ref main -f arena="--set small-v2 \
-      --teams openrouter:z-ai/glm-5.3-flash@high@via=z-ai/fp8 \
+      --teams openrouter:z-ai/glm-5.3-flash@high \
       --versus haiku-medium --max-boards 1 --concurrency 2 \
       --run-id v2-openrouter-smoke-1"
 

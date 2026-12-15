@@ -196,6 +196,7 @@ jobs:
           # empty string, and arena_run then refuses to start the run.
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           MODELS: ${{ inputs.models }}
           MAX_BOARDS: ${{ inputs.max_boards }}
           ORIENTATIONS: ${{ inputs.orientations }}

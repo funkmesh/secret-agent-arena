@@ -110,6 +110,13 @@ class EvalConfig {
   /// part of the arena fingerprint and the config may be rated.
   final SelfHostedBuild? selfHostedBuild;
 
+  /// For an aggregator (OpenRouter), the ONE upstream endpoint every call is
+  /// pinned to, e.g. `moonshotai/mxfp4`. One model id is served by dozens of
+  /// hosts at different precisions and output caps; without a pin, calls in a
+  /// single game could reach different builds. Part of the fingerprint when
+  /// set. Null for every other config.
+  final String? upstream;
+
   const EvalConfig({
     required this.id,
     required this.label,
@@ -127,6 +134,7 @@ class EvalConfig {
     this.noSchema = false,
     this.providerId,
     this.selfHostedBuild,
+    this.upstream,
   });
 
   /// A one-line description of how effort is applied, for the report legend.
@@ -184,6 +192,7 @@ class EvalConfig {
         if (reasoningEffort != null) 'reasoningEffort': reasoningEffort,
         if (noSchema) 'noSchema': true,
         if (providerId != null) 'providerId': providerId,
+        if (upstream != null) 'upstream': upstream,
         if (selfHostedBuild != null)
           'selfHostedBuild': selfHostedBuild!.toJson(),
       };

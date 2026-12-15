@@ -107,7 +107,8 @@ class RunUsage {
       final fp = e['configId'] as String;
       final c = configs[fp] as Map?;
       final price =
-          priceFor(c?['provider'] as String?, c?['model'] as String?);
+          priceFor(c?['provider'] as String?, c?['model'] as String?,
+            upstream: c?['upstream'] as String?);
       final team = voided ? null : _byTeam[ids[e['team']]]!;
       final config = _byConfig.putIfAbsent(fp, _Tally.new);
       for (final call in (e['calls'] as List? ?? const [])) {

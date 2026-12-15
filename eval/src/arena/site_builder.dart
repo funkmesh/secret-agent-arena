@@ -370,7 +370,8 @@ Map<String, dynamic> _leaderboard(List<Map<String, dynamic>> games,
   final prices = <String, ModelPrice?>{};
   ModelPrice? priceOf(Object? fp) => prices.putIfAbsent('$fp', () {
         final c = configs[fp] as Map?;
-        return priceFor(c?['provider'] as String?, c?['model'] as String?);
+        return priceFor(c?['provider'] as String?, c?['model'] as String?,
+            upstream: c?['upstream'] as String?);
       });
   final h2h = <String, Map<String, Map<String, num>>>{};
   for (final g in games) {

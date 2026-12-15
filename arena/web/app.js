@@ -121,11 +121,72 @@ function leaderboardTable(board) {
 
 const COST_TITLE = 'Both roles, input and output tokens, at list prices. ~ marks a price taken from a third-party page; open models run locally are priced as an estimate at their OpenRouter price. — means a price or a token count is missing.';
 
+/** A short name for a chart label: "gemini-4-neon · high" -> "Neon high". */
+const EFFORT_SHORT = { minimal: 'min', low: 'low', medium: 'med', high: 'high', xhigh: 'xhigh', max: 'max', none: 'none' };
+function shortLabel(label) {
+  const parts = String(label).split(' · ');
+  let m = parts[0].replace(/^.*\//, '').replace(/^claude-/, '');
+  const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+  let r;
+  if ((r = m.match(/^(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d+))?$/i))) m = `${cap(r[1])} ${r[2]}${r[3] ? '.' + r[3] : ''}`;
+  else if ((r = m.match(/^gemini-([\d.]+)-(\w+)$/))) m = cap(r[2]);
+  else if ((r = m.match(/^gpt-([\d.]+)-(astra|sol|luna)$/))) m = r[1].includes('.') ? `${cap(r[2])} ${r[1]}` : cap(r[2]);
+  else if ((r = m.match(/^gemma-(\d+)-(\w+?)(?:-it)?(?:-mlx|-qat)?$/))) m = `Gemma ${r[1]} ${r[2].toUpperCase()}`;
+  else if ((r = m.match(/^qwen([\d.]+)-(\w+)$/))) m = `Qwen${r[1]} ${r[2].toUpperCase()}`;
+  else if ((r = m.match(/^glm-([\d.]+)(?:-(\w+))?$/))) m = `GLM ${r[1]}${r[2] ? ' ' + cap(r[2]) : ''}`;
+  const effort = parts.slice(1).map((q) => EFFORT_SHORT[q.trim()]).find(Boolean);
+  return effort ? `${m} ${effort}` : m;
+}
+SAA.shortLabel = shortLabel;
+
+/**
+ * Value for money. Elo has no true zero, so Elo per dollar means nothing:
+ * instead fit the trend of Elo against log cost across the priced teams, and
+ * rank each team by how far it sits above (+) or below (−) that trend.
+ */
+function valueFit(board) {
+  const pts = board.teams.map((t, i) => ({ ...t, rank: i + 1 })).filter((t) => t.costPerGame > 0);
+  if (pts.length < 3) return null;
+  const xs = pts.map((p) => Math.log10(p.costPerGame)), ys = pts.map((p) => p.elo);
+  const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+  const sxx = xs.reduce((a, v) => a + (v - mx) ** 2, 0);
+  if (sxx === 0) return null;
+  const slope = xs.reduce((a, v, i) => a + (v - mx) * (ys[i] - my), 0) / sxx;
+  const at = (cost) => my + slope * (Math.log10(cost) - mx);
+  const ranked = pts.map((p) => ({ ...p, vsTrend: p.elo - at(p.costPerGame) }))
+    .sort((a, b) => b.vsTrend - a.vsTrend);
+  return { slope, at, ranked };
+}
+
+function valueTable(board) {
+  const fit = valueFit(board);
+  if (!fit) return null;
+  const n = Math.min(4, Math.floor(fit.ranked.length / 2));
+  const signed = (v) => (v >= 0 ? '+' : '−') + Math.abs(Math.round(v));
+  const rows = (list) => list.map((p) =>
+    h('tr', null,
+      h('td', { title: `#${p.rank} ${p.label}` }, shortLabel(p.label),
+        p.provisional ? h('span', { class: 'muted', title: 'Provisional: under half of this set’s boards' }, '*') : null),
+      h('td', { class: 'num' }, signed(p.vsTrend)),
+      h('td', { class: 'num muted' }, fmt.cost(p))));
+  const block = (title, list) => [
+    h('tr', null, h('th', { colspan: 3, class: 'group' }, title)),
+    ...rows(list)];
+  return h('div', { class: 'table-wrap value-table' },
+    h('table', null,
+      h('thead', null, h('tr', null, h('th', null, 'Team'),
+        h('th', { class: 'num', title: 'Elo above (+) or below (−) the trend line for a team at this cost' }, 'vs trend'),
+        h('th', { class: 'num' }, '$/game'))),
+      h('tbody', null,
+        block('Most strength for the price', fit.ranked.slice(0, n)),
+        block('Least strength for the price', fit.ranked.slice(-n).reverse()))));
+}
+
 /** Elo against list-price cost per game (log scale), with the cost frontier. */
 function costChart(board) {
   const pts = board.teams.map((t, i) => ({ ...t, rank: i + 1 })).filter((t) => t.costPerGame > 0);
   if (pts.length < 2) return null;
-  const W = 640, H = 300, L = 52, R = 16, T = 14, B = 40;
+  const W = 640, H = 340, L = 52, R = 16, T = 14, B = 40;
   const lx = (v) => Math.log10(v);
   const x0 = Math.floor(lx(Math.min(...pts.map((p) => p.costPerGame))) * 2) / 2;
   const x1 = Math.ceil(lx(Math.max(...pts.map((p) => p.costPerGame))) * 2) / 2;
@@ -150,19 +211,97 @@ function costChart(board) {
     el.append(text('tick', x(d), H - B + 16, '$' + d));
   }
   el.append(text('axis-label', (L + W - R) / 2, H - 6, 'List-price cost per game (log scale)'));
+  // The trend the value table measures against.
+  const fit = valueFit(board);
+  if (fit) {
+    const c0 = 10 ** x0, c1 = 10 ** Math.max(x1, x0 + 0.5);
+    el.append(svg('line', { class: 'trend', x1: x(c0), y1: y(fit.at(c0)), x2: x(c1), y2: y(fit.at(c1)) }));
+  }
   // The frontier, cheapest first: each step up in cost buys a higher rating.
   const frontier = pts.filter((p) => p.costFrontier).sort((a, b) => a.costPerGame - b.costPerGame);
   if (frontier.length > 1) {
     el.append(svg('polyline', { class: 'frontier',
       points: frontier.map((p) => `${x(p.costPerGame)},${y(p.elo)}`).join(' ') }));
   }
+  // Labels: try spots right next to each point first (right, left, above,
+  // below, then the diagonals), then the same directions farther out with a
+  // thin leader line back to the point. Take the first spot that stays inside
+  // the plot and clears every point, the frontier line and every placed label.
+  // Text width is estimated for 11px type, which is close enough.
+  const boxes = pts.map((p) => ({ x0: x(p.costPerGame) - 6, x1: x(p.costPerGame) + 6,
+    y0: y(p.elo) - 6, y1: y(p.elo) + 6 }));
+  for (let i = 1; i < frontier.length; i++) {
+    const ax = x(frontier[i - 1].costPerGame), ay = y(frontier[i - 1].elo);
+    const bx = x(frontier[i].costPerGame), by = y(frontier[i].elo);
+    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 4);
+    for (let k = 0; k <= n; k++) {
+      const cx = ax + ((bx - ax) * k) / n, cy = ay + ((by - ay) * k) / n;
+      boxes.push({ x0: cx - 1.5, x1: cx + 1.5, y0: cy - 1.5, y1: cy + 1.5 });
+    }
+  }
+  if (fit) {
+    const c0 = 10 ** x0, c1 = 10 ** Math.max(x1, x0 + 0.5);
+    const ax = x(c0), ay = y(fit.at(c0)), bx = x(c1), by = y(fit.at(c1));
+    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 4);
+    for (let k = 0; k <= n; k++) {
+      const cx = ax + ((bx - ax) * k) / n, cy = ay + ((by - ay) * k) / n;
+      boxes.push({ x0: cx - 1, x1: cx + 1, y0: cy - 1, y1: cy + 1 });
+    }
+  }
+  const hits = (b) => boxes.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
+  const inside = (b) => b.x0 >= L && b.x1 <= W - R && b.y0 >= 0 && b.y1 <= H - B;
+  // A label right next to its point must sit closer to that point than to
+  // any other, or a reader pairs it with the wrong one.
+  const gap = (b, qx, qy) => Math.hypot(Math.max(b.x0 - qx, 0, qx - b.x1), Math.max(b.y0 - qy, 0, qy - b.y1));
+  const nearestIsOwn = (b, p) => pts.every((q) => q === p ||
+    gap(b, x(q.costPerGame), y(q.elo)) > gap(b, x(p.costPerGame), y(p.elo)) + 4);
+  const DIRS = [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 1], [-1, -1], [-1, 1]];
+  const leaders = [], labels = [];
+  // Place the highest-rated first, so the top of the board reads cleanly.
+  for (const p of [...pts].sort((a, b) => b.elo - a.elo)) {
+    const px = x(p.costPerGame), py = y(p.elo);
+    const s = shortLabel(p.label);
+    const w = s.length * 6.2, hgt = 12;
+    const spots = [];
+    for (const d of [0, 16, 30, 46, 64, 84]) {
+      for (const [dx, dy] of DIRS) {
+        const ox = px + dx * (8 + d), oy = py + dy * (d ? d * 0.7 + 8 : 9);
+        const anchor = dx > 0 ? 'start' : dx < 0 ? 'end' : 'middle';
+        const ty = dy < 0 ? oy : dy > 0 ? oy + 9 : oy + 4;
+        spots.push({ tx: ox, ty, anchor, ox, oy, far: d > 0 });
+      }
+    }
+    const box = (sp) => {
+      const x0 = sp.anchor === 'start' ? sp.tx : sp.anchor === 'end' ? sp.tx - w : sp.tx - w / 2;
+      return { x0: x0 - 1, x1: x0 + w + 1, y0: sp.ty - hgt + 2, y1: sp.ty + 3 };
+    };
+    // A leader must not pass close to another point either.
+    const segGap = (ax, ay, bx, by, qx, qy) => {
+      const t = Math.max(0, Math.min(1, ((qx - ax) * (bx - ax) + (qy - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
+      return Math.hypot(ax + t * (bx - ax) - qx, ay + t * (by - ay) - qy);
+    };
+    const leaderClear = (sp) => pts.every((q) => q === p ||
+      segGap(px, py, sp.ox, sp.oy, x(q.costPerGame), y(q.elo)) > 8);
+    const clear = (sp) => inside(box(sp)) && !hits(box(sp)) &&
+      (sp.far ? leaderClear(sp) : nearestIsOwn(box(sp), p));
+    const spot = spots.find(clear) || spots.find((sp) => inside(box(sp)) && !hits(box(sp))) ||
+      spots.find((sp) => inside(box(sp))) || spots[0];
+    boxes.push(box(spot));
+    if (spot.far) {
+      // The leader runs from the dot's edge to the label's near side.
+      const ang = Math.atan2(spot.oy - py, spot.ox - px);
+      leaders.push(svg('line', { class: 'leader', x1: px + 6 * Math.cos(ang), y1: py + 6 * Math.sin(ang),
+        x2: spot.ox - 2 * Math.cos(ang), y2: spot.oy - 2 * Math.sin(ang) }));
+    }
+    labels.push(text('pt-label', spot.tx, spot.ty, s, spot.anchor));
+  }
+  el.append(...leaders, ...labels);
   for (const p of pts) {
     const dot = svg('circle', { class: p.costFrontier ? 'pt on' : 'pt', cx: x(p.costPerGame), cy: y(p.elo), r: 5 });
     const title = svg('title');
     title.textContent = `#${p.rank} ${p.label}: ${fmt.elo(p.elo)} Elo, ${fmt.cost(p)} per game`;
     dot.append(title);
     el.append(dot);
-    el.append(text('pt-label', x(p.costPerGame) + 8, y(p.elo) + 4, `#${p.rank}`, 'start'));
   }
   return el;
 }
@@ -212,9 +351,10 @@ SAA.views.leaderboard = (params) => {
             h('div', { class: 'card insight' }, h('div', { class: 'kind' }, i.kind), h('div', null, i.text))))),
         costChart(board) && h('section', { 'aria-labelledby': 'cost-h' },
           h('h2', { id: 'cost-h' }, 'Strength for the money'),
-          costChart(board),
+          h('div', { class: 'cost-row' }, costChart(board), valueTable(board)),
           h('p', { class: 'muted small' },
-            'Each point is a team, numbered by its rank above. Filled points are on the cost frontier: no other team is rated at least as high for less. ',
+            'Each point is a team; hover a point for its full name, rank, rating and cost. Filled points are on the cost frontier: no other team is rated at least as high for less. ',
+            'The grey line is the trend of Elo against log cost across these teams; the table ranks teams by how far above or below it they sit (Elo has no true zero, so Elo per dollar would mislead). * marks a provisional team. ',
             `Cost is both roles’ tokens at list prices as of ${idx.pricesAsOf}; ~ in the table marks a price taken from a third-party page; open models run locally are estimated at their OpenRouter price.`)),
         h('h2', null, 'Head to head'),
         headToHead(board),

@@ -18,7 +18,10 @@
   Haiku 4.5 15–5.
 - **Cost:** the paid games are very cheap at list price. Haiku 5.5 is about
   $0.007 a game and Luna about $0.004 (unverified price), while Hydrogen is about
-  $0.15. The local models cost nothing per game but are slow on this Mac:
+  $0.15. Hosted on OpenRouter, the open models would cost about $0.001 (gpt-oss
+  low) to $0.014 (Gemma) a game, but Qwen about $0.20–0.45, more than Hydrogen,
+  because it thinks so long. Run locally they cost nothing per game but are slow
+  on this Mac:
   Gemma takes about 35 minutes a game and Qwen 2 to 5 hours (setup and
   timings in "Time spent on the open-weight models").
 
@@ -59,14 +62,14 @@ across the two reports.
 | # | Team | Elo | 95% interval | W–L | Assassin losses | Output tok/game | List $/game |
 |---:|---|---:|---|---|---:|---:|---:|
 | 1 | Gemini 4 Hydrogen · medium | 1920 | 1752–2177 | 19–1 | 0 | 16,795 | $0.1515 (unverified) |
-| 2 | Gemma 4 31B (local) | 1702 | 1468–1973 | 5–1 | 0 | 31,750 | — |
+| 2 | Gemma 4 31B (local) | 1702 | 1468–1973 | 5–1 | 0 | 31,750 | ~$0.014 (OpenRouter est.) |
 | 3 | GPT-6 Luna · medium | 1541 | 1410–1701 | 12–8 | 1 | 5,145 | $0.0043 (unverified) |
-| 4 | Qwen3.6-27B @tok64000 (local) | 1532 | 1215–1830 | 3–2 | 0 | 67,704 | — |
-| 5 | Qwen3.6-27B @tok32000 (local) | 1476 | 1143–1776 | 3–3 | 0 | — | — |
+| 4 | Qwen3.6-27B @tok64000 (local) | 1532 | 1215–1830 | 3–2 | 0 | 67,704 | ~$0.21 (OpenRouter est.) |
+| 5 | Qwen3.6-27B @tok32000 (local) | 1476 | 1143–1776 | 3–3 | 0 | — | ~$0.20 (OpenRouter est.) |
 | 6 | Haiku 5.5 · medium | 1473 | 1391–1545 | 62–57 | 14 | 8,796 | $0.0065 |
-| 7 | gpt-oss-20b medium (local) | 1334 | 1128–1474 | 6–14 | 9 | 32,418 | — |
+| 7 | gpt-oss-20b medium (local) | 1334 | 1128–1474 | 6–14 | 9 | 32,418 | ~$0.005 (OpenRouter est.) |
 | 8 | Haiku 4.5 · medium | 1294 | 1091–1433 | 5–15 | 4 | 5,346 | $0.0416 |
-| 9 | gpt-oss-20b low (local) | 1228 | 988–1371 | 4–18 (incl. smoke) | 11 | 4,814 | — |
+| 9 | gpt-oss-20b low (local) | 1228 | 988–1371 | 4–18 (incl. smoke) | 11 | 4,814 | ~$0.001 (OpenRouter est.) |
 
 First-move win probability between equal teams: 0.52. Only Hydrogen sits
 clearly above Haiku 5.5; everything from Gemma down to gpt-oss medium overlaps
@@ -74,7 +77,9 @@ it. The Qwen 32k team has no token figure because its cut-off replies leave
 gaps in the count.
 
 "List $/game" is one team's share of a game at list price. Prices for models
-other than Claude are unverified (`prices.dart`). Local models have no price.
+other than Claude are unverified (`prices.dart`). The local models were free to
+run; their figures are estimates of what the same tokens would cost on
+OpenRouter (see "Cost").
 
 ## Head to head with Haiku 5.5
 
@@ -217,6 +222,33 @@ slow for a full set on this machine: about 4 to 5 hours a game.
   games, about $1 and $2 at list price. It was billed to the delegated
   `anthropic-lobster` key for the local runs and to the CI workload identity for
   `v2-small-paid-2`.
+- **Open models if hosted (estimate):** what the tokens these games actually
+  used would cost at OpenRouter's model-level list prices, read from
+  `openrouter.ai/api/v1/models` on 2026-12-15 (unverified, the same source as
+  `prices.dart`'s OpenRouter entries). Each figure is one team's share of a
+  game, like the paid column. "Kept" counts only the replies that returned an
+  answer. "With cut-offs" also charges each reply that hit the token cap at the
+  full cap, since a host would bill those tokens too. Timeouts are left out: a
+  hosted model would not run at this Mac's speed.
+
+  | Model | OpenRouter $/M in / out | Input tok/game | Output tok/game (kept) | $/game, kept | $/game, with cut-offs | Total for these games |
+  |---|---|---:|---:|---:|---:|---:|
+  | gpt-oss-20b low | $0.03 / $0.13 | 11,656 | 4,982 | $0.0010 | $0.0010 | $0.02 (20 games) |
+  | gpt-oss-20b medium | $0.03 / $0.13 | 12,922 | 32,958 | $0.0047 | $0.0048 | $0.10 (20 games) |
+  | Gemma 4 31B | $0.20 / $0.40 | 15,130 | 26,458 | $0.0136 | $0.0136 | $0.08 (6 games) |
+  | Qwen3.6-27B @tok32000 | $0.32 / $3.20 | 14,871 | 59,646 | $0.196 | $0.453 (15 cut-offs) | $2.72 (6 games) |
+  | Qwen3.6-27B @tok64000 | $0.32 / $3.20 | 18,484 | 63,913 | $0.210 | $0.375 (4 cut-offs) | $1.87 (5 games) |
+
+  Gemma would cost about twice what Haiku 5.5 does per game ($0.0065) and a
+  tenth of Hydrogen ($0.15), for the second-best record here. Qwen is the
+  surprise: its output price is 8× Gemma's and it writes more than twice the
+  tokens, so it would cost more per game than Hydrogen while playing far
+  worse. Caveats: a host may serve a different build (precision, sampling) and
+  so use a different number of tokens; OpenRouter routes each request to one of
+  several endpoints whose prices differ; and the output counts here include the
+  reasoning, which OpenRouter bills as output. The output tokens per game in
+  the standings come from `arena_site.dart` and count slightly differently
+  (Gemma 31,750 there against 26,458 kept here).
 - **Local:** no per-game charge. Machine time is the cost: about 45 hours for
   58 games, more than half of it on discarded attempts (see
   "Time spent on the open-weight models").

@@ -473,22 +473,22 @@ model (`max` on GLM, Kimi and MiniMax; `high` on DeepSeek).
 **The roster priced so far.** These are the most-used open-weight models on
 OpenRouter in the week to 2026-12-15 (by its weekly token ranking, open-weight
 as flagged by its own API). Prices are USD per million tokens, input / output,
-read on 2026-12-15. The OpenRouter column is the reference price the cost page
-uses: the maker's own endpoint where there is one. The host OpenRouter picks
-may charge less, so costs are marked as estimates. The Azure column is from
+read on 2026-12-15. The OpenRouter column is the model-level price on its live
+model list, which the cost page uses as the reference. The host OpenRouter
+picks may charge a different price, so costs are marked as estimates. The Azure column is from
 Azure's retail price API (Global Standard, East US 2).
 
 | Spec | OpenRouter | Azure Foundry | Efforts |
 |---|---|---|---|
-| `openrouter:deepseek/deepseek-v4.1-flash-1017@high` | 0.30 / 1.20 | 0.30 / 1.20 | none low high max |
-| `openrouter:deepseek/deepseek-v4-pro-0813@high` | 0.66 / 1.98 | 1.74 / 3.48 (V4 Pro, older snapshot) | none low high max |
-| `openrouter:z-ai/glm-5.3-flash@high` | 0.15 / 0.50 | 0.15 / 0.50 (via Baseten) | low high max |
+| `openrouter:deepseek/deepseek-v4.1-flash-1017@high` | 0.036 / 0.50 | 0.30 / 1.20 | none low high max |
+| `openrouter:deepseek/deepseek-v4-pro-0813@high` | 0.55 / 2.00 | 1.74 / 3.48 (V4 Pro, older snapshot) | none low high max |
+| `openrouter:z-ai/glm-5.3-flash@high` | 0.074 / 0.24 | 0.15 / 0.50 (via Baseten) | low high max |
 | `openrouter:z-ai/glm-5.4@high` | 1.40 / 4.40 | not offered | low high max |
-| `openrouter:moonshotai/kimi-k3.1-pro@high` | 2.00 / 10.00 | 2.30 / 11.50 | none low high max |
+| `openrouter:moonshotai/kimi-k3.1-pro@high` | 0.21 / 8.10 | 2.30 / 11.50 | none low high max |
 | `openrouter:minimax/minimax-m3.1-flash@high` | 0.075 / 0.30 | not offered | low … max |
-| `openrouter:qwen/qwen4-35b-a3b@high` | 0.06 / 0.36 | not offered | none low high xhigh |
-| `openrouter:nvidia/nemotron-3-ultra-550b-a55b@high` | 0.60 / 2.40 | 0.66 / 2.64 (via Fireworks, US data zone) | none medium high |
-| `openrouter:openai/gpt-oss-120b@high@tok64000` | 0.15 / 0.60 | 0.15 / 0.60 | low medium high |
+| `openrouter:qwen/qwen4-35b-a3b@high` | 0.024 / 0.144 | not offered | none low high xhigh |
+| `openrouter:nvidia/nemotron-3-ultra-550b-a55b@high` | 0.50 / 2.20 | 0.66 / 2.64 (via Fireworks, US data zone) | none medium high |
+| `openrouter:openai/gpt-oss-120b@high@tok64000` | 0.09 / 0.36 | 0.15 / 0.60 | low medium high |
 
 Azure is never cheaper than OpenRouter, and it lacks three of the nine
 models, so the arena plays these through OpenRouter. gpt-oss plays at

@@ -49,23 +49,21 @@ const Map<String, ModelPrice> _registryPrices = {
   'google|gemini-4-neon': ModelPrice(3, 15, verified: false),
 };
 
-/// OpenRouter prices, per model. OpenRouter picks the host per call and hosts
-/// charge different prices, so this is the reference price: the model maker's
-/// own endpoint where OpenRouter has one, else the endpoint matching the
-/// maker's list price. OpenRouter's default routing favours cheaper hosts, so
-/// a run usually costs this or less. Read from OpenRouter's own
-/// `/api/v1/models/<id>/endpoints` on 2026-12-15. Marked unverified because
-/// the price actually paid per call can differ.
+/// OpenRouter prices, per model: the model-level price on OpenRouter's live
+/// `/api/v1/models` list (`pricing.prompt` / `pricing.completion`), read on
+/// 2026-12-15. OpenRouter picks the host per call and hosts charge different
+/// prices, so this is a reference, not what each call was billed. Marked
+/// unverified for that reason.
 const Map<String, ModelPrice> _openRouterPrices = {
-  'deepseek/deepseek-v4.1-flash-1017': ModelPrice(0.30, 1.20, verified: false),
-  'deepseek/deepseek-v4-pro-0813': ModelPrice(0.66, 1.98, verified: false),
-  'z-ai/glm-5.3-flash': ModelPrice(0.15, 0.50, verified: false),
+  'deepseek/deepseek-v4.1-flash-1017': ModelPrice(0.036, 0.50, verified: false),
+  'deepseek/deepseek-v4-pro-0813': ModelPrice(0.55, 2.00, verified: false),
+  'z-ai/glm-5.3-flash': ModelPrice(0.074, 0.24, verified: false),
   'z-ai/glm-5.4': ModelPrice(1.40, 4.40, verified: false),
-  'moonshotai/kimi-k3.1-pro': ModelPrice(2, 10, verified: false),
+  'moonshotai/kimi-k3.1-pro': ModelPrice(0.21, 8.10, verified: false),
   'minimax/minimax-m3.1-flash': ModelPrice(0.075, 0.30, verified: false),
-  'qwen/qwen4-35b-a3b': ModelPrice(0.06, 0.36, verified: false),
-  'nvidia/nemotron-3-ultra-550b-a55b': ModelPrice(0.60, 2.40, verified: false),
-  'openai/gpt-oss-120b': ModelPrice(0.15, 0.60, verified: false),
+  'qwen/qwen4-35b-a3b': ModelPrice(0.024, 0.144, verified: false),
+  'nvidia/nemotron-3-ultra-550b-a55b': ModelPrice(0.50, 2.20, verified: false),
+  'openai/gpt-oss-120b': ModelPrice(0.09, 0.36, verified: false),
 };
 
 /// The list price of [model] at [provider] (`anthropic`, `openai`, `google`,

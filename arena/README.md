@@ -41,6 +41,20 @@ Check it with `curl -sI -H 'Origin: https://secretagentarena.com'
 <trace url> | grep -i access-control-allow-origin`. Without the rule the
 leaderboard and game pages still work; only expanding a trace fails.
 
+### Backups
+
+Storage is the only live copy of the full traces, so `arena-backup.yml`
+snapshots every published record weekly (Mondays 06:17 UTC, or dispatch it) with
+`arena/backup.py`, which reads the storage endpoint and needs no credentials.
+The snapshot is kept only if rebuilding the site from it reproduces the live
+index; it then becomes a release asset on this private repo, tagged
+`backup-weekly-YYYY-MM-DD`. The newest 12 are kept. Hand-made backups under
+other tags (e.g. `backup-site-data-2026-12-15`) are never pruned.
+
+To restore, download an asset, untar it, rebuild with
+`dart run eval/bin/arena_site.dart --records <dir> --out build/arena`, and
+upload `data/traces` (and `data/positions`) back to `$web` before publishing.
+
 The domain is registered through Azure (auto-renewing, WHOIS privacy on) and
 its DNS is an Azure DNS zone in the same resource group. Azure App Service
 Domains cannot delegate to third-party nameservers, so a Cloudflare-proxied

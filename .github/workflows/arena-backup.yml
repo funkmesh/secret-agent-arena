@@ -1,0 +1,102 @@
+name: Back up Secret Agent Arena
+
+# Weekly snapshot of every published game record, kept OFF Azure as a release
+# asset on this (private) repo. Since 2026-12-15 the storage account is the only
+# live copy of the full traces, so a lost or overwritten account would otherwise
+# lose the leaderboard's evidence.
+#
+# The snapshot is checked before it is kept: the site is rebuilt from it with
+# arena_site, and the rebuilt index must equal the live one (bar the fields a
+# rebuild sets itself). A snapshot that does not reproduce the leaderboard
+# fails the run and is not uploaded.
+#
+# Releases are tagged backup-weekly-YYYY-MM-DD. The newest KEEP of them are
+# kept; older ones are deleted with their tags. Hand-made backups (any other
+# tag, e.g. backup-site-data-2026-12-15) are never touched.
+#
+# To restore: download a release asset, untar it, and run
+#   dart run eval/bin/arena_site.dart --records <untarred dir> --out build/arena
+# (see arena/README.md, "Backups").
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'   # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write   # create and prune backup releases; nothing else
+
+concurrency:
+  group: arena-backup
+  cancel-in-progress: false
+
+env:
+  KEEP: 12
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Snapshot the published records from storage
+        run: python3 -I arena/backup.py "$RUNNER_TEMP/snapshot"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.3'
+          channel: stable
+      - run: flutter pub get
+
+      - name: Check the snapshot rebuilds the live leaderboard
+        run: |
+          mkdir -p "$RUNNER_TEMP/records/data"
+          cp -R "$RUNNER_TEMP/snapshot/data/traces" "$RUNNER_TEMP/snapshot/data/positions" "$RUNNER_TEMP/records/data/"
+          dart run eval/bin/arena_site.dart --records "$RUNNER_TEMP/records" --out "$RUNNER_TEMP/rebuilt"
+          python3 -I - "$RUNNER_TEMP/snapshot/data/index.json" "$RUNNER_TEMP/rebuilt/data/index.json" <<'EOF'
+          import json, sys
+          # Set by the rebuild itself, or by deploy.sh flags, not by the records.
+          IGNORE = {'generatedAt', 'traceBase', 'notice'}
+          def strip(x):
+              if isinstance(x, dict):
+                  return {k: strip(v) for k, v in x.items() if k not in IGNORE}
+              if isinstance(x, list):
+                  return [strip(v) for v in x]
+              return x
+          live, rebuilt = (strip(json.load(open(p))) for p in sys.argv[1:3])
+          if live != rebuilt:
+              sys.exit('The snapshot does NOT rebuild the live index; not keeping it.')
+          print('The snapshot rebuilds the live index exactly.')
+          EOF
+
+      - name: Keep it as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          day=$(date -u +%F)
+          tag="backup-weekly-$day"
+          name="arena-records-$day"
+          mv "$RUNNER_TEMP/snapshot" "$RUNNER_TEMP/$name"
+          tar -czf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP" "$name"
+          sum=$(sha256sum "$RUNNER_TEMP/$name.tar.gz" | cut -d' ' -f1)
+          games=$(python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print(d['totals']['games'])" "$RUNNER_TEMP/$name/data/index.json")
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists (run twice today); leaving it as it is."
+            exit 0
+          fi
+          gh release create "$tag" "$RUNNER_TEMP/$name.tar.gz" \
+            --target "$GITHUB_SHA" --latest=false \
+            --title "Weekly arena backup $day ($games games)" \
+            --notes "Every published game record ($games games), snapshot from the storage account on $day by arena-backup.yml run $GITHUB_RUN_ID. Verified: rebuilding the site from it reproduces the live index. tar.gz sha256 $sum."
+          echo "Kept $tag: $games games, sha256 $sum"
+
+      - name: Prune old weekly backups
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("backup-weekly-"))] | sort_by(.createdAt) | reverse | .[(env.KEEP | tonumber):] | .[].tagName' |
+          while read -r tag; do
+            echo "Deleting old backup $tag"
+            gh release delete "$tag" --yes --cleanup-tag
+          done

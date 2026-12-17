@@ -4,7 +4,7 @@
 //     clues is not necessarily one that guesses well;
 //   * TEAMWORK — does a model play better alongside itself, or with a
 //     different model in the other chair?
-//   * what more thinking buys, within one model;
+//   * what more thinking buys, within one model (a table, not sentences);
 //   * which boards are hard, and which are decided by the colour you draw.
 //
 // Everything is computed from the games, deterministically, and every sentence
@@ -274,10 +274,6 @@ OverallInsights buildOverallInsights({
     final sorted = [...e.value]..sort((a, b) => (b['elo'] as num).compareTo(a['elo'] as num));
     final hi = sorted.first, lo = sorted.last;
     final overlap = (hi['ciLow'] as num) <= (lo['ciHigh'] as num);
-    effort.add({'model': e.key.split('|')[1], 'settings': [for (final t in sorted) {
-      'label': t['label'], 'elo': t['elo'], 'games': t['games'],
-      'outputTokensPerGame': t['outputTokensPerGame'],
-    }]});
     final hiTok = hi['outputTokensPerGame'] as num?, loTok = lo['outputTokensPerGame'] as num?;
     // Labels leave out the token limit, so two settings can share one.
     String name(Map t) {
@@ -286,12 +282,23 @@ OverallInsights buildOverallInsights({
       return '${t['label']} (${limit ?? '?'} max tokens)';
     }
 
-    find('thinking',
-        'Same model, different settings: ${name(hi)} rates '
-        '${((hi['elo'] as num) - (lo['elo'] as num)).round()} Elo above ${name(lo)}'
-        '${hiTok != null && loTok != null && loTok > 0 ? ', using ${(hiTok / loTok).toStringAsFixed(1)}× the output tokens per game' : ''}'
-        '${overlap ? ' — but their intervals overlap, so this is not settled.' : '.'}');
+    Map<String, dynamic> setting(Map t) => {
+          'label': name(t), 'elo': t['elo'], 'ciLow': t['ciLow'], 'ciHigh': t['ciHigh'],
+          'games': t['games'], 'outputTokensPerGame': t['outputTokensPerGame'],
+        };
+    // One row per model: its highest- and lowest-rated settings. The page
+    // draws these as one table, so no sentence is written per model.
+    effort.add({
+      'model': e.key.split('|')[1],
+      'settings': [for (final t in sorted) setting(t)],
+      'higher': setting(hi),
+      'lower': setting(lo),
+      'gap': (hi['elo'] as num) - (lo['elo'] as num),
+      'tokenRatio': hiTok != null && loTok != null && loTok > 0 ? hiTok / loTok : null,
+      'settled': !overlap,
+    });
   }
+  effort.sort((a, b) => (b['gap'] as num).compareTo(a['gap'] as num));
 
   // ------------------------------------------------------------ boards
   final boards = <String, Map<String, dynamic>>{};

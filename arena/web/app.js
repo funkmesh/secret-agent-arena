@@ -306,18 +306,51 @@ function costChart(board) {
   return el;
 }
 
+/**
+ * The grid holds only teams that have met at least two opponents: a team with
+ * one opponent would add a whole row and column to show a single result. Those
+ * teams are listed under the grid instead, one line per pairing. Rank numbers
+ * are the leaderboard's, so they skip where a team is listed below.
+ */
 function headToHead(board) {
   const ids = board.teams.map((t) => t.team);
+  const rank = new Map(ids.map((id, i) => [id, i + 1]));
+  const rec = (a, b) => board.headToHead?.[a]?.[b];
+  const text = (c) => `${c.w}–${c.l}${c.d ? `–${c.d}` : ''}`;
+  const met = (a, among) => among.filter((b) => b !== a && rec(a, b));
+  let grid = ids.filter((a) => met(a, ids).length >= 2);
+  // Dropping a team can leave another with nobody left in the grid.
+  for (let before = -1; before !== grid.length;) {
+    before = grid.length;
+    grid = grid.filter((a) => met(a, grid).length > 0);
+  }
+  const inGrid = new Set(grid);
+  const name = (id) => `#${rank.get(id)} ${SAA.teamLabel(id)}`;
   const cell = (a, b) => {
     if (a === b) return h('td', { class: 'self' }, '—');
-    const c = board.headToHead?.[a]?.[b];
-    return h('td', { title: `${SAA.teamLabel(a)} vs ${SAA.teamLabel(b)}` }, c ? `${c.w}–${c.l}${c.d ? `–${c.d}` : ''}` : '·');
+    const c = rec(a, b);
+    return h('td', { title: `${SAA.teamLabel(a)} vs ${SAA.teamLabel(b)}` }, c ? text(c) : '·');
   };
-  return h('div', { class: 'table-wrap' },
-    h('table', { class: 'h2h' },
-      h('thead', null, h('tr', null, h('th', null, 'Row’s record vs column'), ids.map((_, i) => h('th', null, `#${i + 1}`)))),
-      h('tbody', null, ids.map((a, i) =>
-        h('tr', null, h('th', { class: 'rowhead' }, `#${i + 1} ${SAA.teamLabel(a)}`), ids.map((b) => cell(a, b)))))));
+  const rest = ids.filter((a) => !inGrid.has(a))
+    .flatMap((a) => met(a, ids).map((b) => [a, b]));
+  return [
+    grid.length > 0 && h('div', { class: 'table-wrap' },
+      h('table', { class: 'h2h' },
+        h('thead', null, h('tr', null, h('th', null, 'Row’s record vs column'),
+          grid.map((b) => h('th', { title: SAA.teamLabel(b) }, `#${rank.get(b)}`)))),
+        h('tbody', null, grid.map((a) =>
+          h('tr', null, h('th', { class: 'rowhead' }, name(a)), grid.map((b) => cell(a, b))))))),
+    rest.length > 0 && [
+      h('p', { class: 'muted small' }, grid.length > 0
+        ? 'Teams that have met only one opponent are listed here rather than in the grid.'
+        : 'No team has met two opponents yet, so each pairing is listed.'),
+      h('div', { class: 'table-wrap h2h-rest' },
+        h('table', null,
+          h('thead', null, h('tr', null, h('th', null, 'Team'), h('th', { class: 'num' }, 'Record'), h('th', null, 'Against'))),
+          h('tbody', null, rest.map(([a, b]) =>
+            h('tr', null, h('td', null, name(a)), h('td', { class: 'num' }, text(rec(a, b))), h('td', null, name(b))))))),
+    ],
+  ];
 }
 
 SAA.views.leaderboard = (params) => {

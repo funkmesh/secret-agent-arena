@@ -44,7 +44,7 @@ misreads. The assassin is mostly found by an operative who thinks it is doing
 exactly what it was asked.
 
 A reveal that is one of the declared words is always right (the words are the
-team's own). A reveal that is not is right about 1 time in 12 (115 of 1,448
+team's own). A reveal that is not is right about 1 time in 12 (119 of 1,448
 within the clue's number). So nearly all of a team's guessing accuracy is
 whether the two chairs agree on what the clue means.
 

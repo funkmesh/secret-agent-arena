@@ -50,49 +50,6 @@
     ];
   };
 
-  // Clue quality on the position bank: one table per comparable group of
-  // runs (same bank, same positions, same guessing panel).
-  const positionsSection = (runs) => {
-    if (!runs || runs.length === 0) return null;
-    const groups = new Map();
-    for (const r of runs) {
-      // The newest run of a config stands for it.
-      const g = groups.get(r.group) || groups.set(r.group, new Map()).get(r.group);
-      if (!g.has(r.config.id)) g.set(r.config.id, r);
-    }
-    return [
-      h('h2', null, 'Clue quality on fixed positions'),
-      h('p', { class: 'muted small' },
-        'Every model here was asked for a clue from the same frozen mid-game positions, and the same panel of models guessed each clue. ',
-        'Only the clue-giver differs between rows, so this isolates clue quality in a way whole games cannot. It says nothing about guessing or about winning games. ',
-        'A clue is scored on the guesses made under it — as many reveals as its number. “Net” is own agents found minus opponent agents handed over. ',
-        'The panel may then take the one extra guess the rules allow, for a word an earlier clue pointed at; that is shown apart and counts for nothing else.'),
-      [...groups.values()].map((g) => {
-        const rows = [...g.values()].sort((a, b) => (b.summary.netPerClue ?? -9) - (a.summary.netPerClue ?? -9));
-        const first = rows[0];
-        return [
-          h('p', { class: 'muted small' },
-            `Bank ${first.bank.id}: ${first.bank.positions}${first.bank.positions < first.bank.of ? ` of ${first.bank.of}` : ''} positions. `,
-            `Guessing panel: ${first.panel.map((p) => p.label).join(' and ')}.`),
-          table(
-            [['Clue-giver'], ['Asks for', 1], ['Found per clue', 1], ['Net per clue', 1], ['Delivered in full', 1],
-             ['Targets found', 1], ['Bad turns', 1], ['Assassin', 1], ['No legal clue', 1], ['Panel took the extra guess', 1]],
-            rows.map((r) => h('tr', null,
-              h('td', { class: 'team' }, r.config.label),
-              h('td', { class: 'num' }, num(r.summary.askedPerClue)),
-              h('td', { class: 'num' }, num(r.summary.foundPerClue)),
-              h('td', { class: 'num' }, num(r.summary.netPerClue)),
-              h('td', { class: 'num' }, pct(r.summary.deliveredInFull)),
-              h('td', { class: 'num' }, pct(r.summary.targetsFound)),
-              h('td', { class: 'num', title: 'Guessing turns that revealed an opponent agent or the assassin' }, pct(r.summary.badTurnRate)),
-              h('td', { class: 'num' }, pct(r.summary.assassinRate)),
-              h('td', { class: 'num' }, r.summary.noClue),
-              h('td', { class: 'num', title: 'Not part of the clue’s score' }, pct(r.summary.extraGuessRate))))),
-        ];
-      }),
-    ];
-  };
-
   // What the declared targets and the reveals themselves show. Only records
   // that carry each clue's targets (v2 onward) feed these, so on an older
   // version every list is empty and nothing is drawn.
@@ -170,6 +127,49 @@
             h('td', { class: 'num', title: `Up to ${t.shortTokens} output tokens` }, pct(t.shortWrong)),
             h('td', { class: 'num', title: `Over ${t.longTokens} output tokens` }, pct(t.longWrong))))),
       ],
+    ];
+  };
+
+  // Clue quality on the position bank: one table per comparable group of
+  // runs (same bank, same positions, same guessing panel).
+  const positionsSection = (runs) => {
+    if (!runs || runs.length === 0) return null;
+    const groups = new Map();
+    for (const r of runs) {
+      // The newest run of a config stands for it.
+      const g = groups.get(r.group) || groups.set(r.group, new Map()).get(r.group);
+      if (!g.has(r.config.id)) g.set(r.config.id, r);
+    }
+    return [
+      h('h2', null, 'Clue quality on fixed positions'),
+      h('p', { class: 'muted small' },
+        'Every model here was asked for a clue from the same frozen mid-game positions, and the same panel of models guessed each clue. ',
+        'Only the clue-giver differs between rows, so this isolates clue quality in a way whole games cannot. It says nothing about guessing or about winning games. ',
+        'A clue is scored on the guesses made under it — as many reveals as its number. “Net” is own agents found minus opponent agents handed over. ',
+        'The panel may then take the one extra guess the rules allow, for a word an earlier clue pointed at; that is shown apart and counts for nothing else.'),
+      [...groups.values()].map((g) => {
+        const rows = [...g.values()].sort((a, b) => (b.summary.netPerClue ?? -9) - (a.summary.netPerClue ?? -9));
+        const first = rows[0];
+        return [
+          h('p', { class: 'muted small' },
+            `Bank ${first.bank.id}: ${first.bank.positions}${first.bank.positions < first.bank.of ? ` of ${first.bank.of}` : ''} positions. `,
+            `Guessing panel: ${first.panel.map((p) => p.label).join(' and ')}.`),
+          table(
+            [['Clue-giver'], ['Asks for', 1], ['Found per clue', 1], ['Net per clue', 1], ['Delivered in full', 1],
+             ['Targets found', 1], ['Bad turns', 1], ['Assassin', 1], ['No legal clue', 1], ['Panel took the extra guess', 1]],
+            rows.map((r) => h('tr', null,
+              h('td', { class: 'team' }, r.config.label),
+              h('td', { class: 'num' }, num(r.summary.askedPerClue)),
+              h('td', { class: 'num' }, num(r.summary.foundPerClue)),
+              h('td', { class: 'num' }, num(r.summary.netPerClue)),
+              h('td', { class: 'num' }, pct(r.summary.deliveredInFull)),
+              h('td', { class: 'num' }, pct(r.summary.targetsFound)),
+              h('td', { class: 'num', title: 'Guessing turns that revealed an opponent agent or the assassin' }, pct(r.summary.badTurnRate)),
+              h('td', { class: 'num' }, pct(r.summary.assassinRate)),
+              h('td', { class: 'num' }, r.summary.noClue),
+              h('td', { class: 'num', title: 'Not part of the clue’s score' }, pct(r.summary.extraGuessRate))))),
+        ];
+      }),
     ];
   };
 

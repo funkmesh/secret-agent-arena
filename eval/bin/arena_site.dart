@@ -28,6 +28,7 @@ import 'dart:io';
 
 import '../src/arena/eval_sets.dart';
 import '../src/arena/game_record.dart';
+import '../src/arena/insights_trace.dart';
 import '../src/arena/position_bank.dart';
 import '../src/arena/record_validation.dart';
 import '../src/arena/site_builder.dart';
@@ -94,7 +95,8 @@ void main(List<String> args) {
         ...record,
         'events': [
           for (final e in (record['events'] as List).cast<Map<String, dynamic>>())
-            {...e}..remove('calls')
+            // Each reveal keeps its own token count before the calls go.
+            withGuessTokens(e)..remove('calls')
         ],
       };
 

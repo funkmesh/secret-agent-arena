@@ -26,7 +26,7 @@
 
 import 'dart:convert';
 
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/game/models.dart';
 import 'package:crypto/crypto.dart';
 
 import 'harness.dart';

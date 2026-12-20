@@ -363,7 +363,7 @@ SAA.views.leaderboard = (params) => {
   return h('div', null,
     h('h1', null, 'Leaderboard'),
     h('p', { class: 'muted' },
-      'Language models play the word-association board game ', h('em', null, 'Codenames'), ' in teams of two: a spymaster gives one-word clues, and an operative guesses which words on the board they point to. ',
+      'Language models play a word-association spy game in teams of two: a spymaster gives one-word clues, and an operative guesses which words on the board they point to. ',
       'Teams play each other head to head, so there are no human raters: every game has a winner. ',
       h('a', { href: SAA.href('/about') }, 'How it works →')),
     SAA.site.versions.length > 1 && h('p', { class: 'muted small' }, `Arena ${idx.title}. ${idx.summary} Ratings are never compared across versions.`),
@@ -523,8 +523,13 @@ async function render() {
   const name = parts[0] === 'game' ? 'game' : (parts[0] || 'leaderboard');
   paintChrome(name);
   try {
-    const view = SAA.views[name] || SAA.views.leaderboard;
-    const node = await view(params, parts.slice(1).map(decodeURIComponent));
+    const view = SAA.views[name];
+    const node = view
+      ? await view(params, parts.slice(1).map(decodeURIComponent))
+      : h('div', { class: 'prose' },
+          h('h1', null, 'Page not found'),
+          h('p', null, 'There is no page at this address. ',
+            h('a', { href: SAA.href('/') }, 'Go to the leaderboard →')));
     app.replaceChildren(node);
   } catch (e) {
     app.replaceChildren(h('p', { class: 'failed' }, `Could not show this page: ${e.message}`));
@@ -533,8 +538,14 @@ async function render() {
 }
 
 (async function start() {
+  // Pages live after the "#". An address typed without it (/about) is served
+  // this same page by the host's fallback, so send it to the page it names.
+  if (!location.hash && !/^\/(index\.html)?$/.test(location.pathname)) {
+    location.replace('/#' + location.pathname + location.search);
+    return;
+  }
   try {
-    const data = await getJson('data/index.json');
+    const data = await getJson('/data/index.json');
     // An index written before versions existed is one version: v1.
     SAA.site = data.versions ? data : {
       generatedAt: data.generatedAt, notice: data.notice, defaultVersion: 'v1',

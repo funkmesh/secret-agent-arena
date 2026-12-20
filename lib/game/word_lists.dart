@@ -1,7 +1,7 @@
 // Pure-Dart word source. The default list is embedded so the engine and tests
 // need no asset loading; the app may also load custom lists from assets/prefs.
 
-/// The classic Codenames-style English word pool (single words, broadly
+/// The default English word pool (single words, broadly
 /// cluable). Embedded so the core has no I/O dependency.
 const List<String> kDefaultWords = [
   'AFRICA', 'AGENT', 'AIR', 'ALIEN', 'ALPS', 'AMAZON', 'AMBULANCE', 'AMERICA',

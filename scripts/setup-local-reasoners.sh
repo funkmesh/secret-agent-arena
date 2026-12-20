@@ -142,7 +142,7 @@ schema = {
     },
 }
 prompt = (
-    "You are a Codenames spymaster. Your words: OCEAN, WHALE, SHIP. Avoid: "
+    "You are the spymaster in a word-association game. Your words: OCEAN, WHALE, SHIP. Avoid: "
     "BANK, PIANO. Assassin: NEEDLE. Think it through, then output ONLY a JSON "
     'object {"reasoning": "<short>", "word": "<one word>", "count": <int>}.'
 )

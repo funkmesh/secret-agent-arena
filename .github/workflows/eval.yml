@@ -1,4 +1,4 @@
-name: Codenames model eval
+name: Secret Agent Arena model eval
 
 # Manual, cost-gated runs. The eval calls the Anthropic API, so it never runs on
 # push/PR — only when someone explicitly dispatches it.

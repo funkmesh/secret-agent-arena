@@ -193,3 +193,4 @@ pre {
 .value-table td, .value-table th { padding: .3rem .5rem; }
 .value-table th.group { text-align: left; font-weight: 600; background: var(--bg); }
 .value-table .num { text-align: right; white-space: nowrap; }
+.prose .mono { overflow-wrap: anywhere; }

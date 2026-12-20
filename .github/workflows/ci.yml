@@ -1,6 +1,6 @@
 name: CI
 
-# The test gate. auto-merge.yml watches this workflow and merges labeled PRs when it passes.
+# The test gate for pull requests and for main.
 on:
   pull_request:
   push:

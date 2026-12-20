@@ -33,11 +33,10 @@ Squash-merge the PR to main & delete the branch   →   issue auto-closes
 
 > **Why one workflow / no PAT?** PRs created by the default `GITHUB_TOKEN` don't trigger *other*
 > workflows, so a separate CI/auto-merge workflow would never fire. Doing fix → test → merge in the
-> same run sidesteps that — and avoids branch protection, which is paywalled for private repos.
+> same run sidesteps that — and works without branch protection, which GitHub offers free only on public repositories.
 
-> **No deploy.** GitHub Pages needs a public repo or paid plan, so the pipeline ends at
-> merged-to-`main`. To add hosting later (Firebase / Cloudflare Pages / Netlify all work with
-> private repos), add a `deploy.yml` triggered on `push: main`.
+> **No deploy.** The pipeline ends at merged-to-`main`. The arena site is published separately,
+> by `arena-publish.yml`.
 
 > **`flutter analyze lib test`, not `flutter analyze`.** The repo's `eval/` dev harness currently
 > has analyzer errors that are unrelated to the app, so CI scopes analysis to `lib/` + `test/`.

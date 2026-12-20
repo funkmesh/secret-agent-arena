@@ -36,8 +36,8 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:codenames_ai/ai/prompts.dart';
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/prompts.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 import 'package:http/http.dart' as http;
 
 import 'arena/cost_tier.dart';

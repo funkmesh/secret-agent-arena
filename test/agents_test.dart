@@ -1,6 +1,6 @@
-import 'package:codenames_ai/ai/agents.dart';
-import 'package:codenames_ai/ai/provider.dart';
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/ai/agents.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
+import 'package:secret_agent_arena/game/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A scripted provider that returns canned replies in order and records every

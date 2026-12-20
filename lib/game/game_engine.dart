@@ -130,7 +130,7 @@ class GameEngine {
 
   /// Returns an error string if [clue] is illegal, or null if it is legal.
   ///
-  /// Enforces the official Codenames clue restrictions as far as is mechanically
+  /// Enforces the clue restrictions as far as is mechanically
   /// checkable:
   /// - exactly one word, letters only (no spaces, hyphens, digits, or
   ///   punctuation — rules out compound/hyphenated/proper-noun tricks);

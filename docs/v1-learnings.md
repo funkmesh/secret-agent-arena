@@ -14,7 +14,8 @@ do differently**, and a **source**. Each also carries one of three status words:
 - **Not verified**: we believe it but never checked it.
 
 Issue and pull request numbers written as `funkmesh/codenames-ai#N` are in the
-old repository, where v1 was built. This repository began on 2026-11-30 as one
+old repository, where v1 was built. That repository is private, so those
+numbers are references for the maintainers, not links a reader can follow. This repository began on 2026-11-30 as one
 fresh commit, so the old repository still holds the history, the pull requests
 and the issues. Run reports are in [`eval/reports/`](../eval/reports/).
 

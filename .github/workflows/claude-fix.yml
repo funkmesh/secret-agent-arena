@@ -57,7 +57,7 @@ jobs:
             --max-turns 40
             --allowedTools "Edit,Read,Write,Glob,Grep,Bash"
           prompt: |
-            You are an autonomous bug-fixing agent for a Flutter web app (Codenames AI).
+            You are an autonomous bug-fixing agent for a Flutter web app (Secret Agent Arena).
 
             A bug has been filed as GitHub issue #${{ github.event.issue.number }}:
 

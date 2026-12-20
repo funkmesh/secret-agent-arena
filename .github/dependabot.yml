@@ -1,0 +1,17 @@
+# Keeps the commit-SHA pins in .github/workflows current: Dependabot opens a
+# PR when a pinned action publishes a new release, and updates the SHA and
+# the version comment together. Also watches the Dart/Flutter packages.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: pub
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

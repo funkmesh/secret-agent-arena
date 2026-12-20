@@ -90,10 +90,11 @@ by 10–30 points too.
 - **OpenRouter billed $7.98** for both stages (key usage $14.66 → $22.64),
   about 1.0× list for its share, down from 1.3× in the hub run. $27.36 of the
   $50 cap is left; the key expires 2027-01-14.
-- **Astra did not get flex.** A flex call failed at the start, the harness re-sent
-  it at standard and dropped flex for the rest of the run (`tierDropped`), so
-  all 406 Astra calls in stage 1 were standard price (about $4.80). Luna got
-  flex for all 442 calls in stage 2.
+- **Astra did not get flex.** OpenAI does not offer it for this model (400,
+  "This model does not support service_tier=flex"), so all 406 Astra calls in
+  stage 1 ran at standard price (about $4.80). Luna got flex for all 442 calls
+  in stage 2. *(Corrected 2026-12-20: this first read as an unexplained
+  failure.)*
 
 ## Caveats
 
@@ -109,5 +110,6 @@ by 10–30 points too.
 - **DeepSeek V4 Pro** is the one open model whose place is still loose (±225).
   Ten games each against GPT-6.2 Astra · high and Gemini Neon · medium would
   pin it for about $8–9 list, most of it its own 100k output tokens a game.
-- Before any run that relies on flex for OpenAI, check why the first Astra flex
-  call failed; a single failure drops flex for the whole run.
+- For a cheaper Astra, try the `2h` or `8h` tier; flex is not available for it.
+- Done since: [arena-v2-openweight-dsv4pro-2026-12-18.md](arena-v2-openweight-dsv4pro-2026-12-18.md)
+  places DeepSeek V4 Pro at 1638.

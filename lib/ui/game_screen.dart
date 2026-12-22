@@ -18,7 +18,7 @@ class GameScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Codenames AI'),
+        title: const Text('Secret Agent Arena'),
         actions: [
           Consumer<GameController>(
             builder: (context, c, _) => Row(

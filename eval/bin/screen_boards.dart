@@ -39,7 +39,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 
 import '../src/arena/board_screen.dart';
 import '../src/arena/bots.dart';
@@ -183,7 +183,7 @@ Future<void> main(List<String> args) async {
     exit(3);
   }
 
-  final words = File('assets/words/codenames_words.txt')
+  final words = File('assets/words/deck_words.txt')
       .readAsLinesSync()
       .map((w) => w.trim())
       .where((w) => w.isNotEmpty)

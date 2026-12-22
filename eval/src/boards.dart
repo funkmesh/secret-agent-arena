@@ -8,8 +8,8 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:codenames_ai/game/game_engine.dart';
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/game/game_engine.dart';
+import 'package:secret_agent_arena/game/models.dart';
 
 /// A frozen 5x5 board: 25 words, a hidden key, and which team moves first.
 class EvalBoard {

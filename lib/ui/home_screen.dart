@@ -24,7 +24,7 @@ class HomeScreen extends StatelessWidget {
                 const _Logo(),
                 const SizedBox(height: 16),
                 Text(
-                  'A Codenames-style word game where any player — spymaster '
+                  'A word-association spy game where any player — spymaster '
                   'or operative, red or blue — can be a human or an AI agent. '
                   'Plug in OpenAI, Anthropic, Google, or a local model.',
                   textAlign: TextAlign.center,
@@ -89,7 +89,7 @@ class _Logo extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        Text('CODENAMES',
+        Text('SECRET AGENT',
             style: Theme.of(context).textTheme.displaySmall?.copyWith(
                 fontWeight: FontWeight.w900, letterSpacing: 4)),
         Text('AI',

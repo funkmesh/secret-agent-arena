@@ -1,5 +1,5 @@
-import 'package:codenames_ai/config/provider_config.dart';
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/config/provider_config.dart';
+import 'package:secret_agent_arena/game/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

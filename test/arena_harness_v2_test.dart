@@ -14,9 +14,9 @@
 
 import 'dart:convert';
 
-import 'package:codenames_ai/ai/provider.dart';
-import 'package:codenames_ai/game/game_engine.dart';
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
+import 'package:secret_agent_arena/game/game_engine.dart';
+import 'package:secret_agent_arena/game/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../eval/src/arena/arena_runner.dart';

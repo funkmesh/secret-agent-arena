@@ -12,7 +12,7 @@ import '../src/boards.dart';
 void main(List<String> args) {
   final opts = _parse(args);
   final count = int.parse(opts['count'] ?? '10');
-  final wordsPath = opts['words'] ?? 'assets/words/codenames_words.txt';
+  final wordsPath = opts['words'] ?? 'assets/words/deck_words.txt';
   final outPath = opts['out'] ?? 'eval/boards.json';
 
   final wordsFile = File(wordsPath);

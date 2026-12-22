@@ -15,7 +15,7 @@ String buildMarkdownReport(Map<String, dynamic> enriched) {
   String pct(num? v) => '${((v ?? 0) * 100).toStringAsFixed(1)}%';
   String fix(num? v, [int d = 1]) => (v ?? 0).toStringAsFixed(d);
 
-  b.writeln('# Codenames model eval');
+  b.writeln('# Secret Agent Arena model eval');
   b.writeln();
   b.writeln('_Generated ${enriched['generatedAt'] ?? 'n/a'} · '
       '${summary['games'] ?? 0} games (${summary['decisiveGames'] ?? 0} '

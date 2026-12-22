@@ -26,8 +26,8 @@
 
 import 'dart:math';
 
-import 'package:codenames_ai/game/game_engine.dart';
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/game/game_engine.dart';
+import 'package:secret_agent_arena/game/models.dart';
 
 import '../boards.dart';
 import 'harness.dart';

@@ -68,7 +68,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 
 import '../src/arena/arena_runner.dart';
 import '../src/arena/bots.dart';

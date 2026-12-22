@@ -33,7 +33,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DECK = os.path.join(ROOT, 'assets', 'words', 'codenames_words.txt')
+DECK = os.path.join(ROOT, 'assets', 'words', 'deck_words.txt')
 EXTRA = os.path.join(ROOT, 'tool', 'clue_families_extra.txt')
 OUT = os.path.join(ROOT, 'eval', 'src', 'arena', 'clue_families.dart')
 API = 'https://en.wiktionary.org/w/api.php'

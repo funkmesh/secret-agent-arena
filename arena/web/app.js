@@ -95,51 +95,96 @@ function untested(teamId) {
  * on hover, so a header can be as narrow as the values under it.
  */
 const LB_COLUMNS = [
-  { key: 'rank', short: '#', title: 'Rank by Elo' },
-  { key: 'team', short: 'Team' },
-  { key: 'elo', short: 'Elo', num: true },
-  { key: 'ci', short: '95% interval', title: 'The range the Elo is 95% likely to lie in, on one scale for every team' },
-  { key: 'games', short: 'Games', num: true, title: 'Rated games' },
-  { key: 'wld', short: 'W–L–D', title: 'Wins, losses and draws' },
-  { key: 'win', short: 'Win', num: true, title: 'Share of rated games won' },
-  { key: 'assassin', short: 'Assn.', num: true, title: 'Assassin losses: games lost by revealing the assassin' },
-  { key: 'forfeit', short: 'Forf.', num: true, title: 'Forfeits: games lost by failing to make a legal move 3 turns running' },
-  { key: 'turns', short: 'Turns', num: true, title: 'Average turns per game' },
-  { key: 'tokens', short: 'Tok/game', num: true, title: 'Output tokens per game, in thousands, reasoning included. — means the provider did not report usage.' },
-  { key: 'cost', short: '$/game', num: true },
-  { key: 'boards', short: 'Boards', num: true, title: 'Boards of this set the team has played' },
+  { key: 'rank', short: '#', title: 'Rank by Elo', sort: (t) => t.rank, asc: true },
+  { key: 'team', short: 'Team', sort: (t) => t.label.toLowerCase(), asc: true },
+  { key: 'elo', short: 'Elo', num: true, sort: (t) => t.elo },
+  { key: 'ci', short: '95% interval', title: 'The range the Elo is 95% likely to lie in, on one scale for every team. Sorts by how wide the range is.', sort: (t) => t.ciHigh - t.ciLow, asc: true },
+  { key: 'games', short: 'Games', num: true, title: 'Rated games', sort: (t) => t.games },
+  { key: 'wld', short: 'W–L–D', title: 'Wins, losses and draws. Sorts by wins.', sort: (t) => t.wins },
+  { key: 'win', short: 'Win', num: true, title: 'Share of rated games won', sort: (t) => t.winRate },
+  { key: 'assassin', short: 'Assn.', num: true, title: 'Assassin losses: games lost by revealing the assassin', sort: (t) => t.assassinLosses },
+  { key: 'forfeit', short: 'Forf.', num: true, title: 'Forfeits: games lost by failing to make a legal move 3 turns running', sort: (t) => t.forfeitLosses },
+  { key: 'turns', short: 'Turns', num: true, title: 'Average turns per game', sort: (t) => t.avgTurns },
+  { key: 'tokens', short: 'Tok/game', num: true, title: 'Output tokens per game, in thousands, reasoning included. — means the provider did not report usage.', sort: (t) => t.outputTokensPerGame },
+  { key: 'cost', short: '$/game', num: true, sort: (t) => t.costPerGame },
+  { key: 'boards', short: 'Boards', num: true, title: 'Boards of this set the team has played', sort: (t) => t.boardsPlayed },
 ];
 
 /** 54652 -> "54.7k", 715 -> "0.7k". */
 const kilo = (n) => (n == null ? '—' : `${(n / 1000).toFixed(1)}k`);
 
+/**
+ * Rows in the order a click on [column] asks for. A missing value (a team
+ * with no price, say) goes last whichever way the column is sorted, and ties
+ * fall back to Elo rank.
+ */
+function sortTeams(teams, column, descending) {
+  const missing = (v) => v == null || (typeof v === 'number' && Number.isNaN(v));
+  return [...teams].sort((a, b) => {
+    const x = column.sort(a), y = column.sort(b);
+    if (missing(x) || missing(y)) return missing(x) - missing(y) || a.rank - b.rank;
+    const d = typeof x === 'string' ? x.localeCompare(y) : x - y;
+    return (descending ? -d : d) || a.rank - b.rank;
+  });
+}
+SAA.sortTeams = sortTeams;
+
+// The sort survives a re-render (a tab change, say) but not a reload.
+const lbSort = { key: 'rank', descending: false };
+
 function leaderboardTable(board) {
-  const teams = board.teams;
+  // `rank` is always the Elo rank, so it still means something when the
+  // table is sorted another way.
+  const teams = board.teams.map((t, i) => ({ ...t, rank: i + 1 }));
   const lo = Math.min(...teams.map((t) => t.ciLow)), hi = Math.max(...teams.map((t) => t.ciHigh));
-  return h('div', { class: 'table-wrap' },
-    h('table', { class: 'lb' },
-      h('thead', null, h('tr', null, LB_COLUMNS.map((c) =>
-        h('th', { class: c.num ? 'num' : null, title: c.key === 'cost' ? COST_TITLE : c.title },
-          c.title && c.short !== c.title ? h('abbr', { title: c.key === 'cost' ? COST_TITLE : c.title }, c.short) : c.short)))),
-      h('tbody', null, teams.map((t, i) =>
-        h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?team=${encodeURIComponent(t.team)}`) },
-          h('td', { class: 'rank' }, i + 1),
-          h('td', { class: 'team' }, t.label,
-            SAA.index.teams[t.team]?.mixed && h('span', { class: 'badge' }, 'mixed team'),
-            SAA.index.teams[t.team]?.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted'),
-            untested(t.team) && h('span', { class: 'badge warn', title: 'This provider’s settings come from its documentation and have not been checked against a real game yet' }, 'untested provider'),
-            t.provisional && h('span', { class: 'badge warn', title: 'Has played under half of this set’s boards' }, 'provisional')),
-          h('td', { class: 'num elo' }, fmt.elo(t.elo)),
-          h('td', null, ciBar(t, lo, hi)),
-          h('td', { class: 'num' }, t.games),
-          h('td', null, fmt.wld(t)),
-          h('td', { class: 'num' }, fmt.pct(t.winRate)),
-          h('td', { class: 'num' }, t.assassinLosses),
-          h('td', { class: 'num' }, t.forfeitLosses),
-          h('td', { class: 'num' }, t.avgTurns.toFixed(1)),
-          h('td', { class: 'num', title: t.outputTokensPerGame == null ? 'The provider did not report usage' : `${t.outputTokensPerGame.toLocaleString()} output tokens per game` }, kilo(t.outputTokensPerGame)),
-          h('td', { class: 'num', title: COST_TITLE }, fmt.cost(t)),
-          h('td', { class: 'num' }, `${t.boardsPlayed}/${board.boards}`))))));
+  const row = (t) =>
+    h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?team=${encodeURIComponent(t.team)}`) },
+      h('td', { class: 'rank' }, t.rank),
+      h('td', { class: 'team' }, t.label,
+        SAA.index.teams[t.team]?.mixed && h('span', { class: 'badge' }, 'mixed team'),
+        SAA.index.teams[t.team]?.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted'),
+        untested(t.team) && h('span', { class: 'badge warn', title: 'This provider’s settings come from its documentation and have not been checked against a real game yet' }, 'untested provider'),
+        t.provisional && h('span', { class: 'badge warn', title: 'Has played under half of this set’s boards' }, 'provisional')),
+      h('td', { class: 'num elo' }, fmt.elo(t.elo)),
+      h('td', null, ciBar(t, lo, hi)),
+      h('td', { class: 'num' }, t.games),
+      h('td', null, fmt.wld(t)),
+      h('td', { class: 'num' }, fmt.pct(t.winRate)),
+      h('td', { class: 'num' }, t.assassinLosses),
+      h('td', { class: 'num' }, t.forfeitLosses),
+      h('td', { class: 'num' }, t.avgTurns.toFixed(1)),
+      h('td', { class: 'num', title: t.outputTokensPerGame == null ? 'The provider did not report usage' : `${t.outputTokensPerGame.toLocaleString()} output tokens per game` }, kilo(t.outputTokensPerGame)),
+      h('td', { class: 'num', title: COST_TITLE }, fmt.cost(t)),
+      h('td', { class: 'num' }, `${t.boardsPlayed}/${board.boards}`));
+
+  const tbody = h('tbody');
+  const headers = new Map();
+  const draw = () => {
+    const column = LB_COLUMNS.find((c) => c.key === lbSort.key) || LB_COLUMNS[0];
+    tbody.replaceChildren(...sortTeams(teams, column, lbSort.descending).map(row));
+    for (const [key, th] of headers) {
+      const on = key === column.key;
+      th.setAttribute('aria-sort', on ? (lbSort.descending ? 'descending' : 'ascending') : 'none');
+      th.querySelector('.arrow').textContent = on ? (lbSort.descending ? '▼' : '▲') : '';
+    }
+  };
+  const sortBy = (c) => {
+    // A first click sorts the way that puts the interesting end on top
+    // (highest for a count, A to Z for a name); a second click reverses.
+    lbSort.descending = lbSort.key === c.key ? !lbSort.descending : !c.asc;
+    lbSort.key = c.key;
+    draw();
+  };
+  const head = h('tr', null, LB_COLUMNS.map((c) => {
+    const title = c.key === 'cost' ? COST_TITLE : c.title;
+    const th = h('th', { class: c.num ? 'num' : null, 'aria-sort': 'none' },
+      h('button', { class: 'sort', type: 'button', title: `${title ? `${title}. ` : ''}Click to sort.`, onclick: () => sortBy(c) },
+        c.short, h('span', { class: 'arrow', 'aria-hidden': 'true' })));
+    headers.set(c.key, th);
+    return th;
+  }));
+  draw();
+  return h('div', { class: 'table-wrap' }, h('table', { class: 'lb' }, h('thead', null, head), tbody));
 }
 
 const COST_TITLE = 'Both roles, input and output tokens, at list prices. ~ marks a price taken from a third-party page; open models run locally are priced as an estimate at their OpenRouter price. — means a price or a token count is missing.';
@@ -366,7 +411,7 @@ SAA.views.leaderboard = (params) => {
         h('p', { class: 'muted small' },
           `${board.games} rated games. Elo from a Bradley–Terry fit over every game in scope; 400 points ≈ 10:1 odds. `,
           `Intervals are bootstrap 95%. Click a team to see its games. `,
-          'Assn. is games lost by revealing the assassin, Forf. games lost by forfeit, Tok/game output tokens per game in thousands. Hover a header for more.'),
+          'Assn. is games lost by revealing the assassin, Forf. games lost by forfeit, Tok/game output tokens per game in thousands. Click a header to sort by it; # is always the rank by Elo.'),
         insights.length > 0 && h('section', { class: 'set-insights', 'aria-labelledby': 'set-insights-h' },
           h('h2', { id: 'set-insights-h' }, 'Insights'),
           h('p', { class: 'muted small' }, `From the rated games on this set. `,

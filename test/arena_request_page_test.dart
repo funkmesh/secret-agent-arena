@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../eval/src/arena/byok.dart';
 import '../eval/src/arena/prices.dart';
 import '../eval/src/arena/providers.dart';
 import '../eval/src/arena/run_catalog.dart';
@@ -18,6 +19,7 @@ Object? _js(String body) {
     const SAA = globalThis.SAA = { views: {}, h() {}, money: (v) => '\$' + v };
     const src = require('fs').readFileSync('arena/web/request.js', 'utf8');
     new Function('SAA', src)(SAA);
+    new Function('SAA', require('fs').readFileSync('arena/web/own-keys.js', 'utf8'))(SAA);
     console.log(JSON.stringify((() => { $body })()));
   ''';
   final r = Process.runSync('node', ['-e', script]);
@@ -139,4 +141,54 @@ void main() {
       'anthropic:claude-opus-5-6@high 4/20',
     ]);
   }, skip: hasNode ? false : 'node is not installed');
+
+  group('own keys', () {
+    test('a sign-in reply counts only if this tab asked for it', () {
+      final got = _js(r'''
+        const token = (nonce) => 'h.' + Buffer.from(JSON.stringify({ nonce, exp: 2 })).toString('base64url') + '.s';
+        const reply = (state, nonce) => new URLSearchParams({ state, id_token: token(nonce) });
+        const kept = { state: 's1', nonce: 'n1' };
+        return [SAA.acceptSignIn(reply('s1', 'n1'), kept)?.expires, SAA.acceptSignIn(reply('other', 'n1'), kept),
+          SAA.acceptSignIn(reply('s1', 'other'), kept), SAA.acceptSignIn(reply('s1', 'n1'), null),
+          SAA.acceptSignIn(new URLSearchParams({ error: 'access_denied', state: 's1' }), kept)];
+      ''');
+      expect(got, [2000, null, null, null, null]);
+    });
+
+    test('the reference opponent is priced in, once', () {
+      final got = _js('''
+        const x = { provider: 'openai', model: 'x', effort: 'low' }, ref = '$kDefaultReferenceTeam';
+        const one = SAA.serverPlan({ models: [x], opponents: [], boards: 1 }, ref);
+        return [one.opponents.map(SAA.specOf), SAA.serverPlan(one, ref) === one];
+      ''');
+      expect(got, [[kDefaultReferenceTeam], true]);
+    });
+  }, skip: hasNode ? false : 'node is not installed');
+
+  group('--run-server', () {
+    ProcessResult build(Directory tmp, String server) {
+      Directory('${tmp.path}/none').createSync();
+      return Process.runSync('dart', ['run', 'eval/bin/arena_site.dart',
+        '--records', '${tmp.path}/none', '--out', '${tmp.path}/out', '--run-server', server]);
+    }
+
+    late Directory tmp;
+    setUp(() => tmp = Directory.systemTemp.createTempSync('arena_run_server_'));
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    test('is published in the index and allowed by the page', () {
+      final r = build(tmp, 'https://runs.example');
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+      final index = jsonDecode(File('${tmp.path}/out/data/index.json').readAsStringSync()) as Map;
+      expect(index['runServer'], 'https://runs.example');
+      expect(File('${tmp.path}/out/index.html').readAsStringSync(),
+          contains("connect-src 'self' https://runs.example https://openrouter.ai;"));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+
+    test('must be a bare https origin: visitors send keys there', () {
+      for (final bad in ['http://runs.example', 'https://runs.example/x', "https://a.example; script-src *"]) {
+        expect(build(tmp, bad).exitCode, 2, reason: bad);
+      }
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  });
 }

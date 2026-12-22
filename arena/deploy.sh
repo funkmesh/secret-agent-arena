@@ -168,6 +168,8 @@ SITE_ARGS=(--records "$EXISTING,$RECORDS" --out "$OUT")
 [ -n "${ARENA_WITHDRAW:-}" ] && SITE_ARGS+=(--withdraw "$ARENA_WITHDRAW")
 [ -n "${ARENA_RESTORE:-}" ] && SITE_ARGS+=(--restore "$ARENA_RESTORE")
 [ -n "${ARENA_WITHDRAW_REASON:-}" ] && SITE_ARGS+=(--reason "$ARENA_WITHDRAW_REASON")
+# The community-runs server's origin, once there is one (arena/README.md).
+[ -n "${ARENA_RUN_SERVER:-}" ] && SITE_ARGS+=(--run-server "$ARENA_RUN_SERVER")
 
 # arena_site de-duplicates by game id, so re-publishing a run is harmless.
 dart run eval/bin/arena_site.dart "${SITE_ARGS[@]}"

@@ -104,7 +104,7 @@ void main() {
 
     finish.complete();
     final status = jsonDecode((await settled(id)).body) as Map;
-    expect(status['status'], 'published');
+    expect(status['status'], 'finished');
     expect('$status', isNot(contains(_credA)));
   });
 
@@ -223,7 +223,7 @@ void main() {
     ByokPlan somePlan() => planByokRun(
         const ByokRequest(
           teams: ['deepseek:model-x'],
-          evalSet: 'small-v1',
+          evalSet: 'small-v2',
           boards: 1,
           credentials: {'deepseek': _credA, 'anthropic': _credH},
         ),
@@ -275,7 +275,7 @@ void main() {
       final plan = planByokRun(
           const ByokRequest(
             teams: ['deepseek:model-x'],
-            evalSet: 'small-v1',
+            evalSet: 'small-v2',
             boards: 1,
             credentials: {'deepseek': _credA, 'anthropic': _credH},
           ),

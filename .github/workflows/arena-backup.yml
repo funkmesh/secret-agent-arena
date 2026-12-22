@@ -61,7 +61,7 @@ jobs:
           python3 -I - "$RUNNER_TEMP/snapshot/data/index.json" "$RUNNER_TEMP/rebuilt/data/index.json" <<'EOF'
           import json, sys
           # Set by the rebuild itself, or by deploy.sh flags, not by the records.
-          IGNORE = {'generatedAt', 'traceBase', 'notice'}
+          IGNORE = {'generatedAt', 'traceBase', 'notice', 'runServer'}
           def strip(x):
               if isinstance(x, dict):
                   return {k: strip(v) for k, v in x.items() if k not in IGNORE}

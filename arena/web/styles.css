@@ -287,7 +287,7 @@ pre {
 .swap-arrow { text-align: center; font-size: 1.5rem; line-height: 1; color: var(--accent); }
 
 /* Request a run */
-.request input[type=text] {
+.request input[type=text], .request input[type=password] {
   font: inherit; width: 100%; padding: .35rem .6rem; color: var(--text);
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
 }

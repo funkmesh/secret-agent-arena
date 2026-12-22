@@ -16,6 +16,7 @@ import 'insights.dart';
 import 'prices.dart';
 import 'ratings.dart';
 import 'role_ratings.dart';
+import 'spend.dart';
 import 'versions.dart';
 
 /// Schema of one version's index (leaderboards, insights, games, runs).
@@ -103,7 +104,16 @@ SiteIndex buildSite({
         : (withGames.isEmpty ? built.first : withGames.first)['id'],
     'versions': built,
     'runs': allRuns,
-    'totals': {'games': records.length},
+    'totals': {
+      'games': records.length,
+      // Every version's list-price spend added up.
+      'spend': double.parse(built
+          .fold<double>(0, (a, b) => a + (((b['spend'] as Map?)?['total'] as num?) ?? 0))
+          .toStringAsFixed(4)),
+      'estimatedLocal': double.parse(built
+          .fold<double>(0, (a, b) => a + (((b['spend'] as Map?)?['estimatedLocal'] as num?) ?? 0))
+          .toStringAsFixed(4)),
+    },
   });
 }
 
@@ -279,8 +289,17 @@ SiteIndex buildSiteIndex({
       ..add((r['red'] as Map)['teamId'] as String)
       ..add((r['blue'] as Map)['teamId'] as String);
   }
+  // List-price spend over EVERY game of this version, rated or not.
+  final spend = buildSpend(records, configs);
+  final runCost = spend.remove('runs') as Map<String, dynamic>;
+  final partialRuns = (spend.remove('partialRuns') as List).toSet();
   final runList = runs.values
-      .map((r) => {...r, 'teams': (r['teams'] as Set<String>).toList()..sort()})
+      .map((r) => {
+            ...r,
+            'teams': (r['teams'] as Set<String>).toList()..sort(),
+            if (runCost[r['runId']] != null) 'cost': runCost[r['runId']],
+            if (partialRuns.contains(r['runId'])) 'costPartial': true,
+          })
       .toList()
     ..sort((a, b) =>
         (b['startedAt'] as String).compareTo(a['startedAt'] as String));
@@ -330,6 +349,7 @@ SiteIndex buildSiteIndex({
     'insights': insights,
     'overall': overall.json,
     'roles': roles,
+    'spend': spend,
     'runs': runList,
     'games': gameList,
     'totals': {

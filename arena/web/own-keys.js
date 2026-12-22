@@ -147,7 +147,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     if (!signedIn || signedIn.expires < Date.now()) {
       return el.replaceChildren(...head,
         h('p', null, h('button', { class: 'plain', type: 'button', onclick: signIn }, 'Sign in with Google')),
-        h('p', { class: 'muted small' }, `Signing in limits each person to ${config.runsPerDay} runs a day. You will need to pick your models again afterwards.`), status, link);
+        h('p', { class: 'muted small' }, `Signing in limits each person to ${config.runsPerDay} runs a day. Your choices above are kept.`), status, link);
     }
     const full = serverPlan(plan, config.referenceTeam);
     const total = SAA.runCost(full, measured, priceOf);

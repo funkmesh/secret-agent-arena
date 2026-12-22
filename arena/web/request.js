@@ -144,14 +144,15 @@ function fromOpenRouter(list) {
     // which the arena always sends.
     if (/[:~]/.test(m.id) || !(input > 0) || !(output > 0) || !m.reasoning ||
         String(m.architecture?.output_modalities) !== 'text') return [];
-    const entry = { input, output, efforts: m.reasoning.supported_efforts || ['low', 'medium', 'high'], unverifiedPrice: true };
+    const entry = { input, output, created: m.created, efforts: m.reasoning.supported_efforts || ['low', 'medium', 'high'], unverifiedPrice: true };
     const [maker, name] = m.id.split('/');
-    const direct = {
+    // Open weights: the maker's own API does not serve them.
+    const direct = !/^(gpt-oss|gemma)/.test(name) && {
       openai: name, google: name,
       // OpenRouter writes claude-opus-5.6 where Anthropic writes claude-opus-5-6.
       anthropic: name?.replace(/\./g, '-'),
     }[maker];
-    return [{ provider: 'openrouter', model: m.id, ...entry },
+    return [{ provider: 'openrouter', model: m.id, direct: Boolean(direct), ...entry },
       ...(direct ? [{ provider: maker, model: direct, ...entry }] : [])];
   });
 }
@@ -180,6 +181,19 @@ async function openRouterModels() {
 }
 
 // ---------------------------------------------------------------------- page
+
+// The choices, kept for this tab: signing in to use your own keys leaves the
+// page and comes back. Never the keys.
+const CHOICES = 'saa.request';
+function remember(choices) {
+  try { sessionStorage.setItem(CHOICES, JSON.stringify(choices)); } catch { /* private mode */ }
+}
+function recall() {
+  try {
+    const c = JSON.parse(sessionStorage.getItem(CHOICES));
+    return Array.isArray(c.models) && Array.isArray(c.opponents) ? c : null;
+  } catch { return null; }
+}
 
 const BASIS = {
   measured: 'measured: this team’s own average',
@@ -224,44 +238,62 @@ SAA.views.request = async () => {
   const opponents = [...measured].sort((a, b) => b.elo - a.elo)
     // A team with a token limit of its own cannot be named by effort alone.
     .filter((m) => m.maxTokens === 128000);
-  const chosen = new Set(opponents.filter((o) => suggested.has(specOf(o))).map(specOf));
-  if (!chosen.size && opponents.length) chosen.add(specOf(opponents[0]));
+  const kept = recall();
+  const chosen = new Set(opponents.map(specOf).filter((s) => (kept ? kept.opponents.includes(s) : suggested.has(s))));
+  if (!kept && !chosen.size && opponents.length) chosen.add(specOf(opponents[0]));
 
   const rows = [];
   const modelBox = h('div', { class: 'req-models' });
-  const addBtn = h('button', { class: 'plain', type: 'button', onclick: () => { addModel(); update(); } }, 'Add another model');
+  const addBtn = h('button', { class: 'plain', type: 'button', onclick: () => { addModel(); update(); rows.at(-1).picker.input.focus(); } }, 'Add another model');
+  const against = h('span');
 
-  function addModel() {
-    const n = rows.length + 1, listId = `req-list-${Date.now()}-${n}`;
-    const provider = h('select', null, catalog.providers.map((p) => h('option', { value: p.id }, p.name)));
-    const model = h('input', { type: 'text', list: listId, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 100, placeholder: 'Search or type a model id' });
+  const elo = new Map();
+  for (const m of opponents) elo.set(`${m.provider}|${m.model}`, [...(elo.get(`${m.provider}|${m.model}`) || []), m]);
+  /** "rated 1936 at high" */
+  const played = (m) => {
+    const best = elo.get(`${m.provider}|${m.model}`)?.[0];
+    return best && `rated ${SAA.fmt.elo(best.elo)}${best.effort ? ` at ${best.effort}` : ''}`;
+  };
+
+  function addModel(start) {
     const effort = h('select');
-    const list = h('datalist', { id: listId });
-    const row = { get value() { return { provider: provider.value, model: model.value.trim(), effort: effort.value || null }; } };
-    row.fill = () => {
-      list.replaceChildren(...[...models.values()].filter((m) => m.provider === provider.value)
-        .sort((a, b) => a.model.localeCompare(b.model))
-        .map((m) => h('option', { value: m.model }, `$${+m.input.toFixed(3)} in / $${+m.output.toFixed(3)} out per million tokens`)));
+    const says = h('p', { class: 'small muted req-says' });
+    const picker = SAA.modelPicker({
+      providers: catalog.providers, entries: () => [...models.values()], note: played, onPick: () => update(),
+    });
+    const row = {
+      picker,
+      get value() { return picker.value && { ...picker.value, effort: effort.value || null }; },
     };
     row.efforts = () => {
-      const v = row.value, known = priceOf(v)?.efforts;
-      const allowed = noEffort(v.provider, v.model) ? []
+      const v = picker.value, known = v && priceOf(v)?.efforts;
+      const allowed = !v || noEffort(v.provider, v.model) ? []
         : catalog.providers.find((p) => p.id === v.provider).efforts.filter((e) => !known || known.includes(e));
-      const keep = allowed.includes(effort.value) ? effort.value
-        : ['medium', 'high'].find((e) => allowed.includes(e)) ?? allowed[0];
-      effort.replaceChildren(...(allowed.length ? allowed.map((e) => h('option', { value: e, selected: e === keep }, e)) : [h('option', { value: '' }, 'no setting')]));
+      const want = row.want ?? effort.value;
+      if (v) row.want = null;
+      const keep = allowed.includes(want) ? want : ['medium', 'high'].find((e) => allowed.includes(e)) ?? allowed[0];
+      effort.replaceChildren(...(allowed.length ? allowed.map((e) => h('option', { value: e, selected: e === keep }, e)) : [h('option', { value: '' }, v ? 'no setting' : '—')]));
       effort.disabled = !allowed.length;
     };
-    const el = h('div', { class: 'req-row' },
-      h('label', null, 'Provider', provider), h('label', { class: 'grow' }, 'Model', model, list), h('label', null, 'Effort', effort),
-      n > 1 && h('button', { class: 'plain', type: 'button', 'aria-label': 'Remove this model',
-        onclick: () => { rows.splice(rows.indexOf(row), 1); el.remove(); update(); } }, 'Remove'));
-    provider.addEventListener('change', () => { model.value = ''; row.fill(); update(); });
-    model.addEventListener('input', update);
-    effort.addEventListener('change', update);
+    // What this choice costs, right where it was made.
+    row.explain = () => {
+      const v = row.value, price = v && priceOf(v), side = v && sideCost(v, measured, price);
+      says.classList.toggle('failed', Boolean(v && !side));
+      says.classList.toggle('muted', !(v && !side));
+      says.textContent = !v ? (picker.text ? 'Choose a model from the list.' : '')
+        : !side ? 'No price is known for this model, so a run cannot be costed. Check the id.'
+        : [catalog.providers.find((p) => p.id === v.provider).name,
+          price && `$${+price.input.toFixed(3)} in / $${+price.output.toFixed(3)} out per million tokens`,
+          `about ${money(side.cost)} a game, ${BASIS[side.basis]}`].filter(Boolean).join(' · ');
+    };
+    const el = h('div', { class: 'req-model' }, h('div', { class: 'req-row' },
+      h('div', { class: 'grow' }, h('label', { for: picker.input.id }, 'Model'), picker.field), h('label', null, 'Provider', picker.provider), h('label', null, 'Effort', effort),
+      rows.length > 0 && h('button', { class: 'plain', type: 'button', 'aria-label': 'Remove this model',
+        onclick: () => { rows.splice(rows.indexOf(row), 1); el.remove(); update(); } }, 'Remove')), says);
+    effort.addEventListener('change', () => update());
+    if (start) { picker.set(start); row.want = start.effort; }
     rows.push(row);
     modelBox.append(el);
-    row.fill();
   }
 
   const boards = h('select', { onchange: () => update() },
@@ -274,17 +306,17 @@ SAA.views.request = async () => {
   const actions = h('div');
 
   function update() {
-    for (const r of rows) r.efforts();
-    addBtn.hidden = rows.length >= MAX_MODELS;
+    for (const r of rows) { r.efforts(); r.explain(); }
+    addBtn.hidden = rows.length >= MAX_MODELS || !rows.at(-1).value;
     const seen = new Set();
     const plan = {
-      models: rows.map((r) => r.value).filter((m) => m.model && !seen.has(specOf(m)) && seen.add(specOf(m))),
+      models: rows.map((r) => r.value).filter((m) => m && !seen.has(specOf(m)) && seen.add(specOf(m))),
       opponents: opponents.filter((o) => chosen.has(specOf(o)) && !seen.has(specOf(o))),
       boards: Number(boards.value),
     };
-    const bad = plan.models.find((m) => !/^[A-Za-z0-9][A-Za-z0-9._/:-]{0,99}$/.test(m.model));
-    const problem = bad ? 'A model id may use only letters, digits and . _ / : -'
-      : !plan.models.length ? 'Pick a model to see what it would cost.'
+    remember({ models: plan.models, opponents: [...chosen], boards: plan.boards });
+    against.textContent = plan.opponents.map((o) => o.label).join(', ') || 'nobody yet';
+    const problem = !plan.models.length ? 'Pick a model to see what it would cost.'
       : !plan.opponents.length ? 'Pick at least one opponent.' : null;
     if (problem) {
       result.replaceChildren(h('p', { class: 'muted' }, problem));
@@ -300,14 +332,14 @@ SAA.views.request = async () => {
       costCap(total) && h('p', null, h('strong', null, `Capped at ${capText(costCap(total))}. `),
         'The cost is added up after every game, at list price, and no new game starts if it could pass the cap. Games under way finish.'),
       ...(total.unknown.length ? [h('p', { class: 'failed' }, `No price is known for ${total.unknown.join(', ')}, so ${total.unknown.length > 1 ? 'their' : 'its'} side is not counted. Check the model id.`)] : []),
-      h('div', { class: 'table-wrap' }, h('table', null,
+      h('details', null, h('summary', null, 'Cost by team'), h('div', { class: 'table-wrap' }, h('table', null,
         h('thead', null, h('tr', null, h('th', null, 'Team'), h('th', { class: 'num' }, 'Games'), h('th', { class: 'num' }, '$/game'), h('th', { class: 'num' }, 'Cost'), h('th', null, 'Based on'))),
         h('tbody', null, total.rows.map((r) => h('tr', null,
           h('td', { class: 'mono' }, r.spec), h('td', { class: 'num' }, r.games),
           h('td', { class: 'num' }, r.side ? money(r.side.cost) : '—'),
           h('td', { class: 'num' }, r.side ? about(r.side.cost * r.games) : '—'),
           h('td', { class: 'small muted' }, r.side ? BASIS[r.side.basis] : 'no known price')))))),
-      h('p', { class: 'muted small' }, 'List prices for both teams’ tokens. How long a model thinks varies a lot, so a model that has never played can land anywhere in the range.')].filter(Boolean));
+        h('p', { class: 'muted small' }, 'List prices for both teams’ tokens. How long a model thinks varies a lot, so a model that has never played can land anywhere in the range.'))].filter(Boolean));
     actions.replaceChildren(
       h('p', null, h('a', { class: 'button', href: issueUrl(plan, total), rel: 'noopener' }, 'Request this run on GitHub')),
       h('p', { class: 'muted small' }, 'Opens an issue with these details filled in, for you to review and submit. The maintainer decides which runs to play.'),
@@ -316,30 +348,32 @@ SAA.views.request = async () => {
         h('pre', { class: 'mono small' }, command(plan, catalog.evalSet, costCap(total)))));
   }
 
-  addModel();
+  for (const m of kept?.models.length ? kept.models : [null]) addModel(m);
+  if (kept) boards.value = String(kept.boards);
+  if (!boards.value) boards.value = String(boardsInSet);
   update();
   // The page works at once; the longer list arrives behind it.
   openRouterModels().then((extra) => {
     models = mergeModels(catalog.models, extra);
-    for (const r of rows) r.fill();
+    for (const r of rows) r.picker.refresh();
     update();
   });
 
   return h('div', { class: 'request' },
     h('h1', null, 'Request a run', h('span', { class: 'badge' }, 'Beta')),
     h('p', { class: 'muted' }, 'This feature is in beta: costs are estimates, and a request may not be played.'),
-    h('p', null, 'Choose a model and who it should play, and see what the games would cost.'),
-    h('h2', null, 'Models'), modelBox, addBtn,
-    h('h2', null, 'Opponents'),
-    h('p', { class: 'muted small' }, `Teams already on the ${version.title} leaderboard. A new model needs at least one opponent to get a rating, and a second makes it much more reliable.`),
-    h('div', { class: 'req-opponents' }, opponents.map((o) => {
-      const spec = specOf(o);
-      return h('label', null, h('input', { type: 'checkbox', checked: chosen.has(spec),
-        onchange: (e) => { e.target.checked ? chosen.add(spec) : chosen.delete(spec); update(); } }),
-        ` ${o.label} `, h('span', { class: 'muted small' }, `${SAA.fmt.elo(o.elo)} Elo, ${money(o.costPerGame)}/game`));
-    })),
-    h('h2', null, 'Boards'), h('label', null, 'Each board is played twice, sides swapped. ', boards),
-    h('h2', null, 'Expected cost'), result, actions, ownKeys?.el,
+    modelBox, h('p', null, addBtn),
+    h('div', { class: 'req-against' }, h('strong', null, 'Plays against '), against,
+      h('details', null, h('summary', null, 'Change opponents'),
+        h('p', { class: 'muted small' }, `Teams already on the ${version.title} leaderboard. One gives a new model a rating; a second makes it much more reliable.`),
+        h('div', { class: 'req-opponents' }, opponents.map((o) => {
+          const spec = specOf(o);
+          return h('label', null, h('input', { type: 'checkbox', checked: chosen.has(spec),
+            onchange: (e) => { e.target.checked ? chosen.add(spec) : chosen.delete(spec); update(); } }),
+            ` ${o.label} `, h('span', { class: 'muted small' }, `${SAA.fmt.elo(o.elo)} Elo, ${money(o.costPerGame)}/game`));
+        })))),
+    h('p', null, h('label', null, h('strong', null, 'On '), boards), h('span', { class: 'muted small' }, ' Each board is played twice, sides swapped.')),
+    result, actions, ownKeys?.el,
     h('p', { class: 'muted small' }, 'Model suggestions and some prices are loaded from OpenRouter’s public list when you open this page.'));
 };
 })();

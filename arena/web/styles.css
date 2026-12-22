@@ -294,6 +294,23 @@ pre {
 .req-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-bottom: .6rem; }
 .req-row label { display: grid; gap: .2rem; font-size: .85rem; color: var(--muted); }
 .req-row .grow { flex: 1 1 260px; }
+.req-says { margin: -.3rem 0 .6rem; min-height: 1.3em; }
+.req-against details { margin: .3rem 0 .8rem; }
+.picker { position: relative; }
+.request .picker input {
+  padding-right: 2rem; cursor: pointer;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='2'/%3E%3C/svg%3E") no-repeat right .7rem center;
+}
+.request .picker input:focus { cursor: text; }
+.picker-list {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; margin: 0; padding: .25rem;
+  max-height: min(22rem, 50vh); overflow-y: auto; list-style: none; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+}
+.picker-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .4rem .5rem; border-radius: 6px; }
+.picker-list li[role=option] { cursor: pointer; }
+.picker-list li[aria-selected=true] { background: var(--surface-2); outline: 1px solid var(--accent); }
+.picker-name { font-family: var(--mono); overflow-wrap: anywhere; }
 .req-opponents { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: .3rem 1rem; }
 .req-total { font-size: 1.15rem; margin-top: 0; }
 .request pre { white-space: pre-wrap; overflow-wrap: anywhere; }

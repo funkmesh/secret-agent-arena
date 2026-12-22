@@ -140,11 +140,13 @@ function leaderboardTable(board) {
   const row = (t) =>
     h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?team=${encodeURIComponent(t.team)}`) },
       h('td', { class: 'rank' }, t.rank),
-      h('td', { class: 'team' }, t.label,
+      // The inner block is what a phone-width rule narrows: a table cell
+      // itself cannot be held to a maximum width.
+      h('td', { class: 'team' }, h('div', { class: 'team-name' }, t.label,
         SAA.index.teams[t.team]?.mixed && h('span', { class: 'badge' }, 'mixed team'),
         SAA.index.teams[t.team]?.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted'),
         untested(t.team) && h('span', { class: 'badge warn', title: 'This provider’s settings come from its documentation and have not been checked against a real game yet' }, 'untested provider'),
-        t.provisional && h('span', { class: 'badge warn', title: 'Has played under half of this set’s boards' }, 'provisional')),
+        t.provisional && h('span', { class: 'badge warn', title: 'Has played under half of this set’s boards' }, 'provisional'))),
       h('td', { class: 'num elo' }, fmt.elo(t.elo)),
       h('td', null, ciBar(t, lo, hi)),
       h('td', { class: 'num' }, t.games),
@@ -184,7 +186,20 @@ function leaderboardTable(board) {
     return th;
   }));
   draw();
-  return h('div', { class: 'table-wrap' }, h('table', { class: 'lb' }, h('thead', null, head), tbody));
+  const table = h('table', { class: 'lb pinned' }, h('thead', null, head), tbody);
+  const wrap = h('div', { class: 'table-wrap' }, table);
+  // Rank, team and Elo stay at the left edge while the rest scrolls under
+  // them. Each pinned column sits where the ones before it end, and those
+  // widths depend on the names, so they are measured rather than assumed.
+  const pin = () => {
+    const cells = head.children;
+    if (!cells[0].offsetWidth) return; // not laid out yet
+    table.style.setProperty('--pin-team', `${cells[0].offsetWidth}px`);
+    table.style.setProperty('--pin-elo', `${cells[0].offsetWidth + cells[1].offsetWidth}px`);
+    wrap.classList.toggle('scrolls', wrap.scrollWidth > wrap.clientWidth + 1);
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(pin).observe(wrap);
+  return wrap;
 }
 
 const COST_TITLE = 'Both roles, input and output tokens, at list prices. ~ marks a price taken from a third-party page; open models run locally are priced as an estimate at their OpenRouter price. — means a price or a token count is missing.';

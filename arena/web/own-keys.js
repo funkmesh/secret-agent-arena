@@ -100,16 +100,16 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
       } catch { continue; } // a dropped connection does not stop the run
       if (run.status === 'running') continue;
       status.textContent = run.status === 'finished'
-        ? `Run ${runId} is finished. Its games appear on the site once the maintainer has reviewed them.`
+        ? `Run ${runId} is finished. Its games are checked, then published here, usually within a few hours.`
         : `Run ${runId} failed. Check that each key is valid, has credit, and can use the model you picked.`;
       return;
     }
   }
 
-  async function start(full, needed) {
+  async function start(full, needed, cap) {
     busy = true;
     const body = JSON.stringify({
-      idToken: signedIn.token, evalSet, boards: full.boards,
+      idToken: signedIn.token, evalSet, boards: full.boards, maxCost: cap,
       teams: full.models.map(SAA.specOf), opponents: full.opponents.map(SAA.specOf),
       credentials: Object.fromEntries(needed.map((id) => [id, field(id).value.trim()])),
     });
@@ -136,7 +136,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
   function draw() {
     if (!config) return;
     const head = [h('h2', null, 'Run it now with your own keys'),
-      h('p', { class: 'small' }, 'The arena plays the games on your API keys, and your providers bill you directly. The games are reviewed, then published here for everyone.')];
+      h('p', { class: 'small' }, 'The arena plays the games on your API keys, and your providers bill you directly. The games are checked, then published here for everyone, marked as a community run.')];
     if (!plan) return el.replaceChildren(...head, h('p', { class: 'muted' }, 'Pick a model first.'), status);
     if (!signedIn || signedIn.expires < Date.now()) {
       return el.replaceChildren(...head,
@@ -147,15 +147,19 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     const total = SAA.runCost(full, measured, priceOf);
     const problem = total.games > config.maxGames
       ? `That is ${total.games} games; a run may have at most ${config.maxGames}. Pick fewer opponents or boards.` : null;
+    const cap = SAA.costCap(total);
     if (problem) return el.replaceChildren(...head, h('p', { class: 'failed' }, problem), status);
 
+    if (!cap) {
+      return el.replaceChildren(...head, h('p', { class: 'failed' },
+        `No price is known for ${total.unknown.join(', ')}, so the cost cannot be capped. Check the model id.`), status);
+    }
     const needed = providersOf(full), label = names();
     const agree = h('input', { type: 'checkbox' });
-    const go = h('button', { class: 'plain', type: 'button', disabled: true, onclick: () => start(full, needed) }, 'Start the run');
+    const go = h('button', { class: 'plain', type: 'button', disabled: true, onclick: () => start(full, needed, cap) }, 'Start the run');
     const ready = () => { go.disabled = busy || !agree.checked || needed.some((id) => !field(id).value.trim()); };
     agree.addEventListener('change', ready);
     const cost = SAA.costText(total);
-    const unpriced = total.unknown.length ? ` The price of ${total.unknown.join(', ')} is unknown, so it could be more.` : '';
     el.replaceChildren(...head,
       ...(full === plan ? [] : [h('p', { class: 'small' }, `Every run also plays ${config.referenceTeam}, so that ratings stay comparable. It is included in the cost below.`)]),
       h('div', { class: 'req-row' }, needed.map((id) => {
@@ -163,8 +167,8 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
         input.oninput = ready;
         return h('label', { class: 'grow' }, `${label.get(id) ?? id} API key`, input);
       })),
-      h('p', { class: 'muted small' }, 'Make a new key with a spending limit, and delete it when the run is done. Your keys go to the arena’s server over HTTPS, are held in memory while the games are played, and are not stored.'),
-      h('p', null, h('label', null, agree, ` I expect to pay ${cost ?? 'an unknown amount'} for ${total.games} games.${unpriced} The final cost may differ.`)),
+      h('p', { class: 'muted small' }, 'Make a new key with a spending limit, and delete it when the run is done. Your keys go to the arena’s server over HTTPS, are held in memory while the games are played, and are not stored. Your email address is kept with the run, where only the maintainer can see it.'),
+      h('p', null, h('label', null, agree, ` I expect to pay ${cost} for ${total.games} games, capped at ${SAA.capText(cap)} at list price. Games under way when the cap is reached still finish.`)),
       h('p', null, go), status);
     ready();
   }

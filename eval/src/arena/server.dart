@@ -13,8 +13,8 @@
 //    never logged, and are scrubbed from the run's output before publishing —
 //    providers have been known to echo a key back inside an error message.
 //  * The hand-over step runs in a separate process that never sees them. It
-//    does not publish: a v2 run's refused clues are reviewed first, and this
-//    server has no write access to the arena's database of record.
+//    does not publish: community-publish.yml checks the run and does that,
+//    and this server has no write access to the arena's database of record.
 
 import 'dart:async';
 import 'dart:convert';
@@ -23,13 +23,16 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import 'admin_runs.dart';
 import 'byok.dart';
 import 'providers.dart';
 import 'record_validation.dart';
 
 /// Starts the games for an accepted plan. Must not return until they are
 /// played and handed over (or have failed). Injected so tests need no processes.
-typedef RunLauncher = Future<void> Function(String runId, ByokPlan plan);
+/// [user] is who asked: it is stored privately beside the finished run.
+typedef RunLauncher = Future<void> Function(
+    String runId, ByokPlan plan, VerifiedUser user);
 
 class ArenaServer {
   final IdTokenVerifier verifier;
@@ -139,6 +142,10 @@ class ArenaServer {
     if (teams is! List || opponents is! List || creds is! Map) {
       throw const ByokRejection('Send "teams" (a list) and "credentials" (an object).');
     }
+    final maxCost = body['maxCost'];
+    if (maxCost is! num) {
+      throw const ByokRejection('Send "maxCost": the most the run may cost.');
+    }
     // Validate FIRST, so a refused request never uses up a user's allowance.
     final plan = planByokRun(
       ByokRequest(
@@ -147,6 +154,7 @@ class ArenaServer {
         evalSet: '${body['evalSet'] ?? policy.allowedEvalSets.first}',
         boards: body['boards'] is int ? body['boards'] as int : 1,
         credentials: {for (final e in creds.entries) '${e.key}': '${e.value}'},
+        maxCost: maxCost.toDouble(),
       ),
       policy,
       boardsInSet: boardsInSet,
@@ -170,7 +178,7 @@ class ArenaServer {
     };
     _active++;
     // Not awaited: the caller polls /api/runs/<id>.
-    unawaited(launch(runId, plan).then((_) {
+    unawaited(launch(runId, plan, user).then((_) {
       _runs[runId]!['status'] = 'finished';
     }).catchError((Object _) {
       // The reason is deliberately not surfaced — it may quote a provider's
@@ -332,8 +340,8 @@ void requireIntactRecords(Directory out) {
 }
 
 /// Plays a plan by running [runCommand] as a child process, then hands it over
-/// with [publishCommand]. `{out}`, `{runId}`, `{teams}`, `{versus}`, `{set}` and
-/// `{boards}` in the command templates are substituted.
+/// with [publishCommand]. `{out}`, `{runId}`, `{teams}`, `{versus}`, `{set}`,
+/// `{boards}` and `{maxCost}` in the command templates are substituted.
 ///
 /// Games of different runs play concurrently; PUBLISHES are serialized. The
 /// publish step downloads what is published, rebuilds the index and uploads
@@ -350,7 +358,8 @@ RunLauncher processLauncher({
           v.entries.fold(part, (s, e) => s.replaceAll('{${e.key}}', e.value))
       ];
   Future<void> publishing = Future.value();
-  return (runId, plan) async {
+  return (runId, plan, user) async {
+    final requestedAt = DateTime.now().toUtc().toIso8601String();
     final out = Directory('$workDir/$runId');
     final vars = {
       'out': out.path,
@@ -359,6 +368,7 @@ RunLauncher processLauncher({
       'versus': plan.versusArgument,
       'set': plan.evalSet,
       'boards': '${plan.boards}',
+      'maxCost': '${plan.maxCost ?? ''}',
     };
     try {
       final run = fill(runCommand, vars);
@@ -386,6 +396,18 @@ RunLauncher processLauncher({
         throw StateError('run exited $exitCode');
       }
       if (validateRecords) requireIntactRecords(out);
+
+      // Who asked, for the maintainer's eyes only. It goes to the private
+      // container with the games and never into a game record, which is public.
+      File('${out.path}/request.json')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(jsonEncode({
+          'schema': kRequestSchema,
+          'runId': runId,
+          'requestedAt': requestedAt,
+          'requester': {'email': ?user.email, 'subject': user.subject},
+          ...plan.describe(),
+        }));
 
       final turn = publishing.then((_) async {
         final publish = fill(publishCommand, vars);

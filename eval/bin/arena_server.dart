@@ -49,7 +49,7 @@ Future<void> main() async {
       runCommand: [
         ...runCmd,
         '--set', '{set}', '--max-boards', '{boards}', '--teams', '{teams}',
-        '--versus', '{versus}',
+        '--versus', '{versus}', '--max-cost', '{maxCost}', '--origin', 'own-keys',
         '--concurrency', '4', '--run-id', '{runId}', '--out', '{out}',
       ],
       publishCommand: ['bash', 'arena/submit.sh', '{out}', '{runId}'],

@@ -676,9 +676,23 @@ confirms the expected cost and starts it. The server plays the games on those
 keys only, and every run includes Haiku 5.5 at medium as a common opponent.
 Limits: 60 games a run, 3 runs a person a day, 2 runs at a time.
 
-**A finished run is not published.** `arena/submit.sh` leaves it in a private
-container. Download it, review refused clues with `clue_audit.dart` as for any
-v2 run, then publish it with `arena/deploy.sh <dir>`.
+The visitor also agrees to a cost cap (1.5 times the expected cost), which the
+server passes to `arena_run --max-cost`; it refuses a run without one.
+
+**A finished run publishes itself if it needs no judgement.** `arena/submit.sh`
+leaves its games, and who asked for it, in a private container. Every two hours
+`community-publish.yml` publishes the runs in which every record is valid,
+belongs to that run, is marked as a community game, was played under the current
+rules and has only hosted, ranked teams; at most 6 a day (repository variable
+`COMMUNITY_DAILY_LIMIT`), and the rest wait their turn. A run with a clue
+refused as a form or compound of a board word is held, and an issue says which
+words. Publish it with
+`gh workflow run community-publish.yml --ref main -f release=<run id>`, or leave
+it. To take a published run back out, see "Taking a run back out".
+
+These runs are not added to the clue ledger as they publish. Before changing the
+clue-word table, catch up from the newest weekly backup:
+`dart run eval/bin/clue_audit.dart ledger <unpacked backup>/data`.
 
 To switch it on:
 

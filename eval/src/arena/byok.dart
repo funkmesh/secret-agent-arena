@@ -56,12 +56,16 @@ class ByokPolicy {
   /// A team spec every run must include, or null. See SELECTION BIAS above.
   final String? referenceTeam;
 
+  /// The highest cost cap a caller may set, in dollars at list price.
+  final double maxCostUsd;
+
   const ByokPolicy({
     this.allowedEvalSets = const {'small-v2'},
     this.maxTeams = 4,
     this.maxGames = 60,
     this.runsPerUserPerDay = 3,
     this.referenceTeam = kDefaultReferenceTeam,
+    this.maxCostUsd = 250,
   });
 }
 
@@ -77,12 +81,17 @@ class ByokRequest {
   final String evalSet;
   final int boards;
   final Map<String, String> credentials;
+
+  /// The most the caller agreed to pay, in dollars at list price. The page
+  /// sets it above the expected cost; the server insists on one.
+  final double? maxCost;
   const ByokRequest({
     required this.teams,
     this.opponents = const [],
     required this.evalSet,
     required this.boards,
     required this.credentials,
+    this.maxCost,
   });
 }
 
@@ -104,6 +113,9 @@ class ByokPlan {
   final int boards;
   final int games;
 
+  /// Passed to arena_run as `--max-cost`. See cost_cap.dart.
+  final double? maxCost;
+
   /// The COMPLETE environment for the job: credential variable -> value, for
   /// the providers this run uses and nothing else. Never log or store it.
   final Map<String, String> jobEnvironment;
@@ -114,6 +126,7 @@ class ByokPlan {
     required this.evalSet,
     required this.boards,
     required this.games,
+    required this.maxCost,
     required this.jobEnvironment,
   });
 
@@ -134,6 +147,7 @@ class ByokPlan {
         'evalSet': evalSet,
         'boards': boards,
         'games': games,
+        'maxCost': ?maxCost,
         'teams': [for (final t in [...teams, ...opponents]) t.label],
         'providers': jobEnvironment.keys.length,
       };
@@ -152,6 +166,13 @@ ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
   }
   if (request.boards < 1 || request.boards > boardsInSet) {
     throw ByokRejection('Choose between 1 and $boardsInSet boards.');
+  }
+
+  final maxCost = request.maxCost;
+  if (maxCost != null &&
+      !(maxCost.isFinite && maxCost > 0 && maxCost <= policy.maxCostUsd)) {
+    throw ByokRejection('The cost cap must be above \$0 and at most '
+        '\$${policy.maxCostUsd.toStringAsFixed(0)}.');
   }
 
   // Rule 3: registry configs only. registryConfig returns null for anything
@@ -267,6 +288,7 @@ ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
     evalSet: request.evalSet,
     boards: request.boards,
     games: total,
+    maxCost: request.maxCost,
     jobEnvironment: {
       for (final id in needed)
         if (supplied.containsKey(id)) providerById(id)!.keyEnv: supplied[id]!,

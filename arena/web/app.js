@@ -411,8 +411,8 @@ SAA.views.games = (params) => {
               g.otherHarness && h('span', { class: 'badge warn', title: 'Played under a different harness; not rated here' }, 'other harness'),
               g.unranked && h('span', { class: 'badge warn', title: 'Involves a test bot or a local endpoint with no declared build; listed but never rated' }, 'unranked'),
               g.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted')),
-            h('td', null, h('span', { class: 'pill red' }, SAA.teamLabel(g.red)), g.startingTeam === 'red' && h('span', { class: 'badge' }, 'moved first')),
-            h('td', null, h('span', { class: 'pill blue' }, SAA.teamLabel(g.blue)), g.startingTeam === 'blue' && h('span', { class: 'badge' }, 'moved first')),
+            h('td', { class: 'wrap' }, h('span', { class: 'pill red' }, SAA.teamLabel(g.red)), g.startingTeam === 'red' && h('span', { class: 'badge' }, 'moved first')),
+            h('td', { class: 'wrap' }, h('span', { class: 'pill blue' }, SAA.teamLabel(g.blue)), g.startingTeam === 'blue' && h('span', { class: 'badge' }, 'moved first')),
             h('td', null, outcomeText(g)),
             h('td', { class: 'num' }, g.turns),
             h('td', { class: 'muted small' }, fmt.date(g.startedAt))))))));

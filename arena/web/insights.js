@@ -49,6 +49,86 @@
     ];
   };
 
+  // What the declared targets and the reveals themselves show. Only records
+  // that carry each clue's targets (v2 onward) feed these, so on an older
+  // version every list is empty and nothing is drawn.
+  const frac = (a, b) => (b ? `${a} of ${b}` : '—');
+  const per100 = (a, b) => (b ? (100 * a / b).toFixed(1) : '—');
+  const traceSections = (o) => {
+    const reading = (o.reading || []).filter((m) => m.turns >= 40);
+    const openings = (o.openings || []).filter((b) => b.clues.length > 0);
+    const thinking = o.thinkingLength || [];
+    return [
+      reading.length > 0 && [
+        h('h2', null, 'Reading the clue'),
+        h('p', { class: 'muted small' },
+          'Each spymaster declares the words its clue is meant for, so every wrong reveal can be sorted. A ',
+          h('strong', null, 'misread'), ' is a wrong reveal made while a meant word was still hidden; an ',
+          h('strong', null, 'over-reach'), ' is one made after all of them were found. Both are per 100 guessing turns. ',
+          '“Catch-ups taken” counts turns where the clue was delivered in full and a word from an earlier clue was still hidden: how often the operative used its extra reveal on such a word. ',
+          '“Other extra reveals” are the ones aimed anywhere else. ',
+          '“Last turn” is the model as spymaster with the opponent one agent from winning and 2 or 3 of its own left: how often it asked for all of them. ',
+          'Models with at least 40 guessing turns.'),
+        table(
+          [['Model'], ['Guessing turns', 1], ['Misreads / 100', 1], ['Over-reaches / 100', 1], ['Assassin: misread', 1], ['Assassin: over-reach', 1],
+           ['Catch-ups taken', 1], ['Other extra reveals right', 1], ['Last turn: asked for all', 1]],
+          reading.map((m) => h('tr', null,
+            h('td', { class: 'team' }, m.label),
+            h('td', { class: 'num' }, m.turns),
+            h('td', { class: 'num' }, per100(m.misreads, m.turns)),
+            h('td', { class: 'num' }, per100(m.overreaches, m.turns)),
+            h('td', { class: 'num' }, m.assassinMisreads),
+            h('td', { class: 'num' }, m.assassinOverreaches),
+            h('td', { class: 'num' }, frac(m.catchUps, m.catchUpChances)),
+            h('td', { class: 'num' }, frac(m.gamblesRight, m.gambles)),
+            h('td', { class: 'num' }, frac(m.askedAll, m.lastChance))))),
+      ],
+      (o.gameState || []).length > 0 && [
+        h('h2', null, 'Behind, level, ahead'),
+        h('p', { class: 'muted small' },
+          'Clues from the third turn on, by how many agents the team giving the clue was behind or ahead when it gave it. ',
+          '“Wrong card” is the share of those turns in which the operative revealed a card that was not its team’s.'),
+        table(
+          [['Team giving the clue is'], ['Clues', 1], ['Asks for', 1], ['Agents found', 1], ['Turn hit a wrong card', 1]],
+          o.gameState.map((s) => h('tr', null,
+            h('td', null, s.state),
+            h('td', { class: 'num' }, s.clues),
+            h('td', { class: 'num' }, num(s.asked)),
+            h('td', { class: 'num' }, num(s.found)),
+            h('td', { class: 'num' }, pct(s.wrongTurnRate))))),
+      ],
+      openings.length > 0 && [
+        h('h2', null, 'Opening clues'),
+        h('p', { class: 'muted small' },
+          'Every game on a board starts from the same position, so the first clue is a like-for-like comparison across models. ',
+          'The three most common openings on each board: how many times each was given, by how many different models, and how often the operative found every word it was meant for. ',
+          'When many operatives take the same wrong word, the clue is at fault rather than the guesser.'),
+        table(
+          [['Board'], ['Opening clue'], ['Given', 1], ['Models', 1], ['Delivered in full', 1], ['Taken instead']],
+          openings.flatMap((b) => b.clues.map((c, i) => h('tr', null,
+            h('td', { class: 'mono' }, i === 0 ? b.board : ''),
+            h('td', { class: 'mono' }, c.word),
+            h('td', { class: 'num' }, `${c.clues} of ${b.openings}`),
+            h('td', { class: 'num' }, c.models),
+            h('td', { class: 'num' }, pct(c.deliveredInFull / c.clues)),
+            h('td', { class: 'mono' }, c.takenInstead.map((w) => `${w.word} ×${w.times}`).join(', ') || h('span', { class: 'muted' }, '—')))))),
+      ],
+      thinking.length > 0 && [
+        h('h2', null, 'Thinking before a reveal'),
+        h('p', { class: 'muted small' },
+          'Each model’s second and later reveals of a turn, split into thirds by how many tokens it wrote (reasoning included) before the reveal. ',
+          'A long think marks a reveal the model is unsure of; it makes the reveal anyway. First reveals are left out: they are almost never wrong.'),
+        table(
+          [['Model'], ['Reveals', 1], ['Wrong when it thought least', 1], ['Wrong when it thought most', 1]],
+          thinking.map((t) => h('tr', null,
+            h('td', { class: 'team' }, t.label),
+            h('td', { class: 'num' }, t.guesses),
+            h('td', { class: 'num', title: `Up to ${t.shortTokens} output tokens` }, pct(t.shortWrong)),
+            h('td', { class: 'num', title: `Over ${t.longTokens} output tokens` }, pct(t.longWrong))))),
+      ],
+    ];
+  };
+
   // Clue quality on the position bank: one table per comparable group of
   // runs (same bank, same positions, same guessing panel).
   const positionsSection = (runs) => {
@@ -183,6 +263,8 @@
             h('td', { class: 'num' }, pct(c.deliveredInFull)),
             h('td', { class: 'num' }, pct(c.endedOnMiss))))),
       ],
+
+      traceSections(o),
 
       rolesSection(window.SAA.index.roles),
       positionsSection(window.SAA.index.positions),

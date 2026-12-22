@@ -14,6 +14,8 @@
 // Recomputed whenever a run is published, so the page changes only on days
 // that brought new games. [OverallInsights.asOf] is the day of the newest one.
 
+import 'insights_trace.dart';
+
 /// Below this many rated games a team's numbers are flagged as early.
 const int kEarlyGames = 20;
 
@@ -188,6 +190,9 @@ OverallInsights buildOverallInsights({
   for (final f in play['findings'] as List<Map<String, String>>) {
     findings.add(f);
   }
+  // What the declared targets and the reveals themselves show (v2 records).
+  final trace = buildTraceInsights(rated, label);
+  findings.addAll(trace['findings'] as List<Map<String, String>>);
 
   // ------------------------------------------------------------ teamwork
   final byId = {for (final t in ratedTeams) t['team'] as String: t};
@@ -376,6 +381,10 @@ OverallInsights buildOverallInsights({
     'effort': effort,
     'boards': boardList,
     'clueSizes': play['clueSizes'],
+    'reading': trace['reading'],
+    'gameState': trace['gameState'],
+    'openings': trace['openings'],
+    'thinkingLength': trace['thinkingLength'],
   });
 }
 

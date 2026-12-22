@@ -118,6 +118,21 @@ function costText(total) {
   return `${total.unknown.length ? 'at least ' : ''}about ${about(total.cost)}${range}`;
 }
 
+/**
+ * The most a run may cost: the expected cost of all its games plus half as
+ * much again, rounded up. Set before the run starts; arena_run adds up the
+ * list price after every game and stops starting games when another could pass
+ * it (eval/src/arena/cost_cap.dart). Null when a price is unknown.
+ */
+const CAP_MARGIN = 1.5;
+function costCap(total) {
+  if (total.unknown.length || !(total.cost > 0)) return null;
+  const cap = total.cost * CAP_MARGIN, step = cap < 1 ? 100 : cap < 10 ? 10 : 1;
+  return Math.ceil(cap * step - 1e-9) / step;
+}
+/** "$15", "$2.40" */
+const capText = (cap) => (Number.isInteger(cap) ? `$${cap}` : `$${cap.toFixed(2)}`);
+
 // -------------------------------------------------------------------- models
 
 /** OpenRouter's public list as catalog entries, for it and the direct APIs. */
@@ -149,7 +164,7 @@ function mergeModels(own, listed) {
   return all;
 }
 
-Object.assign(SAA, { measuredTeams, sideCost, runCost, costText, fromOpenRouter, mergeModels, specOf });
+Object.assign(SAA, { measuredTeams, sideCost, runCost, costText, costCap, capText, fromOpenRouter, mergeModels, specOf });
 
 let listed = null; // OpenRouter's list, fetched once and only for this page
 async function openRouterModels() {
@@ -182,13 +197,14 @@ function issueUrl(plan, total) {
     opponents: plan.opponents.map(specOf).join('\n'),
     boards: String(plan.boards),
     estimate: `${total.games} games, ${costText(total) ?? 'cost unknown'}${total.unknown.length ? `; no price for ${total.unknown.join(', ')}` : ''}`,
+    cap: costCap(total) ? capText(costCap(total)) : '',
   });
   return `${REPO}/issues/new?${q}`;
 }
 
-const command = (plan, evalSet) =>
+const command = (plan, evalSet, cap) =>
   `dart run eval/bin/arena_run.dart --set ${evalSet} --teams ${plan.models.map(specOf).join(',')} ` +
-  `--versus ${plan.opponents.map(specOf).join(',')} --max-boards ${plan.boards}`;
+  `--versus ${plan.opponents.map(specOf).join(',')} --max-boards ${plan.boards}${cap ? ` --max-cost ${cap}` : ''}`;
 
 SAA.views.request = async () => {
   const catalog = SAA.site.catalog;
@@ -275,8 +291,10 @@ SAA.views.request = async () => {
     }
     const total = runCost(plan, measured, priceOf);
     const text = costText(total);
-    result.replaceChildren(
+    result.replaceChildren(...[
       h('p', { class: 'req-total' }, h('strong', null, text ? text[0].toUpperCase() + text.slice(1) : 'Cost unknown'), ` for ${total.games} games`),
+      costCap(total) && h('p', null, h('strong', null, `Capped at ${capText(costCap(total))}. `),
+        'The cost is added up after every game, at list price, and no new game starts if it could pass the cap. Games under way finish.'),
       ...(total.unknown.length ? [h('p', { class: 'failed' }, `No price is known for ${total.unknown.join(', ')}, so ${total.unknown.length > 1 ? 'their' : 'its'} side is not counted. Check the model id.`)] : []),
       h('div', { class: 'table-wrap' }, h('table', null,
         h('thead', null, h('tr', null, h('th', null, 'Team'), h('th', { class: 'num' }, 'Games'), h('th', { class: 'num' }, '$/game'), h('th', { class: 'num' }, 'Cost'), h('th', null, 'Based on'))),
@@ -285,13 +303,13 @@ SAA.views.request = async () => {
           h('td', { class: 'num' }, r.side ? money(r.side.cost) : '—'),
           h('td', { class: 'num' }, r.side ? about(r.side.cost * r.games) : '—'),
           h('td', { class: 'small muted' }, r.side ? BASIS[r.side.basis] : 'no known price')))))),
-      h('p', { class: 'muted small' }, 'List prices for both teams’ tokens. How long a model thinks varies a lot, so a model that has never played can land anywhere in the range.'));
+      h('p', { class: 'muted small' }, 'List prices for both teams’ tokens. How long a model thinks varies a lot, so a model that has never played can land anywhere in the range.')].filter(Boolean));
     actions.replaceChildren(
       h('p', null, h('a', { class: 'button', href: issueUrl(plan, total), rel: 'noopener' }, 'Request this run on GitHub')),
       h('p', { class: 'muted small' }, 'Opens an issue with these details filled in, for you to review and submit. The maintainer decides which runs to play.'),
       h('details', null, h('summary', null, 'Play it yourself'),
         h('p', { class: 'small' }, 'With a checkout of ', h('a', { href: REPO, rel: 'noopener' }, 'the repository'), ' and your own API keys in the environment, this plays the same games on your machine. The results are yours to keep; only games the arena runs itself appear on this site.'),
-        h('pre', { class: 'mono small' }, command(plan, catalog.evalSet))));
+        h('pre', { class: 'mono small' }, command(plan, catalog.evalSet, costCap(total)))));
   }
 
   addModel();

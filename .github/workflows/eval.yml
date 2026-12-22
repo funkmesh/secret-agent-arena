@@ -88,7 +88,7 @@ on:
       request:
         # Stamped into every game record as the run's origin, with the issue's
         # author, so the site can say who asked for the run.
-        description: "Arena mode: number of the GitHub issue that asked for this run (blank = maintainer's own)"
+        description: "Arena mode: number of the GitHub issue that asked for this run (needs --max-cost; blank = maintainer's own)"
         default: ""
         type: string
       publish:
@@ -276,6 +276,11 @@ jobs:
             if [ -n "$REQUEST_ISSUE" ]; then
               case "$REQUEST_ISSUE" in
                 *[!0-9]*) echo "::error::request must be an issue number"; exit 2 ;;
+              esac
+              # Whoever asked was told what it could cost at most.
+              case "$ARENA_ARGS" in
+                *--max-cost*) ;;
+                *) echo "::error::a requested run needs its cost cap: add --max-cost <dollars> to the arena arguments"; exit 2 ;;
               esac
               asker=$(gh api "repos/$GITHUB_REPOSITORY/issues/$REQUEST_ISSUE" --jq .user.login)
               ARENA_ARGS="$ARENA_ARGS --origin request:$REQUEST_ISSUE:$asker"

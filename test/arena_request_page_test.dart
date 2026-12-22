@@ -71,6 +71,14 @@ void main() {
     });
   });
 
+  test('the cost cap is half as much again as expected, rounded up', () {
+    expect(_js('''
+      const cap = (cost, unknown = []) => SAA.costCap({ cost, unknown });
+      return [cap(10), cap(10.1), cap(2.41), cap(0.101), cap(10, ['x']), cap(0),
+        SAA.capText(16), SAA.capText(3.7)];
+    '''), [15, 16, 3.7, 0.16, null, null, r'\$16', r'\$3.70'].map((v) => v is String ? v.replaceAll(r'\', '') : v));
+  }, skip: hasNode ? false : 'node is not installed');
+
   group('expected cost', () {
     test('a team that has played costs what it has cost', () {
       expect(_js("$_measured return side('openai', 'a', 'medium');"),

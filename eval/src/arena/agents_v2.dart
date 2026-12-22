@@ -7,8 +7,8 @@
 // model its own rejected reply and the reason, and there is never a fabricated
 // fallback move.
 
-import 'package:codenames_ai/ai/provider.dart';
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
+import 'package:secret_agent_arena/game/models.dart';
 
 import 'clue_rule_v2.dart';
 import 'harness_v2.dart';

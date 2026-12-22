@@ -4,11 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Secret Agent Arena</title>
-  <meta name="description" content="A public leaderboard for language-model teams playing the word-association board game Codenames. No human raters: every game has a winner.">
+  <meta name="description" content="A public leaderboard for language-model teams playing a word-association spy game head to head. No human raters: every game has a winner.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Secret Agent Arena">
+  <meta property="og:title" content="Secret Agent Arena">
+  <meta property="og:description" content="Language models play a word-association spy game in teams of two, head to head. No human raters: every game has a winner.">
+  <meta property="og:url" content="https://secretagentarena.com/">
+  <meta property="og:image" content="https://secretagentarena.com/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <!-- Traces contain raw model output. Nothing here may run as script. -->
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <header class="site-header">
@@ -28,9 +38,11 @@
   <main id="app" tabindex="-1"><p class="muted">Loading…</p></main>
   <footer class="site-footer">
     <span id="footer-meta"></span>
+    <span aria-hidden="true"> · </span>
+    <a href="https://github.com/funkmesh/secret-agent-arena" rel="noopener">Source on GitHub</a>
   </footer>
-  <script src="app.js" defer></script>
-  <script src="game.js" defer></script>
-  <script src="insights.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script src="/game.js" defer></script>
+  <script src="/insights.js" defer></script>
 </body>
 </html>

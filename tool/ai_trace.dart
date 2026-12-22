@@ -1,6 +1,6 @@
 // Headless AI-vs-AI game trace harness.
 //
-// Plays a full Codenames game with every role driven by one OpenAI-compatible
+// Plays a full game with every role driven by one OpenAI-compatible
 // endpoint (e.g. a local LM Studio server) using the SAME agents, prompts, and
 // engine the app uses, and writes a complete debug transcript to a log file:
 // every prompt, the model's chain-of-thought, its raw response, the parsed
@@ -19,12 +19,12 @@
 import 'dart:io';
 import 'dart:math';
 
-import 'package:codenames_ai/ai/agents.dart';
-import 'package:codenames_ai/ai/ai_log.dart';
-import 'package:codenames_ai/ai/providers/openai_compatible.dart';
-import 'package:codenames_ai/game/game_engine.dart';
-import 'package:codenames_ai/game/models.dart';
-import 'package:codenames_ai/game/word_lists.dart';
+import 'package:secret_agent_arena/ai/agents.dart';
+import 'package:secret_agent_arena/ai/ai_log.dart';
+import 'package:secret_agent_arena/ai/providers/openai_compatible.dart';
+import 'package:secret_agent_arena/game/game_engine.dart';
+import 'package:secret_agent_arena/game/models.dart';
+import 'package:secret_agent_arena/game/word_lists.dart';
 
 Future<void> main(List<String> args) async {
   final opts = _parseArgs(args);
@@ -60,7 +60,7 @@ Future<void> main(List<String> args) async {
     out.writeAsStringSync(buf.toString());
   }
 
-  log('Codenames AI — headless trace');
+  log('Secret Agent Arena — headless trace');
   log('provider: ${provider.displayName}   baseUrl: $baseUrl');
   log('seed: $seed   maxTurns: $maxTurns   temp: $temp   '
       'maxTokens: $kAiMaxTokens   contextTokens: $contextTokens');

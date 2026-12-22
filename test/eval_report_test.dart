@@ -376,7 +376,7 @@ void main() {
   group('buildMarkdownReport', () {
     test('contains every section with real values', () {
       final md = buildMarkdownReport(_fixture().toJson());
-      expect(md, contains('# Codenames model eval'));
+      expect(md, contains('# Secret Agent Arena model eval'));
       expect(md, contains('## Insights'));
       expect(md, contains('## Standings'));
       expect(md, contains('## Clue & guess quality'));
@@ -394,7 +394,7 @@ void main() {
     test('is a self-contained page embedding the enriched payload', () {
       final html = buildDashboardHtml(_fixture().toJson());
       expect(html, startsWith('<!DOCTYPE html>'));
-      expect(html, contains('<title>Codenames model eval</title>'));
+      expect(html, contains('<title>Secret Agent Arena model eval</title>'));
       // No external fetches — self-contained by construction.
       expect(html, isNot(contains('https://cdn')));
       expect(html, isNot(contains('src="http')));

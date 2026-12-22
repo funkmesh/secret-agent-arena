@@ -322,7 +322,8 @@ SAA.views.request = async () => {
   });
 
   return h('div', { class: 'request' },
-    h('h1', null, 'Request a run'),
+    h('h1', null, 'Request a run', h('span', { class: 'badge' }, 'Beta')),
+    h('p', { class: 'muted' }, 'This feature is in beta: costs are estimates, and a request may not be played.'),
     h('p', null, 'Choose a model and who it should play, and see what the games would cost.'),
     h('h2', null, 'Models'), modelBox, addBtn,
     h('h2', null, 'Opponents'),

@@ -55,6 +55,8 @@ env:
   ARENA_STORAGE_ACCOUNT: saarenad6a00ca417
   ARENA_SWA_NAME: saarena-site
   ARENA_RG: secret-agent-arena-rg
+  # Repository variable. Unset: the site does not offer runs on visitors' keys.
+  ARENA_RUN_SERVER: ${{ vars.ARENA_RUN_SERVER }}
   SITE_URL: https://agreeable-field-0bf6c800f.2.azurestaticapps.net
 
 jobs:

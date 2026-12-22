@@ -665,6 +665,55 @@ gh workflow run eval.yml --ref main -f request=<issue number> \
     -f arena="--set small-v2 --teams <models> --versus <opponents> --max-boards 10 --max-cost <cap>"
 ```
 
+### Runs on a visitor's own keys
+
+**Not switched on: the server has never been deployed.** The code is
+`eval/bin/arena_server.dart` (rules in `eval/src/arena/byok.dart`) and
+`arena/web/own-keys.js`. While no server is named the page does not mention it.
+
+A visitor signs in with Google, pastes a key for each provider in the run,
+confirms the expected cost and starts it. The server plays the games on those
+keys only, and every run includes Haiku 5.5 at medium as a common opponent.
+Limits: 60 games a run, 3 runs a person a day, 2 runs at a time.
+
+The visitor also agrees to a cost cap (1.5 times the expected cost), which the
+server passes to `arena_run --max-cost`; it refuses a run without one.
+
+**A finished run publishes itself if it needs no judgement.** `arena/submit.sh`
+leaves its games, and who asked for it, in a private container. Every two hours
+`community-publish.yml` publishes the runs in which every record is valid,
+belongs to that run, is marked as a community game, was played under the current
+rules and has only hosted, ranked teams; at most 6 a day (repository variable
+`COMMUNITY_DAILY_LIMIT`), and the rest wait their turn. A run with a clue
+refused as a form or compound of a board word is held, and an issue says which
+words. Publish it with
+`gh workflow run community-publish.yml --ref main -f release=<run id>`, or leave
+it. To take a published run back out, see "Taking a run back out".
+
+These runs are not added to the clue ledger as they publish. Before changing the
+clue-word table, catch up from the newest weekly backup:
+`dart run eval/bin/clue_audit.dart ledger <unpacked backup>/data`.
+
+To switch it on:
+
+1. **Private container.** Create `community-pending` in the storage account.
+2. **Host.** One always-on instance (runs live in its memory, and a restart
+   loses them) with Flutter 3.44.3, the `az` CLI and a checkout of this
+   repository, behind HTTPS. Do not log request bodies at the proxy: they hold
+   keys. Its managed identity gets *Storage Blob Data Contributor* on that one
+   container and nothing else. Run `az login --identity` at start.
+3. **Google client id.** An OAuth client of type *Web application* with
+   `https://secretagentarena.com/` as an authorised redirect URI.
+4. **Server settings.** `ARENA_SITE_ORIGIN=https://secretagentarena.com`,
+   `GOOGLE_CLIENT_ID`, `ARENA_STORAGE_ACCOUNT` and `PORT`. None of the arena's
+   own provider keys belong on this machine.
+5. **Site.** Set the repository variable `ARENA_RUN_SERVER` to the server's
+   origin and dispatch `arena-publish.yml`.
+6. **Check** with a one-board run on a key that has a small spending limit.
+
+To switch it off, unset `GOOGLE_CLIENT_ID` on the server. The page stops
+offering it at once.
+
 ## Publishing
 
 A run reaches the public site in one of two ways.

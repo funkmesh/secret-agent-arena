@@ -36,11 +36,11 @@ import 'teams.dart';
 /// braces, commas, colons and spaces — see its use in [planByokRun].
 final RegExp kCredentialShape = RegExp(r'^[A-Za-z0-9._~+/=-]{16,512}$');
 
-/// The opponent every community run must include (operator decision,
-/// 2026-09-21). Haiku 4.5 with thinking off: the cheapest stable team, so it
-/// costs callers the least, and it is ALREADY on the leaderboard (the same
-/// config as `haiku-medium`), so it anchors a newcomer from its first run.
-const String kDefaultReferenceTeam = 'anthropic:claude-haiku-4-5';
+/// The opponent every community run must include. Haiku 5.5 at medium: under a
+/// cent a game, so it costs callers the least, and the team most others on the
+/// v2 board have met (the same config as `haiku55-medium`), so it anchors a
+/// newcomer from its first run. On v1 it was Haiku 4.5 (2026-09-21).
+const String kDefaultReferenceTeam = 'anthropic:claude-haiku-5-5@medium';
 
 class ByokPolicy {
   /// Eval sets a community run may use.
@@ -56,12 +56,16 @@ class ByokPolicy {
   /// A team spec every run must include, or null. See SELECTION BIAS above.
   final String? referenceTeam;
 
+  /// The highest cost cap a caller may set, in dollars at list price.
+  final double maxCostUsd;
+
   const ByokPolicy({
-    this.allowedEvalSets = const {'small-v1'},
+    this.allowedEvalSets = const {'small-v2'},
     this.maxTeams = 4,
     this.maxGames = 60,
     this.runsPerUserPerDay = 3,
     this.referenceTeam = kDefaultReferenceTeam,
+    this.maxCostUsd = 250,
   });
 }
 
@@ -69,14 +73,25 @@ class ByokPolicy {
 /// caller's credential for that provider.
 class ByokRequest {
   final List<String> teams;
+
+  /// When given, each of [teams] plays each of these and nobody else, so the
+  /// caller does not pay for games between two teams that are already rated.
+  /// When empty, [teams] play a round robin.
+  final List<String> opponents;
   final String evalSet;
   final int boards;
   final Map<String, String> credentials;
+
+  /// The most the caller agreed to pay, in dollars at list price. The page
+  /// sets it above the expected cost; the server insists on one.
+  final double? maxCost;
   const ByokRequest({
     required this.teams,
+    this.opponents = const [],
     required this.evalSet,
     required this.boards,
     required this.credentials,
+    this.maxCost,
   });
 }
 
@@ -91,9 +106,15 @@ class ByokRejection implements Exception {
 
 class ByokPlan {
   final List<ArenaTeam> teams;
+
+  /// Empty for a round robin. See [ByokRequest.opponents].
+  final List<ArenaTeam> opponents;
   final String evalSet;
   final int boards;
   final int games;
+
+  /// Passed to arena_run as `--max-cost`. See cost_cap.dart.
+  final double? maxCost;
 
   /// The COMPLETE environment for the job: credential variable -> value, for
   /// the providers this run uses and nothing else. Never log or store it.
@@ -101,14 +122,21 @@ class ByokPlan {
 
   const ByokPlan._({
     required this.teams,
+    required this.opponents,
     required this.evalSet,
     required this.boards,
     required this.games,
+    required this.maxCost,
     required this.jobEnvironment,
   });
 
   /// The `--teams` argument for arena_run.
-  String get teamsArgument => teams
+  String get teamsArgument => _argument(teams);
+
+  /// The `--versus` argument for arena_run; empty for a round robin.
+  String get versusArgument => _argument(opponents);
+
+  static String _argument(List<ArenaTeam> teams) => teams
       .map((t) => t.homogeneous
           ? t.spymaster.id
           : '${t.spymaster.id}+${t.operative.id}')
@@ -119,7 +147,8 @@ class ByokPlan {
         'evalSet': evalSet,
         'boards': boards,
         'games': games,
-        'teams': [for (final t in teams) t.label],
+        'maxCost': ?maxCost,
+        'teams': [for (final t in [...teams, ...opponents]) t.label],
         'providers': jobEnvironment.keys.length,
       };
 
@@ -139,31 +168,43 @@ ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
     throw ByokRejection('Choose between 1 and $boardsInSet boards.');
   }
 
+  final maxCost = request.maxCost;
+  if (maxCost != null &&
+      !(maxCost.isFinite && maxCost > 0 && maxCost <= policy.maxCostUsd)) {
+    throw ByokRejection('The cost cap must be above \$0 and at most '
+        '\$${policy.maxCostUsd.toStringAsFixed(0)}.');
+  }
+
   // Rule 3: registry configs only. registryConfig returns null for anything
   // else (named configs, local:, bots), and throws on a malformed spec.
   //
   // Messages below never echo what the caller typed: a credential pasted into
   // the wrong box must not come back in an error, a log line or a page.
-  final teams = <ArenaTeam>[];
-  final specs = request.teams.map((t) => t.trim()).where((t) => t.isNotEmpty);
-  var position = 0;
-  for (final spec in specs) {
-    position++;
-    try {
-      teams.add(parseTeam(spec, registryConfig));
-    } on FormatException catch (e) {
-      final detail = e.message.startsWith('Unknown config') ||
-              e.message.startsWith('Bad team')
-          ? 'not a registry team'
-          : e.message;
-      throw ByokRejection('Team $position: $detail. Use '
-          'PROVIDER:MODEL[@effort][@tokN] with a provider from the registry.');
+  List<ArenaTeam> parse(List<String> specs, String what) {
+    final parsed = <ArenaTeam>[];
+    for (final spec in specs.map((t) => t.trim()).where((t) => t.isNotEmpty)) {
+      try {
+        parsed.add(parseTeam(spec, registryConfig));
+      } on FormatException catch (e) {
+        final detail = e.message.startsWith('Unknown config') ||
+                e.message.startsWith('Bad team')
+            ? 'not a registry team'
+            : e.message;
+        throw ByokRejection('$what ${parsed.length + 1}: $detail. Use '
+            'PROVIDER:MODEL[@effort][@tokN] with a provider from the registry.');
+      }
     }
+    return parsed;
   }
-  if (teams.map((t) => t.id).toSet().length != teams.length) {
+
+  final teams = parse(request.teams, 'Team');
+  final opponents = parse(request.opponents, 'Opponent');
+  final versus = opponents.isNotEmpty;
+  final listed = [...teams, ...opponents];
+  if (listed.map((t) => t.id).toSet().length != listed.length) {
     throw const ByokRejection('The same team is listed more than once.');
   }
-  if (teams.length > policy.maxTeams) {
+  if (teams.length > policy.maxTeams || opponents.length > policy.maxTeams) {
     throw ByokRejection('A run may have at most ${policy.maxTeams} teams.');
   }
 
@@ -180,14 +221,18 @@ ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
       throw const ByokRejection('Community runs are unavailable: this arena\'s '
           'reference opponent is misconfigured.');
     }
-    if (!teams.any((t) => t.id == reference.id)) teams.add(reference);
+    if (!listed.any((t) => t.id == reference.id)) {
+      (versus ? opponents : teams).add(reference);
+    }
   }
-  if (teams.length < 2) {
+  if (versus ? teams.isEmpty : teams.length < 2) {
     throw const ByokRejection('A run needs at least two teams.');
   }
 
-  // Round robin, every board in both orientations (see schedule.dart).
-  final pairings = teams.length * (teams.length - 1) ~/ 2;
+  // Every board in both orientations (see schedule.dart).
+  final pairings = versus
+      ? teams.length * opponents.length
+      : teams.length * (teams.length - 1) ~/ 2;
   final total = pairings * request.boards * 2;
   if (total > policy.maxGames) {
     throw ByokRejection('That is $total games; the limit is '
@@ -196,7 +241,7 @@ ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
 
   // Rules 1 and 2.
   final needed = <String>{
-    for (final t in teams)
+    for (final t in [...teams, ...opponents])
       for (final c in [t.spymaster, t.operative]) c.providerId!
   };
   // Every side is paid for by the caller — the reference opponent included.
@@ -239,9 +284,11 @@ ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
 
   final plan = ByokPlan._(
     teams: teams,
+    opponents: opponents,
     evalSet: request.evalSet,
     boards: request.boards,
     games: total,
+    maxCost: request.maxCost,
     jobEnvironment: {
       for (final id in needed)
         if (supplied.containsKey(id)) providerById(id)!.keyEnv: supplied[id]!,
@@ -249,14 +296,17 @@ ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
   );
 
   // DEFENCE IN DEPTH against spec smuggling. The runner receives
-  // [ByokPlan.teamsArgument] and splits it on ',' and '+'. Do the same here
+  // [ByokPlan.teamsArgument] and [ByokPlan.versusArgument] and splits them on
+  // ',' and '+'. Do the same here
   // and insist it yields exactly the teams that were validated — so no future
   // change to spec syntax can make the runner see more than the planner did.
   final reparsed = [
-    for (final part in plan.teamsArgument.split(','))
-      parseTeam(part, registryConfig).id
+    for (final argument in [plan.teamsArgument, plan.versusArgument])
+      if (argument.isNotEmpty)
+        for (final part in argument.split(','))
+          parseTeam(part, registryConfig).id
   ];
-  final validated = [for (final t in teams) t.id];
+  final validated = [for (final t in [...teams, ...opponents]) t.id];
   if (reparsed.length != validated.length ||
       !List.generate(reparsed.length, (i) => reparsed[i] == validated[i])
           .every((same) => same)) {

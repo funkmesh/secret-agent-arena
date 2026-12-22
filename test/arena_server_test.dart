@@ -14,6 +14,8 @@ const _origin = 'https://arena.example';
 const _credA = 'CALLER-VALUE-DEEPSEEK';
 const _credH = 'CALLER-VALUE-ANTHROPIC';
 
+const _asker = VerifiedUser(subject: '42', email: 'someone@visitor.example');
+
 class _Verifier implements IdTokenVerifier {
   @override
   Future<VerifiedUser> verify(String idToken) async {
@@ -28,11 +30,13 @@ void main() {
   late HttpServer socket;
   late ArenaServer server;
   late List<(String, ByokPlan)> launched;
+  late List<VerifiedUser> askers;
   late Completer<void> finish;
   late Uri base;
 
   Future<void> start({String? clientId = 'client-id', int maxRuns = 2}) async {
     launched = [];
+    askers = [];
     finish = Completer<void>();
     server = ArenaServer(
       verifier: _Verifier(),
@@ -40,7 +44,8 @@ void main() {
       googleClientId: clientId,
       boardsInSet: 10,
       maxConcurrentRuns: maxRuns,
-      launch: (id, plan) {
+      launch: (id, plan, user) {
+        askers.add(user);
         launched.add((id, plan));
         return finish.future;
       },
@@ -56,6 +61,7 @@ void main() {
         'idToken': token,
         'teams': ['deepseek:model-x'],
         'boards': 2,
+        'maxCost': 12.5,
         'credentials': {'deepseek': _credA, 'anthropic': _credH},
       };
   Future<http.Response> post(Object? payload, {String? origin = _origin}) =>
@@ -98,13 +104,15 @@ void main() {
     expect(r.body, isNot(contains(_credH)));
 
     final (id, plan) = launched.single;
+    expect(plan.maxCost, 12.5);
+    expect(askers.single.subject, 'alice');
     expect(id, run['runId']);
     expect(plan.jobEnvironment,
         {'DEEPSEEK_API_KEY': _credA, 'ANTHROPIC_API_KEY': _credH});
 
     finish.complete();
     final status = jsonDecode((await settled(id)).body) as Map;
-    expect(status['status'], 'published');
+    expect(status['status'], 'finished');
     expect('$status', isNot(contains(_credA)));
   });
 
@@ -132,6 +140,15 @@ void main() {
       await start();
       expect((await post(body(), origin: 'https://evil.example')).statusCode, 403);
       expect((await post(body(), origin: null)).statusCode, 403);
+      expect(launched, isEmpty);
+    });
+
+    test('a run without a sensible cost cap', () async {
+      await start();
+      for (final cap in [null, 'lots', 0, -1, 100000]) {
+        final r = await post({...body(), 'maxCost': cap});
+        expect(r.statusCode, 400, reason: '$cap');
+      }
       expect(launched, isEmpty);
     });
 
@@ -223,7 +240,7 @@ void main() {
     ByokPlan somePlan() => planByokRun(
         const ByokRequest(
           teams: ['deepseek:model-x'],
-          evalSet: 'small-v1',
+          evalSet: 'small-v2',
           boards: 1,
           credentials: {'deepseek': _credA, 'anthropic': _credH},
         ),
@@ -239,9 +256,25 @@ void main() {
         ],
         publishCommand: ['bash', '-c', 'touch ${tmp.path}/published'],
       );
-      await expectLater(launch('r2', somePlan()), throwsStateError);
+      await expectLater(launch('r2', somePlan(), _asker), throwsStateError);
       expect(File('${tmp.path}/published').existsSync(), isFalse);
       expect(Directory('${tmp.path}/r2').existsSync(), isFalse);
+    });
+
+    test('who asked is handed over beside the games, with no credential', () async {
+      final launch = processLauncher(
+        workDir: tmp.path,
+        runCommand: ['bash', '-c', 'mkdir -p {out}'],
+        publishCommand: ['bash', '-c', 'cp {out}/request.json ${tmp.path}/seen.json'],
+        validateRecords: false,
+      );
+      await launch('r3', somePlan(), _asker);
+      final text = File('${tmp.path}/seen.json').readAsStringSync();
+      final request = jsonDecode(text) as Map;
+      expect(request['requester'], {'email': 'someone@visitor.example', 'subject': '42'});
+      expect(request['games'], greaterThan(0));
+      expect(text, isNot(contains(_credA)));
+      expect(text, isNot(contains(_credH)));
     });
 
     test('publishes never overlap, even when runs finish together', () async {
@@ -255,7 +288,7 @@ void main() {
         ],
         validateRecords: false,
       );
-      await Future.wait([for (var i = 0; i < 3; i++) launch('p$i', somePlan())]);
+      await Future.wait([for (var i = 0; i < 3; i++) launch('p$i', somePlan(), _asker)]);
     });
 
     test('a run that outlives its deadline is killed and fails', () async {
@@ -266,7 +299,7 @@ void main() {
         runDeadline: const Duration(milliseconds: 200),
       );
       final sw = Stopwatch()..start();
-      await expectLater(launch('r3', somePlan()), throwsStateError);
+      await expectLater(launch('r3', somePlan(), _asker), throwsStateError);
       expect(sw.elapsed, lessThan(const Duration(seconds: 10)));
     });
 
@@ -275,7 +308,7 @@ void main() {
       final plan = planByokRun(
           const ByokRequest(
             teams: ['deepseek:model-x'],
-            evalSet: 'small-v1',
+            evalSet: 'small-v2',
             boards: 1,
             credentials: {'deepseek': _credA, 'anthropic': _credH},
           ),
@@ -289,7 +322,7 @@ void main() {
         publishCommand: ['bash', '-c', 'cp {out}/env.txt ${tmp.path}/seen.txt'],
         validateRecords: false,
       );
-      await launch('r1', plan);
+      await launch('r1', plan, _asker);
       final seen = File('${tmp.path}/seen.txt').readAsStringSync();
       // Nothing of the run is left on disk afterwards.
       expect(Directory('${tmp.path}/r1').existsSync(), isFalse);

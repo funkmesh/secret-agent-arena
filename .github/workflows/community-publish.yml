@@ -1,0 +1,143 @@
+name: Publish community runs
+
+# Publishes finished runs that visitors played on their own API keys, when they
+# need no judgement (eval/src/arena/community_runs.dart). The rest are held, and
+# an issue says why. See "Runs on a visitor's own keys" in arena/README.md.
+#
+# Does nothing until the repository variable ARENA_RUN_SERVER is set.
+#
+# This repository is public, and so are its logs and artifacts. request.json
+# holds an email address: it is never printed and never put in the artifact.
+
+on:
+  schedule:
+    - cron: '37 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "A held run to publish after looking at its refused clues (blank = the usual round)"
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: community-publish
+  cancel-in-progress: false
+
+env:
+  ARENA_STORAGE_ACCOUNT: saarenad6a00ca417
+  CONTAINER: community-pending
+
+jobs:
+  check:
+    if: vars.ARENA_RUN_SERVER != ''
+    runs-on: ubuntu-latest
+    environment: arena-production
+    permissions:
+      id-token: write
+      contents: read
+      issues: write   # to say that a run is held
+    outputs:
+      accepted: ${{ steps.check.outputs.accepted }}
+      held: ${{ steps.check.outputs.held }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.44.3
+          channel: stable
+      - run: flutter pub get
+      - name: Sign in to Azure
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Check the finished runs
+        id: check
+        env:
+          RELEASE: ${{ inputs.release }}
+          LIMIT: ${{ vars.COMMUNITY_DAILY_LIMIT || '6' }}
+        run: |
+          set -euo pipefail
+          fetch() {
+            az storage blob download-batch --account-name "$ARENA_STORAGE_ACCOUNT" --auth-mode login \
+              --source "$CONTAINER" --destination "$PENDING" --pattern "$1" --output none </dev/null
+          }
+          PENDING="$RUNNER_TEMP/pending"
+          mkdir -p "$PENDING" incoming
+          fetch '*/request.json'
+          fetch '*/state.json'
+          dart run eval/bin/community_runs.dart select "$PENDING" --limit "$LIMIT" --release "$RELEASE" > "$RUNNER_TEMP/ids"
+          while read -r id; do fetch "$id/games/*"; done < "$RUNNER_TEMP/ids"
+          dart run eval/bin/community_runs.dart check "$PENDING" --out incoming --ids "$RUNNER_TEMP/ids" --release "$RELEASE"
+          while IFS=$'\t' read -r id why; do
+            az storage blob upload --account-name "$ARENA_STORAGE_ACCOUNT" --auth-mode login \
+              --container-name "$CONTAINER" --name "$id/state.json" --file "$PENDING/$id/state.json" \
+              --overwrite --output none </dev/null
+          done < "$PENDING/held.txt"
+          echo "accepted=$(paste -sd, "$PENDING/accepted.txt")" >> "$GITHUB_OUTPUT"
+          echo "held=$(cut -f1 "$PENDING/held.txt" | paste -sd, -)" >> "$GITHUB_OUTPUT"
+          cp "$PENDING/held.txt" "$RUNNER_TEMP/held.txt"
+      - name: Say which runs are held
+        if: steps.check.outputs.held != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          while IFS=$'\t' read -r id why; do
+            printf '%s\n' "Community run \`$id\` was not published automatically: $why." "" \
+              "Look at it, then either publish it:" "" '```' \
+              "gh workflow run community-publish.yml --ref main -f release=$id" '```' "" \
+              "or leave it unpublished and close this issue. Only refused clues can be released; a run held for any other reason stays held." \
+              > body.md
+            gh issue create -R "$GITHUB_REPOSITORY" --title "Community run $id is held for review" --body-file body.md </dev/null
+          done < "$RUNNER_TEMP/held.txt"
+      # The name arena-publish.yml looks for.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.check.outputs.accepted != ''
+        with:
+          name: eval-results
+          path: incoming
+          if-no-files-found: error
+
+  # Also when runs were only held: the admin page is rebuilt by a publish.
+  publish:
+    needs: check
+    if: needs.check.outputs.accepted != '' || needs.check.outputs.held != ''
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    uses: ./.github/workflows/arena-publish.yml
+    with:
+      run_id: ${{ needs.check.outputs.accepted != '' && github.run_id || '' }}
+    secrets: inherit
+
+  # Only after the publish worked: a run whose publish failed is tried again.
+  mark:
+    needs: [check, publish]
+    if: needs.check.outputs.accepted != ''
+    runs-on: ubuntu-latest
+    environment: arena-production
+    permissions:
+      id-token: write
+    steps:
+      - uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Mark the runs as published
+        env:
+          ACCEPTED: ${{ needs.check.outputs.accepted }}
+        run: |
+          set -euo pipefail
+          printf '{"state":"published","at":"%s"}' "$(date -u +%FT%TZ)" > state.json
+          for id in ${ACCEPTED//,/ }; do
+            az storage blob upload --account-name "$ARENA_STORAGE_ACCOUNT" --auth-mode login \
+              --container-name "$CONTAINER" --name "$id/state.json" --file state.json \
+              --overwrite --output none
+          done

@@ -648,8 +648,22 @@ models, opponents and boards, shows the expected cost, and opens a filled-in
   than two, with the range they span. An unknown price is never guessed.
 - **It is list price** at the standard tier. A run of 20 games or more plays at
   flex, so OpenAI and Gemini sides usually bill less.
-- The estimate in an issue is text its author can edit. Check it before
-  dispatching.
+- **Every requested run has a cost cap.** The page sets it at 1.5 times the
+  expected cost of the games asked for, rounded up, and puts it in the issue.
+  Pass it on with `--max-cost`; the eval workflow refuses a `request` without
+  one. `arena_run` adds up the list cost after every game and stops starting
+  games when another, at the run's average so far, could pass the cap. Games
+  under way finish, so a run can go slightly over if its last games are its
+  dearest. A run that stops lists what was not played in `run.json`, and
+  `--skip-games` picks it up under a new cap. A team with no known list price
+  cannot be capped, so it cannot be a requested run until it has one.
+- The estimate and cap in an issue are text its author can edit. Check them
+  before dispatching.
+
+```
+gh workflow run eval.yml --ref main -f request=<issue number> \
+    -f arena="--set small-v2 --teams <models> --versus <opponents> --max-boards 10 --max-cost <cap>"
+```
 
 ## Publishing
 
@@ -693,8 +707,8 @@ to re-render the site after a builder change.
 ### Who asked for a run
 
 A record with no `origin` is the maintainer's. For a run that someone asked for
-in an issue, dispatch the eval with `-f request=<issue number>`; the workflow
-looks up the author. Runs on a visitor's own keys are marked `own-keys` and
+in an issue, dispatch the eval with `-f request=<issue number>` (and the cost cap, see
+"Requests for runs"); the workflow looks up the author. Runs on a visitor's own keys are marked `own-keys` and
 shown as "community run". Records are public, so no email address goes in one.
 
 ### Taking a run back out

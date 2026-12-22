@@ -39,6 +39,13 @@ body:
       description: From the Request a run page. The maintainer checks it before anything is played.
     validations:
       required: false
+  - type: input
+    id: cap
+    attributes:
+      label: Cost cap
+      description: The run stops starting games before it passes this, at list price. The page sets it half as much again above the expected cost.
+    validations:
+      required: false
   - type: dropdown
     id: funding
     attributes:

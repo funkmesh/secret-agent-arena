@@ -49,6 +49,11 @@
 //                       killed at its own limit, which loses the games in
 //                       flight; set this well below it. 0 starts no game and
 //                       only writes the schedule to run.json.
+//   --max-cost USD      Stop STARTING games when another one could take the run
+//                       past this much at list price. The cost is added up
+//                       after every game; games under way finish. Refused if a
+//                       team's list price is unknown. See
+//                       eval/src/arena/cost_cap.dart.
 //   --skip-games N      Skip the first N games of the schedule: how a run that
 //                       stopped early is picked up. run.json's `resumeSkipGames`
 //                       is the N to pass, with the same teams and boards.
@@ -75,6 +80,7 @@ import 'package:secret_agent_arena/ai/provider.dart';
 
 import '../src/arena/arena_runner.dart';
 import '../src/arena/bots.dart';
+import '../src/arena/cost_cap.dart';
 import '../src/arena/cost_tier.dart';
 import '../src/arena/eval_sets.dart';
 import '../src/arena/game_record.dart';
@@ -139,6 +145,7 @@ const _flags = {
   'concurrency',
   'tier',
   'time-limit',
+  'max-cost',
   'skip-games',
   'only-games',
   'out',
@@ -174,7 +181,7 @@ Future<void> main(List<String> args) async {
   for (final key in opts.keys) {
     if (!_flags.contains(key)) _usageError('unknown flag --$key.');
   }
-  for (final flag in ['set', 'harness', 'teams', 'role-grid', 'versus', 'local-build', 'time-limit', 'skip-games', 'only-games', 'out', 'run-id', 'origin']) {
+  for (final flag in ['set', 'harness', 'teams', 'role-grid', 'versus', 'local-build', 'time-limit', 'max-cost', 'skip-games', 'only-games', 'out', 'run-id', 'origin']) {
     if (opts[flag] == 'true') _usageError('--$flag needs a value.');
   }
   if (opts.containsKey('providers')) {
@@ -196,7 +203,7 @@ Future<void> main(List<String> args) async {
     stdout.writeln(
       'Usage: dart run eval/bin/arena_run.dart --set small-v1 '
       '--teams a,b[,c] [--versus x,y] [--local-build FILE[,FILE]] [--repeats N] [--skip-boards N] [--max-boards N] '
-      '[--concurrency N] [--time-limit MIN] [--skip-games N | --only-games N,N] [--out DIR]\nSets: ${listEvalSetIds().join(', ')}',
+      '[--concurrency N] [--time-limit MIN] [--max-cost USD] [--skip-games N | --only-games N,N] [--out DIR]\nSets: ${listEvalSetIds().join(', ')}',
     );
     exit(opts.containsKey('help') ? 0 : 2);
   }
@@ -261,6 +268,12 @@ Future<void> main(List<String> args) async {
   }
   final timeLimit =
       timeLimitMin == null ? null : Duration(minutes: timeLimitMin);
+  final maxCostRaw = opts['max-cost'];
+  final maxCost = maxCostRaw == null ? null : double.tryParse(maxCostRaw);
+  if (maxCostRaw != null && (maxCost == null || !maxCost.isFinite || maxCost <= 0)) {
+    _usageError('--max-cost must be an amount in dollars above 0 '
+        '(got "$maxCostRaw").');
+  }
   final onlyGames = opts['only-games'];
   if (onlyGames != null && opts['skip-games'] != null) {
     _usageError('--only-games and --skip-games cannot be combined.');
@@ -362,6 +375,20 @@ Future<void> main(List<String> args) async {
   final described = {
     for (final e in configs.entries) e.key: describeConfig(e.value),
   };
+
+  CostCap? cap;
+  var priceOf = cappedPrices(const {});
+  if (maxCost != null) {
+    if (unpricedConfigs(configs, described, priceOf).isNotEmpty) {
+      priceOf = cappedPrices(await fetchOpenRouterPrices());
+    }
+    final unpriced = unpricedConfigs(configs, described, priceOf);
+    if (unpriced.isNotEmpty) {
+      _usageError('--max-cost cannot be kept: no list price is known for '
+          '${unpriced.join(', ')}. Add it to eval/src/arena/prices.dart.');
+    }
+    cap = CostCap(maxCost, gamesPlanned: matches.length);
+  }
 
   // One shared provider per hosted/local config (usage accumulates there).
   // honorRequestedMaxTokens: the harness hands every call the config's token
@@ -500,6 +527,8 @@ Future<void> main(List<String> args) async {
         'voided': summaries.where((s) => s['outcome'] == 'voided').length,
         'aborted': quotaExhausted(),
         'stoppedAtTimeLimit': timedOut,
+        if (cap != null)
+          'costCap': {...cap.toJson(), 'stopped': cap.stopped && queue.isNotEmpty},
         // Games never started. Started games are always a prefix of the
         // schedule, so `--skip-games resumeSkipGames` with the same teams and
         // boards plays exactly these.
@@ -542,8 +571,17 @@ Future<void> main(List<String> args) async {
         timedOut = true;
         break;
       }
+      if (cap != null && !await cap.admit()) break;
+      // Waiting for the cap may have let another worker take the last game,
+      // or the time limit pass.
+      if (queue.isEmpty || (timeLimit != null && clock.elapsed >= timeLimit)) {
+        cap?.release();
+        continue;
+      }
       final m = queue.removeFirst();
       startedGames++;
+      double? cost;
+      var floor = 0.0;
       try {
         final record = await playArenaGame(
           harness: harness,
@@ -565,6 +603,7 @@ Future<void> main(List<String> args) async {
         final full = {...record.toJson(), 'origin': ?origin?.toJson()};
         File('$outDir/games/${m.gameId}.json').writeAsStringSync(jsonEncode(full));
         usage.addGame(full);
+        if (cap != null) (:cost, :floor) = gameListCost(full, priceOf);
         final summary = record.toJson(withCalls: false)..remove('events');
         summaries.add(summary);
         final r = record.toRatedGame();
@@ -597,6 +636,8 @@ Future<void> main(List<String> args) async {
           '!! ${m.gameId} (${m.board.id}) failed and was skipped: '
           '$e\n$st',
         );
+      } finally {
+        cap?.finished(cost, atLeast: floor);
       }
     }
   }
@@ -635,6 +676,18 @@ Future<void> main(List<String> args) async {
       '!! Stopped at the ${timeLimit!.inMinutes}-minute limit with '
       '${queue.length} game(s) not started. To play them, run again with the '
       'same teams and boards and '
+      '${onlyGames == null ? '--skip-games ${skipGames + startedGames}' : '--only-games ${queue.map((m) => gameNumber(m.gameId)).join(',')}'}.',
+    );
+  }
+  if (cap != null) {
+    stdout.writeln('Cost cap: \$${cap.spent.toStringAsFixed(2)} of '
+        '\$${cap.max.toStringAsFixed(2)} at list price.');
+  }
+  if (cap != null && cap.stopped && queue.isNotEmpty) {
+    stdout.writeln(
+      '!! Stopped at the cost cap with ${queue.length} game(s) not started. '
+      'To play them, agree a new cap and run again with the same teams and '
+      'boards and '
       '${onlyGames == null ? '--skip-games ${skipGames + startedGames}' : '--only-games ${queue.map((m) => gameNumber(m.gameId)).join(',')}'}.',
     );
   }

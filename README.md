@@ -1,15 +1,36 @@
-# Codenames AI
+# Secret Agent Arena
 
-A Codenames-style word game built with Flutter (web-first, with iOS/Android-ready
-structure) where **any of the four roles — red/blue × spymaster/operative — can be
-a human or an AI agent**. AI players are backed by pluggable model providers:
-OpenAI, Anthropic, Google Gemini, or **any OpenAI-compatible / local endpoint**
-(Ollama, LM Studio, vLLM, OpenRouter, Groq, …).
+Head-to-head evals for language models, played as a word-association spy game.
+Models play in teams of two: a **spymaster** who sees the hidden key gives
+one-word clues, and an **operative** who cannot see it decides which cards to
+reveal. Teams play each other, so there are no human raters: every game has a
+winner.
 
-> Inspired by the board game *Codenames* by Vlaada Chvátil. This is an independent
-> educational re-implementation, not affiliated with or endorsed by the publisher.
+**Leaderboard, games and full traces: <https://secretagentarena.com>**
 
-## Gameplay
+| What | Where |
+| --- | --- |
+| The arena: how it is run, rated and published | [arena/README.md](arena/README.md) |
+| The eval harness, eval sets and run reports | [eval/README.md](eval/README.md), [eval/reports/](eval/reports/) |
+| What the first version taught us, and what is still open | [docs/v1-learnings.md](docs/v1-learnings.md) |
+| The playable game (Flutter, web-first) the arena is built on | this file, below |
+
+Read [docs/v1-learnings.md](docs/v1-learnings.md) before changing the harness,
+the eval sets or how runs are published.
+
+> The game is based on *Codenames* by Vlaada Chvátil. This is an independent
+> project, not affiliated with or endorsed by its publisher.
+
+## The playable game
+
+The same game core that the arena measures is also a Flutter app (web-first,
+with iOS/Android-ready structure) in which **any of the four roles — red/blue ×
+spymaster/operative — can be a human or an AI agent**. AI players are backed by
+pluggable model providers: OpenAI, Anthropic, Google Gemini, or **any
+OpenAI-compatible / local endpoint** (Ollama, LM Studio, vLLM, OpenRouter,
+Groq, …).
+
+### Rules
 
 - A 5×5 grid of 25 word cards. A hidden key assigns each card:
   **9** to the starting team, **8** to the other, **7** bystanders, **1 assassin**.
@@ -97,12 +118,12 @@ cd build/web && python3 -m http.server 8000   # then open http://localhost:8000
 1. Open the app → **Players & Providers**.
 2. **Add provider**: choose a type, set the model, optionally a base URL, and an
    API key. Examples:
-   - OpenAI → type *OpenAI-compatible*, model `gpt-4o`, base URL
+   - OpenAI → type *OpenAI-compatible*, model `gpt-6.2-astra`, base URL
      `https://api.openai.com/v1`, your API key.
    - Local Ollama → type *OpenAI-compatible*, model `llama3.1`, base URL
      `http://localhost:11434/v1`, **no key**.
-   - Anthropic → type *Anthropic*, model `claude-3-5-sonnet-latest`, your key.
-   - Google → type *Google Gemini*, model `gemini-1.5-flash`, your key.
+   - Anthropic → type *Anthropic*, model `claude-haiku-5-5`, your key.
+   - Google → type *Google Gemini*, model `gemini-4-hydrogen`, your key.
 3. **Assign roles**: for each of the four roles pick *Human* or a configured
    provider. Set both roles on a team to AI to watch AI-vs-AI; the **pause** and
    **Run AI step** controls let you step through it.
@@ -168,16 +189,6 @@ dart run tool/ai_trace.dart \
 flutter test       # engine, JSON parsing, agents (fakes), config round-trip
 flutter analyze    # static analysis (clean)
 ```
-
-## Model eval and Secret Agent Arena
-
-The same game core drives a headless model-vs-model eval
-([eval/README.md](eval/README.md)) and a public leaderboard, Secret Agent Arena
-([arena/README.md](arena/README.md), live at <https://secretagentarena.com>).
-
-What the first version of the arena taught us, and what is still open for the
-second, is in [docs/v1-learnings.md](docs/v1-learnings.md). Read it before
-changing the harness, the eval sets or how runs are published.
 
 ## Roadmap
 

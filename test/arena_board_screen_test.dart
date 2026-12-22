@@ -5,7 +5,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../eval/src/arena/board_screen.dart';
@@ -17,7 +17,7 @@ import '../eval/src/boards.dart';
 SideProbe _side(String colour, List<int> found) =>
     SideProbe(colour: colour, found: found, failed: 0, clues: const []);
 
-final _words = File('assets/words/codenames_words.txt')
+final _words = File('assets/words/deck_words.txt')
     .readAsLinesSync()
     .map((w) => w.trim())
     .where((w) => w.isNotEmpty)

@@ -27,7 +27,7 @@
 
 import 'dart:convert';
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 
 import 'ratings.dart' show ArenaPrng;
 

@@ -44,7 +44,7 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# --- Codenames AI additions ---
+# --- Project additions ---
 # Secrets / local config — never commit API keys
 .env
 .env.*

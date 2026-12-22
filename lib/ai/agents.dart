@@ -1,4 +1,4 @@
-// AI agents that turn an LlmProvider into Codenames decisions. Pure Dart.
+// AI agents that turn an LlmProvider into game decisions. Pure Dart.
 //
 // Agents are deliberately defensive: they request constrained JSON output,
 // validate it against the real rules, and re-sample a few times on malformed or

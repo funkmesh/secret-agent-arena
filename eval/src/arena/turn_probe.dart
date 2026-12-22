@@ -8,9 +8,9 @@
 // It uses the harness's own agents and request policy, so a probe is played
 // exactly as a rated game would play that turn.
 
-import 'package:codenames_ai/ai/provider.dart';
-import 'package:codenames_ai/game/game_engine.dart';
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
+import 'package:secret_agent_arena/game/game_engine.dart';
+import 'package:secret_agent_arena/game/models.dart';
 
 import 'agents_v2.dart';
 import 'harness.dart';

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Start the local LM Studio server with CORS enabled so the Codenames AI web app
+# Start the local LM Studio server with CORS enabled so the game web app
 # (served from a different origin, e.g. http://localhost:8000) can reach it from
 # the browser. Without CORS the browser blocks the request and every AI turn
 # silently fails.

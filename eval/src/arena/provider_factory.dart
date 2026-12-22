@@ -2,7 +2,7 @@
 // calls a model (arena_run, the board screen, the position bank), so a config
 // is played the same way whichever tool asked.
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 
 import '../anthropic_credentials.dart';
 import '../eval_anthropic_provider.dart';

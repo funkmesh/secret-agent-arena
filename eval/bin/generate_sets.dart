@@ -51,7 +51,7 @@ const _cuts = <(String, String, int, String)>[
 
 void main(List<String> args) {
   final force = args.contains('--force');
-  const wordsPath = 'assets/words/codenames_words.txt';
+  const wordsPath = 'assets/words/deck_words.txt';
   final words = File(wordsPath)
       .readAsLinesSync()
       .map((w) => w.trim())

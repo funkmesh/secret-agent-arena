@@ -1,5 +1,5 @@
-name: codenames_ai
-description: "Codenames-style word game with pluggable human and AI players."
+name: secret_agent_arena
+description: "Secret Agent Arena: a word-association spy game with pluggable human and AI players, and the model eval built on it."
 publish_to: 'none'
 version: 0.1.0+1
 

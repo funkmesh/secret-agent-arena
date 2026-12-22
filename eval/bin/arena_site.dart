@@ -71,18 +71,18 @@ void main(List<String> args) {
       target.parent.createSync(recursive: true);
       f.copySync(target.path);
     }
-    // The page's CSP only lets it fetch from its own origin. Traces served from
+    // The page's CSP names every origin it may fetch from. Traces served from
     // elsewhere need that one origin added for fetch() (connect-src), nothing more.
     if (traceOrigin != null) {
       final page = File('${out.path}/index.html');
-      const anchor = "default-src 'self';";
+      const anchor = "connect-src 'self'";
       final html = page.existsSync() ? page.readAsStringSync() : '';
       if (!html.contains(anchor)) {
         stderr.writeln('--trace-base: index.html has no "$anchor" CSP to extend');
         exit(2);
       }
       page.writeAsStringSync(html.replaceFirst(
-          anchor, "$anchor connect-src 'self' $traceOrigin;"));
+          anchor, '$anchor $traceOrigin'));
     }
   } else {
     stderr.writeln('warning: no web UI found at ${webDir.path}; writing data only');

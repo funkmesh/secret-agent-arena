@@ -16,6 +16,7 @@ import 'insights.dart';
 import 'prices.dart';
 import 'ratings.dart';
 import 'role_ratings.dart';
+import 'run_catalog.dart';
 import 'spend.dart';
 import 'versions.dart';
 
@@ -103,6 +104,8 @@ SiteIndex buildSite({
         ? null
         : (withGames.isEmpty ? built.first : withGames.first)['id'],
     'versions': built,
+    // What the "Request a run" page offers, and at what price.
+    'catalog': buildRunCatalog(),
     'runs': allRuns,
     'totals': {
       'games': records.length,

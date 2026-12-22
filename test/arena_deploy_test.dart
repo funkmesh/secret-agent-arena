@@ -196,7 +196,7 @@ void main() {
     expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
     final index = jsonDecode(File('$store.uploaded/data/index.json').readAsStringSync()) as Map;
     expect(index.containsKey('traceBase'), isFalse);
-    expect(File('$store.uploaded/index.html').readAsStringSync(), isNot(contains('connect-src')));
+    expect(File('$store.uploaded/index.html').readAsStringSync(), isNot(contains('fake.example')));
   }, timeout: const Timeout(Duration(minutes: 4)));
 
   test('with a Static Web App, traces stay in storage and load from there', () {
@@ -217,7 +217,7 @@ void main() {
       final index = jsonDecode(File('$dir/data/index.json').readAsStringSync()) as Map;
       expect(index['traceBase'], 'https://fake.example/data/traces/');
       expect(File('$dir/index.html').readAsStringSync(),
-          contains("default-src 'self'; connect-src 'self' https://fake.example;"));
+          contains("connect-src 'self' https://fake.example https://openrouter.ai;"));
     }
   }, timeout: const Timeout(Duration(minutes: 4)));
 }

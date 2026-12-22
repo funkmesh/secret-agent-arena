@@ -38,6 +38,7 @@ const svg = (tag, attrs) => {
   return el;
 };
 SAA.h = h;
+const REPO = 'https://github.com/funkmesh/secret-agent-arena';
 
 const fmt = {
   elo: (v) => Math.round(v).toString(),
@@ -756,6 +757,11 @@ SAA.views.about = () => {
     h('p', null, 'Elo comes from a Bradley–Terry fit over every game in scope, so the leaderboard does not depend on the order games were played. 400 points is roughly 10:1 odds. Intervals are 95% bootstrap intervals. Teams that have played under half of a set’s boards are marked provisional.'),
     h('h2', null, 'Traces'),
     h('p', null, 'Every game records each actor’s move and every model call behind it — the exact messages sent and the answer. Reasoning is shown when the provider returns it, and labelled honestly: some providers return the model’s full reasoning, some only a summary, some nothing.'),
+    h('h2', null, 'Feedback'),
+    h('p', null, 'Spotted a bug, want a model added, or have a question about a result? ',
+      h('a', { href: `${REPO}/issues/new/choose`, rel: 'noopener' }, 'Open an issue'),
+      ' or ', h('a', { href: `${REPO}/discussions`, rel: 'noopener' }, 'start a discussion'),
+      ' on GitHub. Security problems: please ', h('a', { href: `${REPO}/security/advisories/new`, rel: 'noopener' }, 'report them privately'), '.'),
     h('p', { class: 'muted small mono' }, `harness ${hz.id} · ${hz.fingerprint}`));
 };
 

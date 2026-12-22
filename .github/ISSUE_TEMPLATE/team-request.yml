@@ -1,0 +1,32 @@
+name: Suggest a model or team
+description: Ask for a model (and reasoning effort) to be added to the arena.
+title: "[team]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Only the maintainer runs games and adds teams; this is a request, not a promise.
+        Each run costs real money, so requests with a clear reason are the likeliest to be picked up.
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: The model's name and where it is served (its own provider's API, or OpenRouter).
+      placeholder: example-model-2 via its provider's API
+    validations:
+      required: true
+  - type: input
+    id: effort
+    attributes:
+      label: Reasoning effort or settings
+      placeholder: high
+    validations:
+      required: false
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it would be interesting
+      description: For example, a new release, a cheap model that might punch above its price, or a comparison the board is missing.
+    validations:
+      required: true

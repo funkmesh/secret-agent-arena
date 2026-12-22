@@ -149,7 +149,7 @@ function mergeModels(own, listed) {
   return all;
 }
 
-Object.assign(SAA, { measuredTeams, sideCost, runCost, costText, fromOpenRouter, mergeModels, specOf });
+Object.assign(SAA, { about, measuredTeams, sideCost, runCost, costText, fromOpenRouter, mergeModels, specOf });
 
 let listed = null; // OpenRouter's list, fetched once and only for this page
 async function openRouterModels() {
@@ -252,6 +252,8 @@ SAA.views.request = async () => {
     [[1, 'first look'], [Math.ceil(boardsInSet / 2), 'provisional rating'], [boardsInSet, 'full rating']]
       .map(([n, what]) => h('option', { value: n, selected: n === boardsInSet }, `${n} board${n > 1 ? 's' : ''}: ${what}`)));
 
+  // Runs on the visitor's own keys, when a server is there to play them.
+  const ownKeys = SAA.ownKeysPanel?.({ measured, priceOf, evalSet: catalog.evalSet });
   const result = h('div', { class: 'card req-result', 'aria-live': 'polite' });
   const actions = h('div');
 
@@ -271,8 +273,10 @@ SAA.views.request = async () => {
     if (problem) {
       result.replaceChildren(h('p', { class: 'muted' }, problem));
       actions.replaceChildren();
+      ownKeys?.update(null);
       return;
     }
+    ownKeys?.update(plan);
     const total = runCost(plan, measured, priceOf);
     const text = costText(total);
     result.replaceChildren(
@@ -316,7 +320,7 @@ SAA.views.request = async () => {
         ` ${o.label} `, h('span', { class: 'muted small' }, `${SAA.fmt.elo(o.elo)} Elo, ${money(o.costPerGame)}/game`));
     })),
     h('h2', null, 'Boards'), h('label', null, 'Each board is played twice, sides swapped. ', boards),
-    h('h2', null, 'Expected cost'), result, actions,
+    h('h2', null, 'Expected cost'), result, actions, ownKeys?.el,
     h('p', { class: 'muted small' }, 'Model suggestions and some prices are loaded from OpenRouter’s public list when you open this page.'));
 };
 })();

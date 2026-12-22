@@ -820,6 +820,12 @@ async function render() {
 }
 
 (async function start() {
+  // Back from Google sign-in (request.js): the token arrives after the "#".
+  // Take it out of the address bar and the history before anything else.
+  if (/^#(.*&)?(id_token|error)=/.test(location.hash)) {
+    SAA.signInReply = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', '/#/request');
+  }
   // Pages live after the "#". An address typed without it (/about) is served
   // this same page by the host's fallback, so send it to the page it names.
   if (!location.hash && !/^\/(index\.html)?$/.test(location.pathname)) {

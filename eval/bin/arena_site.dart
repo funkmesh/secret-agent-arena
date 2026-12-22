@@ -17,6 +17,10 @@
 //            and the page's Content-Security-Policy allows that origin. Used by
 //            deploy.sh so the Static Web App need not hold the traces. Default:
 //            traces load from the same site, as before.
+// --run-server  https origin of the community-runs server (arena_server.dart),
+//            e.g. `https://runs.example.com`. The page then offers runs on a
+//            visitor's own API keys, and its CSP allows that origin. Default:
+//            not offered.
 // --include-unranked  Also RATE games involving unranked configs (test bots,
 //            `local:` endpoints with no declared build). Demos and
 //            development only.
@@ -63,6 +67,17 @@ void main(List<String> args) {
     traceOrigin = Uri(scheme: u.scheme, host: u.host, port: u.hasPort ? u.port : null);
   }
 
+  final runServer = opts['run-server'];
+  if (runServer != null) {
+    final u = Uri.tryParse(runServer);
+    // Visitors' API keys are sent here, so nothing but a bare https origin.
+    if (u == null || u.scheme != 'https' || u.host.isEmpty || u.origin != runServer) {
+      stderr.writeln('--run-server must be an https origin with no path: $runServer');
+      exit(2);
+    }
+  }
+  final extraOrigins = [?traceOrigin?.toString(), ?runServer];
+
   final out = Directory(outDir);
   if (webDir.existsSync()) {
     for (final f in webDir.listSync(recursive: true).whereType<File>()) {
@@ -72,17 +87,18 @@ void main(List<String> args) {
       f.copySync(target.path);
     }
     // The page's CSP names every origin it may fetch from. Traces served from
-    // elsewhere need that one origin added for fetch() (connect-src), nothing more.
-    if (traceOrigin != null) {
+    // elsewhere and the community-runs server are added for fetch()
+    // (connect-src), nothing more.
+    if (extraOrigins.isNotEmpty) {
       final page = File('${out.path}/index.html');
       const anchor = "connect-src 'self'";
       final html = page.existsSync() ? page.readAsStringSync() : '';
       if (!html.contains(anchor)) {
-        stderr.writeln('--trace-base: index.html has no "$anchor" CSP to extend');
+        stderr.writeln('index.html has no "$anchor" CSP to extend');
         exit(2);
       }
       page.writeAsStringSync(html.replaceFirst(
-          anchor, '$anchor $traceOrigin'));
+          anchor, '$anchor ${extraOrigins.join(' ')}'));
     }
   } else {
     stderr.writeln('warning: no web UI found at ${webDir.path}; writing data only');
@@ -180,7 +196,7 @@ void main(List<String> args) {
     positionRuns: positionRuns,
   );
   File('${out.path}/data/index.json').writeAsStringSync(
-      jsonEncode({...index.json, 'traceBase': ?traceBase}));
+      jsonEncode({...index.json, 'traceBase': ?traceBase, 'runServer': ?runServer}));
 
   if (duplicates > 0) {
     stderr.writeln('warning: $duplicates record(s) reused a game id that was '

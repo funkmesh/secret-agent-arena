@@ -4,7 +4,7 @@
 //   PORT                   listen port (default 8080)
 //   ARENA_SITE_ORIGIN      the static site's origin — the only allowed caller
 //   GOOGLE_CLIENT_ID       Google Sign-In client id; unset = runs switched off
-//   ARENA_STORAGE_ACCOUNT  where deploy.sh publishes
+//   ARENA_STORAGE_ACCOUNT  where submit.sh leaves finished runs for review
 //   ARENA_RUN_CMD          how to invoke arena_run   (default: dart run …)
 //   ARENA_WORK_DIR         scratch space for run output (default: system temp)
 
@@ -43,15 +43,16 @@ Future<void> main() async {
         : GoogleIdTokenVerifier(clientId),
     googleClientId: clientId,
     allowedOrigin: origin,
-    boardsInSet: loadEvalSet('small-v1').boards.length,
+    boardsInSet: loadEvalSet(const ByokPolicy().allowedEvalSets.single).boards.length,
     launch: processLauncher(
       workDir: workDir,
       runCommand: [
         ...runCmd,
         '--set', '{set}', '--max-boards', '{boards}', '--teams', '{teams}',
+        '--versus', '{versus}',
         '--concurrency', '4', '--run-id', '{runId}', '--out', '{out}',
       ],
-      publishCommand: ['bash', 'arena/deploy.sh', '{out}'],
+      publishCommand: ['bash', 'arena/submit.sh', '{out}', '{runId}'],
     ),
   );
 

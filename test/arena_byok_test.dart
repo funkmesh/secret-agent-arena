@@ -4,6 +4,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import '../eval/src/arena/byok.dart';
+import '../eval/src/arena/teams.dart';
+import '../eval/src/eval_config.dart';
 
 // Most rules are tested without the reference opponent in the way.
 const _policy = ByokPolicy(referenceTeam: null);
@@ -12,7 +14,7 @@ const _b = 'VALUE-FOR-OPENAI';
 
 ByokRequest _req({
   List<String> teams = const ['deepseek:model-x', 'openai:model-y'],
-  String evalSet = 'small-v1',
+  String evalSet = 'small-v2',
   int boards = 2,
   Map<String, String> credentials = const {'deepseek': _a, 'openai': _b},
 }) =>
@@ -195,9 +197,58 @@ void main() {
     });
   });
 
+  group('opponents: each team plays each of them, and nobody else', () {
+    ByokPlan versus(List<String> teams, List<String> opponents,
+            {ByokPolicy policy = _policy, int boards = 10}) =>
+        planByokRun(
+            ByokRequest(
+                teams: teams,
+                opponents: opponents,
+                evalSet: 'small-v2',
+                boards: boards,
+                credentials: {
+                  'deepseek': _a,
+                  'openai': _b,
+                  if (policy.referenceTeam != null)
+                    'anthropic': 'VALUE-FOR-ANTHROPIC',
+                }),
+            policy,
+            boardsInSet: 10);
+
+    test('games between two opponents are not played or counted', () {
+      final plan = versus(['deepseek:x'], ['openai:a', 'openai:b']);
+      expect(plan.games, 1 * 2 * 10 * 2); // a round robin would be 60
+      expect(plan.teamsArgument, 'deepseek:x');
+      expect(plan.versusArgument, 'openai:a,openai:b');
+      expect(plan.describe()['teams'], hasLength(3));
+    });
+
+    test('the reference joins the opponents, unless it is already playing', () {
+      final plan = versus(['deepseek:x'], ['openai:a'],
+          policy: const ByokPolicy());
+      expect(plan.versusArgument, 'openai:a,$kDefaultReferenceTeam');
+      expect(plan.games, 40);
+    });
+
+    test('they obey every rule a team does', () {
+      for (final bad in ['haiku-medium', 'local:x/y', 'bot:careful', 'openai:y,haiku-medium']) {
+        expect(() => versus(['deepseek:x'], [bad, 'openai:a']),
+            throwsA(isA<ByokRejection>()), reason: bad);
+      }
+      expect(() => versus(['deepseek:x'], ['deepseek:x', 'openai:a']),
+          _rejects('more than once'));
+      expect(() => versus([], ['openai:a', 'deepseek:x']), _rejects('at least two'));
+      expect(() => versus(['deepseek:x', 'deepseek:y'], ['openai:a', 'openai:b']),
+          _rejects('80 games'));
+      expect(() => _plan(const ByokRequest(teams: ['deepseek:x'], opponents: ['openai:a'],
+              evalSet: 'small-v2', boards: 1, credentials: {'deepseek': _a})),
+          _rejects('"openai"'));
+    });
+  });
+
   group('rule 5: bounded', () {
     test('only the allowed eval set', () {
-      expect(() => _plan(_req(evalSet: 'large-v1')), _rejects('small-v1'));
+      expect(() => _plan(_req(evalSet: 'large-v1')), _rejects('small-v2'));
     });
     test('boards within the set', () {
       expect(() => _plan(_req(boards: 0)), _rejects('between 1 and 10'));
@@ -240,7 +291,7 @@ void main() {
           }),
           const ByokPolicy(),
           boardsInSet: 10);
-      expect(plan.teams.map((t) => t.id), contains('065e45ce6a4c'));
+      expect(plan.teams.map((t) => t.id), contains(configFingerprint(configById('haiku55-medium')!)));
     });
 
     const withRef = ByokPolicy(referenceTeam: 'anthropic:claude-sonnet-5@low');

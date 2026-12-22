@@ -120,6 +120,8 @@ fi
 SITE_ARGS=(--records "$EXISTING,$RECORDS" --out "$OUT")
 [ -n "$NOTICE" ] && SITE_ARGS+=(--notice "$NOTICE")
 [ -n "$TRACE_BASE" ] && SITE_ARGS+=(--trace-base "$TRACE_BASE")
+# The community-runs server's origin, once there is one (arena/README.md).
+[ -n "${ARENA_RUN_SERVER:-}" ] && SITE_ARGS+=(--run-server "$ARENA_RUN_SERVER")
 
 # arena_site de-duplicates by game id, so re-publishing a run is harmless.
 dart run eval/bin/arena_site.dart "${SITE_ARGS[@]}"

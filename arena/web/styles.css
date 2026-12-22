@@ -194,3 +194,46 @@ pre {
 .value-table th.group { text-align: left; font-weight: 600; background: var(--bg); }
 .value-table .num { text-align: right; white-space: nowrap; }
 .prose .mono { overflow-wrap: anywhere; }
+
+.intro {
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 4px solid var(--accent); border-radius: var(--radius);
+  padding: .9rem 1.1rem; margin: 0 0 1.5rem; max-width: 46rem;
+}
+.intro p { margin: 0; }
+.intro .intro-lede { font-size: 1.15rem; font-weight: 650; line-height: 1.35; margin-bottom: .35rem; }
+
+/* How it works: the worked example, endings and side-swap diagrams. */
+.demo { margin: 1rem 0 1.5rem; max-width: 34rem; }
+.demo-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2rem; }
+.demo-top .badge { margin-left: 0; }
+.demo-clue { font-size: .9rem; }
+.demo-clue .clue-word { color: var(--red); margin: 0 .3rem; }
+.clue-num { display: inline-block; min-width: 1.4rem; text-align: center; font-weight: 800; border: 1px solid var(--border); border-radius: 6px; padding: 0 .3rem; }
+.demo-board { margin: .7rem 0; gap: 5px; }
+.demo-board .cell { font-size: .68rem; padding: .5rem .1rem; transition: background-color .4s, color .4s, opacity .4s; }
+.cell.dim { opacity: .35; }
+.cell.mark-target { outline: 3px solid var(--good); outline-offset: 1px; }
+.cell.mark-avoid { outline: 3px dashed var(--warn); outline-offset: 1px; }
+.cell.flip { animation: flip .5s ease-out; }
+@keyframes flip {
+  0% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0); }
+}
+.demo-caption { min-height: 4.5em; margin: .3rem 0 .6rem; }
+.demo-controls { display: flex; align-items: center; gap: .4rem; }
+.demo-controls .muted { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .cell.flip { animation: none; }
+  .demo-board .cell { transition: none; }
+}
+
+.endings { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .6rem; margin: .8rem 0; }
+.ending { display: flex; flex-direction: column; gap: .5rem; padding: .75rem; }
+.ending .cell { font-size: .68rem; padding: .45rem .2rem; }
+.cell.forfeit { color: var(--warn); border-style: dashed; }
+.cell.voided { color: var(--muted); border-style: dashed; text-decoration: line-through; }
+
+.swap { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .8rem 0; }
+.swap-game { flex: 1 1 180px; display: flex; flex-direction: column; gap: .3rem; padding: .75rem; }
+.swap-arrow { text-align: center; font-size: 1.5rem; line-height: 1; color: var(--accent); }

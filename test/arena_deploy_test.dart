@@ -30,7 +30,7 @@ get() {
 case "$1 $2 ${3:-}" in
   "storage blob list")
     prefix=$(get --prefix)
-    n=$(find "$store/$prefix" -name '*.json' 2>/dev/null | wc -l | tr -d ' ')
+    n=$({ find "$store/$prefix" -name '*.json' 2>/dev/null || true; } | wc -l | tr -d ' ')
     # Simulate a listing that names a blob the download then does not deliver.
     if [[ "${FAKE_AZ_OVERCOUNT:-}" == "$prefix" ]]; then n=$((n + 1)); fi
     echo "$n" ;;
@@ -133,7 +133,8 @@ void main() {
   });
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  ProcessResult deploy({String? overcount, String swa = ''}) => Process.runSync(
+  ProcessResult deploy(
+          {String? overcount, String swa = '', String withdraw = '', String restore = ''}) => Process.runSync(
         'bash',
         ['arena/deploy.sh', incoming, 'A notice'],
         environment: {
@@ -143,6 +144,9 @@ void main() {
           'ARENA_PUBLISHED_DIR': '${tmp.path}/build/published',
           'FAKE_AZ_STORE': store,
           'FAKE_AZ_OVERCOUNT': ?overcount,
+          'ARENA_WITHDRAW': withdraw,
+          'ARENA_RESTORE': restore,
+          'ARENA_WITHDRAW_REASON': 'Testing',
           // Never a real Static Web App, whatever the caller's shell has set:
           // `npx` and `az` are the stand-ins above.
           'ARENA_SWA_NAME': swa,
@@ -220,4 +224,52 @@ void main() {
           contains("connect-src 'self' https://fake.example https://openrouter.ai;"));
     }
   }, timeout: const Timeout(Duration(minutes: 4)));
+
+  Map<String, dynamic> readJson(String path) =>
+      jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+  Set<Object?> v1Games(Map index) =>
+      ((index['versions'] as List).cast<Map>().firstWhere((v) => v['id'] == 'v1')['games']
+              as List)
+          .map((g) => (g as Map)['gameId'])
+          .toSet();
+
+  test('a withdrawn run leaves the results, stays in storage, and can be restored', () {
+    final up = '$store.uploaded';
+    var r = deploy(withdraw: 'run-old-game,old-run');
+    expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+    var index = readJson('$up/data/index.json');
+    expect(v1Games(index), {'new-game'});
+    final v2 = (index['versions'] as List).cast<Map>().firstWhere((v) => v['id'] == 'v2');
+    expect((v2['positions'] as List).map((p) => (p as Map)['runId']), ['new-run']);
+    final gone = (index['withdrawn'] as List).cast<Map>();
+    expect(gone.map((w) => w['runId']), ['old-run', 'run-old-game']);
+    expect(gone.last['gameIds'], ['old-game']);
+    expect(gone.last['reason'], 'Testing');
+    // The record itself is untouched.
+    expect(File('$store/data/traces/old-game.json').existsSync(), isTrue);
+
+    // The next publish, told nothing, still leaves it out.
+    File('$up/data/withdrawn.json').copySync('$store/data/withdrawn.json');
+    r = deploy();
+    expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+    expect(v1Games(readJson('$up/data/index.json')), {'new-game'});
+
+    r = deploy(restore: 'run-old-game,old-run');
+    expect(r.exitCode, 0, reason: '${r.stdout}\n${r.stderr}');
+    index = readJson('$up/data/index.json');
+    expect(v1Games(index), {'old-game', 'new-game'});
+    expect(index.containsKey('withdrawn'), isFalse);
+  }, timeout: const Timeout(Duration(minutes: 6)));
+
+  test('a mistyped run id, or a list that cannot be fetched, stops the publish', () {
+    var r = deploy(withdraw: 'run-old-gme');
+    expect(r.exitCode, isNot(0));
+    expect(r.stderr, contains('No published run is called run-old-gme'));
+    r = deploy(restore: 'run-old-game');
+    expect(r.exitCode, isNot(0));
+    r = deploy(overcount: 'data/withdrawn.json');
+    expect(r.exitCode, 1);
+    expect(r.stderr, contains('withdrawn-runs list failed'));
+    expect(Directory('$store.uploaded').existsSync(), isFalse);
+  }, timeout: const Timeout(Duration(minutes: 6)));
 }

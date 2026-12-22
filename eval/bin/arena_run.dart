@@ -58,6 +58,9 @@
 //                       played again. Cannot be combined with --skip-games.
 //   --out DIR           Output directory (default eval/results/arena-<runId>).
 //   --run-id ID         Override the generated run id.
+//   --origin WHO        Who asked for the run, when it was not the maintainer:
+//                       `request:<issue>:<GitHub login>` or `own-keys`. Goes
+//                       into every game record, which is public.
 //
 // Output: games/<gameId>.json (full traces), run.json, leaderboard.json,
 // leaderboard.md. Ratings here cover THIS run only; the public leaderboard is
@@ -79,6 +82,7 @@ import '../src/arena/harness.dart';
 import '../src/arena/provider_factory.dart';
 import '../src/arena/providers.dart';
 import '../src/arena/ratings.dart';
+import '../src/arena/run_origin.dart';
 import '../src/arena/run_usage.dart';
 import '../src/arena/schedule.dart';
 import '../src/arena/teams.dart';
@@ -139,6 +143,7 @@ const _flags = {
   'only-games',
   'out',
   'run-id',
+  'origin',
   'providers',
   'help',
 };
@@ -169,7 +174,7 @@ Future<void> main(List<String> args) async {
   for (final key in opts.keys) {
     if (!_flags.contains(key)) _usageError('unknown flag --$key.');
   }
-  for (final flag in ['set', 'harness', 'teams', 'role-grid', 'versus', 'local-build', 'time-limit', 'skip-games', 'only-games', 'out', 'run-id']) {
+  for (final flag in ['set', 'harness', 'teams', 'role-grid', 'versus', 'local-build', 'time-limit', 'skip-games', 'only-games', 'out', 'run-id', 'origin']) {
     if (opts[flag] == 'true') _usageError('--$flag needs a value.');
   }
   if (opts.containsKey('providers')) {
@@ -229,6 +234,14 @@ Future<void> main(List<String> args) async {
   if (skipBoards >= set.boards.length) {
     _usageError('--skip-boards $skipBoards leaves no boards: '
         '${set.id} has ${set.boards.length}.');
+  }
+  RunOrigin? origin;
+  if (opts['origin'] != null) {
+    try {
+      origin = RunOrigin.parse(opts['origin']!);
+    } on FormatException catch (e) {
+      _usageError('--origin: ${e.message}.');
+    }
   }
   final repeats = _positiveInt(opts, 'repeats', 1);
   final concurrency = _positiveInt(opts, 'concurrency', 4);
@@ -467,6 +480,7 @@ Future<void> main(List<String> args) async {
       pretty.convert({
         'schema': 'saa.run.v1',
         'runId': runId,
+        'origin': ?origin?.toJson(),
         'evalSet': set.id,
         'boards': [for (final b in boards) b.id],
         'harness': harness.toJson(),
@@ -548,7 +562,7 @@ Future<void> main(List<String> args) async {
         );
         // The full record goes to disk immediately; only a summary stays in
         // memory, so a long run does not hold every prompt it ever sent.
-        final full = record.toJson();
+        final full = {...record.toJson(), 'origin': ?origin?.toJson()};
         File('$outDir/games/${m.gameId}.json').writeAsStringSync(jsonEncode(full));
         usage.addGame(full);
         final summary = record.toJson(withCalls: false)..remove('events');

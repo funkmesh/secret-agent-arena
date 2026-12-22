@@ -17,6 +17,7 @@ import 'prices.dart';
 import 'ratings.dart';
 import 'role_ratings.dart';
 import 'run_catalog.dart';
+import 'run_origin.dart';
 import 'spend.dart';
 import 'versions.dart';
 
@@ -41,6 +42,23 @@ String _teamLabel(Map team, Map configs) {
   return spy == op ? label(spy) : '${label(spy)} (clues) + ${label(op)} (guesses)';
 }
 
+/// The label of the team on [side] of [record], from the record alone.
+String teamLabelOf(Map record, String side) =>
+    _teamLabel(record[side] as Map, (record['configs'] as Map?) ?? const {});
+
+/// The one version [record] belongs to (see [buildSite]). [versions] is newest
+/// first.
+ArenaVersion versionOfRecord(Map record, List<ArenaVersion> versions) {
+  final h = record['harness'] as Map?;
+  for (final v in versions) {
+    if (v.harness.fingerprint() == h?['fingerprint']) return v;
+  }
+  for (final v in versions) {
+    if (v.harness.id == h?['id']) return v;
+  }
+  return versions.last;
+}
+
 /// Builds the whole site: one index per arena version, newest first.
 ///
 /// Every record lands in exactly one version: the one whose harness
@@ -62,15 +80,9 @@ SiteIndex buildSite({
   /// on the tab of the version whose harness it was played under.
   List<Map<String, dynamic>> positionRuns = const [],
 }) {
-  final byFingerprint = {for (final v in versions) v.harness.fingerprint(): v};
-  final byHarnessId = {for (final v in versions) v.harness.id: v};
   final assigned = {for (final v in versions) v.id: <Map<String, dynamic>>[]};
   for (final r in records) {
-    final h = r['harness'] as Map?;
-    final v = byFingerprint[h?['fingerprint']] ??
-        byHarnessId[h?['id']] ??
-        versions.last;
-    assigned[v.id]!.add(r);
+    assigned[versionOfRecord(r, versions).id]!.add(r);
   }
   final built = [
     for (final v in versions)
@@ -270,6 +282,8 @@ SiteIndex buildSiteIndex({
               'runId': id,
               'evalSet': r['evalSet'],
               'startedAt': r['startedAt'],
+              // Who asked for it. Absent = the maintainer.
+              'origin': ?r['origin'],
               'games': 0,
               'rated': 0,
               'voided': 0,
@@ -326,6 +340,7 @@ SiteIndex buildSiteIndex({
         'otherHarness': !sameHarness(r),
         'unranked': !allRanked(r),
         if (anySelfHosted(r)) 'selfHosted': true,
+        if ((r['origin'] as Map?)?['kind'] == RunOrigin.ownKeys) 'community': true,
       }
   ]..sort((a, b) =>
       (b['startedAt'] as String).compareTo(a['startedAt'] as String));

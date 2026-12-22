@@ -8,7 +8,8 @@ from the storage account's public HTTPS endpoint, not from the site's domain.
 No credentials: everything it reads is already public.
 
 Writes OUT_DIR/data/index.json, data/traces/<id>.json for every game the index
-lists, data/positions/<runId>.json for every position-bank run, and
+lists, data/positions/<runId>.json for every position-bank run, the
+same for withdrawn runs plus the list of them (data/withdrawn.json), and
 MANIFEST.sha256. Exits non-zero if any file is missing or unreadable, so a
 partial snapshot never looks like a good one. data/games/ is not copied: it is
 derived from the traces and `arena_site` rebuilds it.
@@ -46,8 +47,13 @@ def main():
     versions = index.get('versions') or [index]
     game_ids = sorted({g['gameId'] for v in versions for g in v.get('games', [])})
     run_ids = sorted({p['runId'] for v in versions for p in v.get('positions', [])})
+    # Withdrawn runs are on no leaderboard, but they are still records.
+    withdrawn = index.get('withdrawn', [])
+    game_ids = sorted({*game_ids, *(g for w in withdrawn for g in w['gameIds'])})
+    run_ids = sorted({*run_ids, *(w['runId'] for w in withdrawn if w.get('positions'))})
     wanted = ([f'data/traces/{g}.json' for g in game_ids] +
-              [f'data/positions/{r}.json' for r in run_ids])
+              [f'data/positions/{r}.json' for r in run_ids] +
+              (['data/withdrawn.json'] if withdrawn else []))
 
     for d in ('data/traces', 'data/positions'):
         os.makedirs(os.path.join(out, d), exist_ok=True)

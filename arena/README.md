@@ -723,6 +723,30 @@ The runs leave every leaderboard, list and insight, and are named under
 records stay in storage and in the backups, and `-f restore=<run id>` puts them
 back exactly as they were. A run id that matches nothing stops the publish.
 
+### The admin page
+
+`/admin/` on the site lists every run with who requested it, its source, state,
+games, cost and cap. Click a person to see only their runs, tick runs, and copy
+the command that withdraws or restores them.
+
+It holds the email addresses of people who ran games on their own keys, so:
+
+- the page and its data (`arena/admin`, `eval/bin/arena_admin.dart`) go only to
+  the Static Web App, never to the public `$web` container;
+- Azure opens `/admin*` only to the `owner` role, after a GitHub sign-in (the
+  rule is in `staticwebapp.config.json`);
+- every deploy then asks for the list as a stranger would, and removes the page
+  and fails if it can be read.
+
+Give yourself the role once. This prints a link; open it within a day and sign
+in with GitHub:
+
+```
+az staticwebapp users invite -n saarena-site -g secret-agent-arena-rg \
+    --authentication-provider GitHub --user-details <GitHub login> \
+    --roles owner --domain secretagentarena.com --invitation-expiration-in-hours 24
+```
+
 **From a laptop.** `arena/deploy.sh` still works unchanged; it defaults to
 `ARENA_AUTH_MODE=key`, which an interactive `az login` can always use.
 

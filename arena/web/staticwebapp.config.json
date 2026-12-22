@@ -3,6 +3,16 @@
     "rewrite": "/index.html",
     "exclude": ["/data/*"]
   },
+  "routes": [
+    {
+      "route": "/admin*",
+      "allowedRoles": ["owner"],
+      "headers": { "Cache-Control": "no-store" }
+    }
+  ],
+  "responseOverrides": {
+    "401": { "statusCode": 302, "redirect": "/.auth/login/github?post_login_redirect_uri=/admin/" }
+  },
   "globalHeaders": {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer"

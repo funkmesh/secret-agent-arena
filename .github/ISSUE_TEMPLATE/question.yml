@@ -1,0 +1,19 @@
+name: Question about results or methodology
+description: Something on the leaderboard, in a game, or in how the arena works looks wrong or unclear.
+title: "[question]: "
+labels: ["question"]
+body:
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: The page, team or game it is about, if there is one.
+      placeholder: https://secretagentarena.com/#/v2/game/...
+    validations:
+      required: false
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true

@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:codenames_ai/game/models.dart';
-import 'package:codenames_ai/state/game_controller.dart';
+import 'package:secret_agent_arena/game/models.dart';
+import 'package:secret_agent_arena/state/game_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

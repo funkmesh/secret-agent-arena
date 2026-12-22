@@ -30,7 +30,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 import 'package:http/http.dart' as http;
 
 /// Signs requests to the Claude API.

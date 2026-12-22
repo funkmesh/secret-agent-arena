@@ -15,7 +15,7 @@
 // by test/arena_clue_rule_replay_test.dart: every clue word checked in every
 // recorded game must get the verdict it got when the game was played.
 
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/game/models.dart';
 
 import 'clue_families.dart';
 

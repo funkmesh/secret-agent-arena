@@ -26,7 +26,7 @@
 // tier (TierFallbackProvider), so choosing a tier can make a run slower but
 // cannot void a game. Each recorded call says which tier served it.
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 
 enum CostTier {
   standard('standard'),

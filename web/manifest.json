@@ -1,11 +1,11 @@
 {
-    "name": "Codenames AI",
-    "short_name": "Codenames AI",
+    "name": "Secret Agent Arena",
+    "short_name": "Secret Agent",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "Codenames-style word game with human and AI players.",
+    "description": "Word-association spy game with human and AI players.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

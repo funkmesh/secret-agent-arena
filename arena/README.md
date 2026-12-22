@@ -47,7 +47,7 @@ Storage is the only live copy of the full traces, so `arena-backup.yml`
 snapshots every published record weekly (Mondays 06:17 UTC, or dispatch it) with
 `arena/backup.py`, which reads the storage endpoint and needs no credentials.
 The snapshot is kept only if rebuilding the site from it reproduces the live
-index; it then becomes a release asset on this private repo, tagged
+index; it then becomes a release asset on this repo, tagged
 `backup-weekly-YYYY-MM-DD`. The newest 12 are kept. Hand-made backups under
 other tags (e.g. `backup-site-data-2026-12-15`) are never pruned.
 

@@ -1,4 +1,4 @@
-// Plays one full headless Codenames game between two model configs.
+// Plays one full headless game between two model configs.
 //
 // Both teams are driven by the app's real SpymasterAgent / OperativeAgent, so
 // the eval measures the shipped prompts + validation + fallback behaviour. The
@@ -7,10 +7,10 @@
 
 import 'dart:convert';
 
-import 'package:codenames_ai/ai/agents.dart';
-import 'package:codenames_ai/ai/provider.dart';
-import 'package:codenames_ai/game/game_engine.dart';
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/ai/agents.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
+import 'package:secret_agent_arena/game/game_engine.dart';
+import 'package:secret_agent_arena/game/models.dart';
 
 import 'boards.dart';
 import 'eval_config.dart';

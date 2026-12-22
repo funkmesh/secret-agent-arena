@@ -3,7 +3,7 @@
 // (running out of output tokens included); three forfeits in a row is a loss;
 // the turn cap is a draw. Also pins that every call is traced as actually sent.
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../eval/src/arena/arena_runner.dart';

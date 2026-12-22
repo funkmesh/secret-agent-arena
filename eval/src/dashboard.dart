@@ -28,7 +28,7 @@ const _htmlHead = '''
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Codenames model eval</title>
+<title>Secret Agent Arena model eval</title>
 ''';
 
 const _css = r'''
@@ -160,7 +160,7 @@ footer { color: var(--muted); font-size: 12px; margin-top: 24px; }
 const _bodyOpen = '''
 <body>
 <main>
-  <h1>Codenames model eval</h1>
+  <h1>Secret Agent Arena model eval</h1>
   <p class="sub" id="runline"></p>
   <div class="kpis" id="kpis"></div>
   <div class="card" id="insightsCard" hidden>

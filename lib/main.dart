@@ -6,18 +6,18 @@ import 'ui/home_screen.dart';
 import 'ui/theme.dart';
 
 void main() {
-  runApp(const CodenamesApp());
+  runApp(const SecretAgentApp());
 }
 
-class CodenamesApp extends StatelessWidget {
-  const CodenamesApp({super.key});
+class SecretAgentApp extends StatelessWidget {
+  const SecretAgentApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => GameController()..init(),
       child: MaterialApp(
-        title: 'Codenames AI',
+        title: 'Secret Agent Arena',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         home: const HomeScreen(),

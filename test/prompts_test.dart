@@ -1,4 +1,4 @@
-import 'package:codenames_ai/ai/prompts.dart';
+import 'package:secret_agent_arena/ai/prompts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

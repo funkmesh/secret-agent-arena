@@ -1,10 +1,10 @@
-# Reinforcement-learning plan — improving Codenames AI play
+# Reinforcement-learning plan — improving AI play
 
 A plan for using RL (and RL-adjacent methods) to raise win rate, cut assassin
 walk-ins, and improve clue/guess quality — grounded in this repo's existing
 game core and eval harness.
 
-## Why Codenames is an unusually good RL environment
+## Why this game is an unusually good RL environment
 
 - **Verifiable, programmatic reward.** `GameEngine` knows every card's identity,
   so every clue and guess is scored automatically — no human labels, no learned

@@ -25,6 +25,8 @@ import 'package:http/http.dart' as http;
 
 import 'admin_runs.dart';
 import 'byok.dart';
+import 'run_notices.dart';
+import 'run_origin.dart';
 import 'providers.dart';
 import 'record_validation.dart';
 
@@ -32,12 +34,15 @@ import 'record_validation.dart';
 /// played and handed over (or have failed). Injected so tests need no processes.
 /// [user] is who asked: it is stored privately beside the finished run.
 typedef RunLauncher = Future<void> Function(
-    String runId, ByokPlan plan, VerifiedUser user);
+    String runId, ByokPlan plan, VerifiedUser user, RunIssue? issue);
 
 class ArenaServer {
   final IdTokenVerifier verifier;
   final ByokPolicy policy;
   final RunLauncher launch;
+
+  /// Opens the public issue that follows each run. Null: runs have none.
+  final RunIssues? issues;
   final RunRateLimiter limiter;
 
   /// The static site's origin — the only origin allowed to call this API.
@@ -59,6 +64,7 @@ class ArenaServer {
   ArenaServer({
     required this.verifier,
     required this.launch,
+    this.issues,
     required this.allowedOrigin,
     required this.boardsInSet,
     this.policy = const ByokPolicy(),
@@ -176,9 +182,12 @@ class ArenaServer {
       'startedAt': DateTime.now().toUtc().toIso8601String(),
       ...plan.describe(), // never contains a credential
     };
+    // Before anything is awaited, so that two requests cannot share a place.
     _active++;
+    final issue = await issues?.open(runId, plan);
+    if (issue != null) _runs[runId]!['issueUrl'] = issue.url;
     // Not awaited: the caller polls /api/runs/<id>.
-    unawaited(launch(runId, plan, user).then((_) {
+    unawaited(launch(runId, plan, user, issue).then((_) {
       _runs[runId]!['status'] = 'finished';
     }).catchError((Object _) {
       // The reason is deliberately not surfaced — it may quote a provider's
@@ -341,7 +350,7 @@ void requireIntactRecords(Directory out) {
 
 /// Plays a plan by running [runCommand] as a child process, then hands it over
 /// with [publishCommand]. `{out}`, `{runId}`, `{teams}`, `{versus}`, `{set}`,
-/// `{boards}` and `{maxCost}` in the command templates are substituted.
+/// `{boards}`, `{maxCost}` and `{origin}` in the command templates are substituted.
 ///
 /// Games of different runs play concurrently; PUBLISHES are serialized. The
 /// publish step downloads what is published, rebuilds the index and uploads
@@ -352,13 +361,14 @@ RunLauncher processLauncher({
   required String workDir,
   Duration runDeadline = const Duration(hours: 3),
   bool validateRecords = true,
+  Duration progressEvery = const Duration(minutes: 2),
 }) {
   List<String> fill(List<String> cmd, Map<String, String> v) => [
         for (final part in cmd)
           v.entries.fold(part, (s, e) => s.replaceAll('{${e.key}}', e.value))
       ];
   Future<void> publishing = Future.value();
-  return (runId, plan, user) async {
+  return (runId, plan, user, issue) async {
     final requestedAt = DateTime.now().toUtc().toIso8601String();
     final out = Directory('$workDir/$runId');
     final vars = {
@@ -369,7 +379,20 @@ RunLauncher processLauncher({
       'set': plan.evalSet,
       'boards': '${plan.boards}',
       'maxCost': '${plan.maxCost ?? ''}',
+      'origin': [RunOrigin.ownKeys, ?issue?.number].join(':'),
     };
+    // Only numbers are taken from the unscrubbed file: see run_notices.dart.
+    RunProgress? progress() => RunProgress.read('${out.path}/run.json');
+    // One at a time, and none left over to overwrite the final count.
+    var telling = Future<void>.value();
+    final ticker = issue == null
+        ? null
+        : Timer.periodic(progressEvery, (_) {
+            telling = telling.then((_) async {
+              final p = progress();
+              if (p != null) await issue.progress(p);
+            });
+          });
     try {
       final run = fill(runCommand, vars);
       // EXPLICIT environment, inheriting nothing: a stranger's run must never
@@ -405,6 +428,7 @@ RunLauncher processLauncher({
           'schema': kRequestSchema,
           'runId': runId,
           'requestedAt': requestedAt,
+          'issue': ?issue?.number,
           'requester': {'email': ?user.email, 'subject': user.subject},
           ...plan.describe(),
         }));
@@ -417,6 +441,14 @@ RunLauncher processLauncher({
       });
       publishing = turn.catchError((Object _) {}); // one failure must not block the queue
       await turn;
+      ticker?.cancel();
+      await telling;
+      await issue?.finished(progress());
+    } catch (_) {
+      ticker?.cancel();
+      await telling;
+      await issue?.failed();
+      rethrow;
     } finally {
       // The records of record are the published ones; nothing a provider may
       // have echoed should outlive the run on this disk.

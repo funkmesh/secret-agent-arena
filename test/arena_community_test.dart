@@ -116,7 +116,7 @@ void main() {
     for (final id in [_run, heldRun]) {
       put('$id/request.json', {
         'schema': kRequestSchema, 'requestedAt': '2026-12-22T0${id == _run ? 1 : 2}:00:00Z',
-        'requester': {'email': _email}, 'games': 2,
+        'requester': {'email': _email}, 'games': 2, 'issue': 77,
       });
     }
     put('$_run/games/a.json', good);
@@ -134,7 +134,11 @@ void main() {
     final copied = Directory('${tmp.path}/in').listSync(recursive: true).whereType<File>();
     expect(copied.map((f) => f.path.split('/').last), ['$_run-0001.json']);
     expect(File('${tmp.path}/pending/accepted.txt').readAsStringSync(), '$_run\n');
-    expect(File('${tmp.path}/pending/held.txt').readAsStringSync(), startsWith('$heldRun\t'));
+    expect(File('${tmp.path}/pending/held.txt').readAsStringSync(), '$heldRun\n');
+    // The held run has an issue of its own, so it is told there.
+    expect(File('${tmp.path}/pending/notices/list.tsv').readAsStringSync(), startsWith('77\t'));
+    expect(File('${tmp.path}/pending/notices/0.md').readAsStringSync(),
+        allOf(contains('BUGGED for BUG'), contains('release=$heldRun')));
     final state = jsonDecode(File('${tmp.path}/pending/$heldRun/state.json').readAsStringSync()) as Map;
     expect(state['state'], 'held');
   }, timeout: const Timeout(Duration(minutes: 2)));

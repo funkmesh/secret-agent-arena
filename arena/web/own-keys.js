@@ -72,6 +72,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
   const el = h('section', { hidden: true });
   const fields = new Map(); // provider id -> password input, kept across updates
   const status = h('p', { 'aria-live': 'polite' });
+  const link = h('p'); // to the run's GitHub issue, once it has one
   let config = null, plan = null, busy = false;
 
   const names = () => new Map(config.providers.map((p) => [p.id, p.name]));
@@ -116,6 +117,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     for (const input of fields.values()) input.value = '';
     status.className = '';
     status.textContent = 'Starting…';
+    link.replaceChildren();
     draw();
     try {
       const res = await fetch(`${server}/api/runs`, {
@@ -123,7 +125,11 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
       });
       const reply = await res.json();
       if (!res.ok) throw new Error(reply.error || `HTTP ${res.status}`);
-      status.textContent = `Run ${reply.runId} has started: ${reply.games} games. You can close this page; keep the run id to ask about it later.`;
+      const issue = /^https:\/\/github\.com\//.test(reply.issueUrl || '') && reply.issueUrl;
+      link.replaceChildren(...(issue ? [
+        h('a', { href: issue, target: '_blank', rel: 'noopener' }, 'Follow it on GitHub'),
+        '. Progress and results are posted there. Keep the link, or subscribe on that page to get emails.'] : []));
+      status.textContent = `Run ${reply.runId} has started: ${reply.games} games. You can close this page${issue ? '.' : '; keep the run id to ask about it later.'}`;
       follow(reply.runId);
     } catch (e) {
       status.className = 'failed';
@@ -137,22 +143,22 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     if (!config) return;
     const head = [h('h2', null, 'Run it now with your own keys'),
       h('p', { class: 'small' }, 'The arena plays the games on your API keys, and your providers bill you directly. The games are checked, then published here for everyone, marked as a community run.')];
-    if (!plan) return el.replaceChildren(...head, h('p', { class: 'muted' }, 'Pick a model first.'), status);
+    if (!plan) return el.replaceChildren(...head, h('p', { class: 'muted' }, 'Pick a model first.'), status, link);
     if (!signedIn || signedIn.expires < Date.now()) {
       return el.replaceChildren(...head,
         h('p', null, h('button', { class: 'plain', type: 'button', onclick: signIn }, 'Sign in with Google')),
-        h('p', { class: 'muted small' }, `Signing in limits each person to ${config.runsPerDay} runs a day. You will need to pick your models again afterwards.`), status);
+        h('p', { class: 'muted small' }, `Signing in limits each person to ${config.runsPerDay} runs a day. You will need to pick your models again afterwards.`), status, link);
     }
     const full = serverPlan(plan, config.referenceTeam);
     const total = SAA.runCost(full, measured, priceOf);
     const problem = total.games > config.maxGames
       ? `That is ${total.games} games; a run may have at most ${config.maxGames}. Pick fewer opponents or boards.` : null;
     const cap = SAA.costCap(total);
-    if (problem) return el.replaceChildren(...head, h('p', { class: 'failed' }, problem), status);
+    if (problem) return el.replaceChildren(...head, h('p', { class: 'failed' }, problem), status, link);
 
     if (!cap) {
       return el.replaceChildren(...head, h('p', { class: 'failed' },
-        `No price is known for ${total.unknown.join(', ')}, so the cost cannot be capped. Check the model id.`), status);
+        `No price is known for ${total.unknown.join(', ')}, so the cost cannot be capped. Check the model id.`), status, link);
     }
     const needed = providersOf(full), label = names();
     const agree = h('input', { type: 'checkbox' });
@@ -167,9 +173,9 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
         input.oninput = ready;
         return h('label', { class: 'grow' }, `${label.get(id) ?? id} API key`, input);
       })),
-      h('p', { class: 'muted small' }, 'Make a new key with a spending limit, and delete it when the run is done. Your keys go to the arena’s server over HTTPS, are held in memory while the games are played, and are not stored. Your email address is kept with the run, where only the maintainer can see it.'),
+      h('p', { class: 'muted small' }, 'Make a new key with a spending limit, and delete it when the run is done. Your keys go to the arena’s server over HTTPS, are held in memory while the games are played, and are not stored. Your email address is kept with the run, where only the maintainer can see it. A public GitHub issue follows the run; it does not name you.'),
       h('p', null, h('label', null, agree, ` I expect to pay ${cost} for ${total.games} games, capped at ${SAA.capText(cap)} at list price. Games under way when the cap is reached still finish.`)),
-      h('p', null, go), status);
+      h('p', null, go), status, link);
     ready();
   }
 

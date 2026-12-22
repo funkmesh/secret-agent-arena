@@ -82,7 +82,7 @@ Map<String, dynamic> buildAdminRuns({
       'state': held ? 'held' : 'waiting',
       if (held) 'why': states[e.key]!['why'],
       'startedAt': e.value['requestedAt'],
-      'origin': {'kind': 'own-keys'},
+      'origin': {'kind': 'own-keys', 'issue': ?e.value['issue']},
       'games': e.value['games'],
       'teams': e.value['teams'],
     });

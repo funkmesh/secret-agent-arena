@@ -77,6 +77,7 @@ jobs:
       id-token: write   # required to request the OIDC token for azure/login
       contents: read
       actions: read     # required to read another run's artifact
+      issues: write     # to post results on the issue that asked for a run
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -172,6 +173,20 @@ jobs:
           ARENA_RESTORE: ${{ inputs.restore }}
           ARENA_WITHDRAW_REASON: ${{ inputs.reason }}
         run: arena/deploy.sh "$RECORDS" "$NOTICE"
+
+      # Never fails the publish: what is live is live.
+      - name: Tell whoever asked for these runs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECORDS: ${{ steps.plan.outputs.records }}
+          WITHDRAW: ${{ inputs.withdraw }}
+          RESTORE: ${{ inputs.restore }}
+        run: |
+          set -euo pipefail
+          dart run eval/bin/run_notices.dart published --index build/arena/data/index.json \
+            --records "$RECORDS" --withdraw "$WITHDRAW" --restore "$RESTORE" --out "$RUNNER_TEMP/notices"
+          arena/notify.sh "$RUNNER_TEMP/notices"
 
       - name: Report what is live
         if: always()

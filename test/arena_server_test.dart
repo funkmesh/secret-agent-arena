@@ -44,7 +44,7 @@ void main() {
       googleClientId: clientId,
       boardsInSet: 10,
       maxConcurrentRuns: maxRuns,
-      launch: (id, plan, user) {
+      launch: (id, plan, user, issue) {
         askers.add(user);
         launched.add((id, plan));
         return finish.future;
@@ -256,7 +256,7 @@ void main() {
         ],
         publishCommand: ['bash', '-c', 'touch ${tmp.path}/published'],
       );
-      await expectLater(launch('r2', somePlan(), _asker), throwsStateError);
+      await expectLater(launch('r2', somePlan(), _asker, null), throwsStateError);
       expect(File('${tmp.path}/published').existsSync(), isFalse);
       expect(Directory('${tmp.path}/r2').existsSync(), isFalse);
     });
@@ -268,7 +268,7 @@ void main() {
         publishCommand: ['bash', '-c', 'cp {out}/request.json ${tmp.path}/seen.json'],
         validateRecords: false,
       );
-      await launch('r3', somePlan(), _asker);
+      await launch('r3', somePlan(), _asker, null);
       final text = File('${tmp.path}/seen.json').readAsStringSync();
       final request = jsonDecode(text) as Map;
       expect(request['requester'], {'email': 'someone@visitor.example', 'subject': '42'});
@@ -288,7 +288,7 @@ void main() {
         ],
         validateRecords: false,
       );
-      await Future.wait([for (var i = 0; i < 3; i++) launch('p$i', somePlan(), _asker)]);
+      await Future.wait([for (var i = 0; i < 3; i++) launch('p$i', somePlan(), _asker, null)]);
     });
 
     test('a run that outlives its deadline is killed and fails', () async {
@@ -299,7 +299,7 @@ void main() {
         runDeadline: const Duration(milliseconds: 200),
       );
       final sw = Stopwatch()..start();
-      await expectLater(launch('r3', somePlan(), _asker), throwsStateError);
+      await expectLater(launch('r3', somePlan(), _asker, null), throwsStateError);
       expect(sw.elapsed, lessThan(const Duration(seconds: 10)));
     });
 
@@ -322,7 +322,7 @@ void main() {
         publishCommand: ['bash', '-c', 'cp {out}/env.txt ${tmp.path}/seen.txt'],
         validateRecords: false,
       );
-      await launch('r1', plan, _asker);
+      await launch('r1', plan, _asker, null);
       final seen = File('${tmp.path}/seen.txt').readAsStringSync();
       // Nothing of the run is left on disk afterwards.
       expect(Directory('${tmp.path}/r1').existsSync(), isFalse);

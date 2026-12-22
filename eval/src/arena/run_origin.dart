@@ -4,7 +4,8 @@
 //
 // Records are PUBLIC. An origin may name a GitHub issue and its author, which
 // are public already. It never holds an email address or any other private
-// detail: for a run on a visitor's own keys it says only that.
+// detail: for a run on a visitor's own keys it says only that, and which
+// GitHub issue the server opened to follow it.
 
 class RunOrigin {
   /// Asked for in a GitHub issue; the maintainer ran it.
@@ -20,11 +21,17 @@ class RunOrigin {
   final String? by;
   const RunOrigin._(this.kind, {this.issue, this.by});
 
-  /// `own-keys`, or `request:<issue number>:<GitHub login>`.
+  /// `own-keys`, `own-keys:<issue number>`, or `request:<issue number>:<GitHub login>`.
   /// Throws [FormatException] for anything else.
   static RunOrigin parse(String text) {
     if (text == ownKeys) return const RunOrigin._(ownKeys);
     final parts = text.split(':');
+    if (parts.length == 2 && parts[0] == ownKeys) {
+      final issue = int.tryParse(parts[1]);
+      final wrong = problem({'kind': ownKeys, 'issue': issue});
+      if (wrong != null) throw FormatException(wrong);
+      return RunOrigin._(ownKeys, issue: issue);
+    }
     if (parts.length == 3 && parts[0] == request) {
       final json = {'kind': request, 'issue': int.tryParse(parts[1]), 'by': parts[2]};
       final wrong = problem(json);
@@ -32,7 +39,7 @@ class RunOrigin {
       return RunOrigin._(request, issue: json['issue'] as int, by: parts[2]);
     }
     throw FormatException(
-        'expected "$ownKeys" or "$request:<issue>:<GitHub login>", got "$text"');
+        'expected "$ownKeys[:<issue>]" or "$request:<issue>:<GitHub login>", got "$text"');
   }
 
   Map<String, dynamic> toJson() =>
@@ -43,7 +50,11 @@ class RunOrigin {
     if (origin is! Map) return 'origin must be an object';
     switch (origin['kind']) {
       case ownKeys:
-        return origin.length == 1 ? null : 'an own-keys origin holds nothing else';
+        if (origin.length == 1) return null;
+        final own = origin['issue'];
+        return origin.length == 2 && own is int && own > 0
+            ? null
+            : 'an own-keys origin holds nothing but an issue number';
       case request:
         final issue = origin['issue'], by = origin['by'];
         if (issue is! int || issue < 1) return 'a request origin needs an issue number';

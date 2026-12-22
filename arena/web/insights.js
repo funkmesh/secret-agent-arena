@@ -19,7 +19,6 @@
     guessing: 'Guessing',
     game: 'How games are won',
     teamwork: 'Same model vs a different partner',
-    thinking: 'What more thinking buys',
     boards: 'Boards',
     caution: 'How much to trust this',
   };
@@ -93,6 +92,38 @@
     ];
   };
 
+  // One model at two settings, as one table. Whether a gap is settled is a
+  // property of the two intervals, so it is said once above the table.
+  const thinkingSection = (effort) => {
+    const rows = (effort || []).filter((e) => e.higher && e.lower);
+    if (rows.length === 0) return null;
+    const settled = rows.filter((e) => e.settled).length;
+    const setting = (s) => [
+      h('td', { class: 'team' }, s.label),
+      h('td', { class: 'num', title: `95% interval ${Math.round(s.ciLow)} to ${Math.round(s.ciHigh)}` }, Math.round(s.elo)),
+      h('td', { class: 'num' }, s.games, s.games < 20 && h('span', { class: 'badge warn' }, 'early')),
+    ];
+    return [
+      h('h2', null, 'What more thinking buys'),
+      h('p', { class: 'muted small' },
+        'The same model at two settings, the higher-rated one first. “Output tokens” is how many times more the higher-rated setting writes per game, reasoning included. ',
+        'A gap is settled only when the two settings’ 95% intervals do not overlap: ',
+        h('strong', null, settled === 0 ? `none of these ${rows.length} are` : settled === rows.length ? `all ${rows.length} are` : `${settled} of these ${rows.length} are`),
+        settled < rows.length ? ', so more games could shrink or reverse the others.' : '.'),
+      h('div', { class: 'table-wrap' },
+        h('table', null,
+          h('thead', null, h('tr', null,
+            [['Higher-rated setting'], ['Elo', 1], ['Games', 1], ['Lower-rated setting'], ['Elo', 1], ['Games', 1],
+             ['Elo gap', 1], ['Output tokens', 1], ['Settled']].map(([t, n]) => h('th', { class: n ? 'num' : null }, t)))),
+          h('tbody', null, rows.map((e) => h('tr', null,
+            setting(e.higher),
+            setting(e.lower),
+            h('td', { class: 'num elo' }, signed(e.gap)),
+            h('td', { class: 'num' }, e.tokenRatio == null ? '—' : `${num(e.tokenRatio, 1)}×`),
+            h('td', null, e.settled ? 'yes' : h('span', { class: 'muted' }, 'no'))))))),
+    ];
+  };
+
   window.SAA.views.insights = () => {
     const o = window.SAA.index.overall;
     if (!o || o.ratedGames === 0) {
@@ -112,6 +143,8 @@
         h('h2', null, KINDS[kind]),
         h('div', { class: 'insights' }, list.map((f) => h('div', { class: 'card insight' }, f.text))),
       ]),
+
+      thinkingSection(o.effort),
 
       h('h2', null, 'By role'),
       h('p', { class: 'muted small' },

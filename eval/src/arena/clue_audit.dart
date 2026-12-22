@@ -15,7 +15,7 @@
 
 import 'dart:convert';
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 
 import 'clue_rule_v2.dart';
 import 'harness_v2.dart';

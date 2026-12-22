@@ -1,6 +1,6 @@
-# Codenames model eval
+# Secret Agent Arena model eval
 
-A headless tournament that pits Claude models against each other at Codenames to
+A headless tournament that pits Claude models against each other at the game to
 measure how model choice and reasoning effort affect play.
 
 It **reuses the app's real game core** — the same `GameEngine`, prompts
@@ -227,7 +227,7 @@ Dropping the schema also removes the `???` garbling that schema-constrained
 decoding causes with its Harmony tokens. This holds for low effort only:
 without a schema, medium returned an empty answer 29 of 30 times and high
 never terminated. Details are in
-[the smoke-test comment on PR 33](https://github.com/funkmesh/codenames-ai/pull/33#issuecomment-5753702519).
+the smoke-test comment on `funkmesh/codenames-ai#33` (the earlier, private repository).
 
 ## Next-gen local reasoners on an M4 Max: `setup-local-reasoners.sh`
 

@@ -1,6 +1,6 @@
-import 'package:codenames_ai/ai/ai_log.dart';
-import 'package:codenames_ai/ai/provider.dart';
-import 'package:codenames_ai/game/models.dart';
+import 'package:secret_agent_arena/ai/ai_log.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
+import 'package:secret_agent_arena/game/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -47,6 +47,6 @@ void main() {
   test('formatTranscript headers the document with a turn count', () {
     final t = formatTranscript([record(), record()]);
     expect(t, contains('turns: 2'));
-    expect(t, contains('Codenames AI — debug transcript'));
+    expect(t, contains('Secret Agent Arena — debug transcript'));
   });
 }

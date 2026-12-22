@@ -291,7 +291,7 @@ const List<EvalConfig> kDefaultConfigs = [
 ///
 /// That shared budget is the model's full 128K output ceiling, because `max`
 /// needs nearly all of it. Measured 2026-09-10 over 44 calls per side, one
-/// Codenames clue or guess costs:
+/// clue or guess costs:
 ///
 ///   effort=high  ->  2,216 output tokens/call   (24s)
 ///   effort=max   -> 23,186 output tokens/call  (257s)

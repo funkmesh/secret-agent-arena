@@ -30,7 +30,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:codenames_ai/ai/provider.dart';
+import 'package:secret_agent_arena/ai/provider.dart';
 
 import '../src/aggregate.dart';
 import '../src/boards.dart';
@@ -291,7 +291,7 @@ Future<void> main(List<String> args) async {
   }
 
   // Plan summary.
-  log('Codenames model eval');
+  log('Secret Agent Arena model eval');
   log('  started:       ${runStart.toUtc().toIso8601String()}');
   log('  configs:       ${configs.map((c) => c.id).join(', ')}');
   log('  boards:        ${boards.length}');
@@ -581,7 +581,7 @@ Map<String, String> _parseArgs(List<String> args) {
 
 void _printUsage() {
   stdout.writeln('''
-Run the Codenames model eval.
+Run the Secret Agent Arena model eval.
 
   ANTHROPIC_API_KEY=... dart run eval/bin/run_eval.dart [flags]
 

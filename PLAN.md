@@ -1,6 +1,6 @@
-# Codenames AI — Plan
+# The playable game — plan
 
-A Codenames-style word game where any of the four player roles can be a human or an
+A word-association spy game (rules after the board game *Codenames*) where any of the four player roles can be a human or an
 AI agent, with pluggable model providers (OpenAI, Anthropic, Google, and any
 OpenAI-compatible / local endpoint such as Ollama or LM Studio).
 

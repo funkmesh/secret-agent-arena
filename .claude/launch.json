@@ -2,13 +2,13 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "codenames-web",
+      "name": "game-web",
       "runtimeExecutable": "flutter",
       "runtimeArgs": ["run", "-d", "web-server", "--web-port", "8080", "--web-hostname", "127.0.0.1"],
       "port": 8080
     },
     {
-      "name": "codenames-static",
+      "name": "game-static",
       "runtimeExecutable": "bash",
       "runtimeArgs": ["-c", "cd build/web && exec python3 -m http.server 8090 --bind 127.0.0.1"],
       "port": 8090

@@ -103,7 +103,7 @@ class AiTurnRecord {
 /// Formats a whole transcript for export to a debug log file.
 String formatTranscript(List<AiTurnRecord> records, {String? title}) {
   final b = StringBuffer();
-  b.writeln('Codenames AI — debug transcript');
+  b.writeln('Secret Agent Arena — debug transcript');
   if (title != null) b.writeln(title);
   b.writeln('generated: ${DateTime.now().toIso8601String()}');
   b.writeln('turns: ${records.length}');

@@ -120,7 +120,15 @@ tr.clickable:hover td { background: var(--surface-2); }
   vertical-align: middle; white-space: nowrap;
 }
 .badge.warn { color: var(--warn); border-color: currentColor; }
-.ci { width: 170px; height: 18px; display: block; }
+.ci { width: 108px; height: 18px; display: block; }
+/* The leaderboard has the most columns, so its cells are tighter and its
+   headers are short forms that spell themselves out on hover. */
+.lb th, .lb td { padding: .45rem .45rem; }
+.lb th:first-child, .lb td:first-child { padding-left: .7rem; }
+.lb th:last-child, .lb td:last-child { padding-right: .7rem; }
+.lb td.team { min-width: 150px; }
+.lb .rank { width: auto; }
+abbr[title] { text-decoration: none; cursor: help; }
 .ci .range { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; opacity: .45; }
 .ci .dot { fill: var(--accent); }
 .ci .axis { stroke: var(--border); stroke-width: 1; }

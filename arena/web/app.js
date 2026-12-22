@@ -68,7 +68,7 @@ SAA.getJson = getJson;
 // ---------------------------------------------------------------- leaderboard
 
 function ciBar(team, lo, hi) {
-  const W = 170, H = 18, pad = 6;
+  const W = 108, H = 18, pad = 6;
   const x = (v) => pad + ((v - lo) / Math.max(1, hi - lo)) * (W - 2 * pad);
   const el = svg('svg', { class: 'ci', viewBox: `0 0 ${W} ${H}`, role: 'img' });
   // An SVG <title> must live in the SVG namespace or the tooltip never shows.
@@ -90,14 +90,37 @@ function untested(teamId) {
   return [t.spymaster, t.operative].some((fp) => SAA.index.configs?.[fp]?.verifiedProvider === false);
 }
 
+/**
+ * Leaderboard columns. `short` is the header as shown; `title` spells it out
+ * on hover, so a header can be as narrow as the values under it.
+ */
+const LB_COLUMNS = [
+  { key: 'rank', short: '#', title: 'Rank by Elo' },
+  { key: 'team', short: 'Team' },
+  { key: 'elo', short: 'Elo', num: true },
+  { key: 'ci', short: '95% interval', title: 'The range the Elo is 95% likely to lie in, on one scale for every team' },
+  { key: 'games', short: 'Games', num: true, title: 'Rated games' },
+  { key: 'wld', short: 'W–L–D', title: 'Wins, losses and draws' },
+  { key: 'win', short: 'Win', num: true, title: 'Share of rated games won' },
+  { key: 'assassin', short: 'Assn.', num: true, title: 'Assassin losses: games lost by revealing the assassin' },
+  { key: 'forfeit', short: 'Forf.', num: true, title: 'Forfeits: games lost by failing to make a legal move 3 turns running' },
+  { key: 'turns', short: 'Turns', num: true, title: 'Average turns per game' },
+  { key: 'tokens', short: 'Tok/game', num: true, title: 'Output tokens per game, in thousands, reasoning included. — means the provider did not report usage.' },
+  { key: 'cost', short: '$/game', num: true },
+  { key: 'boards', short: 'Boards', num: true, title: 'Boards of this set the team has played' },
+];
+
+/** 54652 -> "54.7k", 715 -> "0.7k". */
+const kilo = (n) => (n == null ? '—' : `${(n / 1000).toFixed(1)}k`);
+
 function leaderboardTable(board) {
   const teams = board.teams;
   const lo = Math.min(...teams.map((t) => t.ciLow)), hi = Math.max(...teams.map((t) => t.ciHigh));
-  const head = ['#', 'Team', 'Elo', '95% interval', 'Games', 'W–L–D', 'Win %', 'Assassin losses', 'Forfeits', 'Avg turns', 'Output tokens / game', '$ / game', 'Boards'];
-  const numeric = new Set([2, 4, 6, 7, 8, 9, 10, 11, 12]);
   return h('div', { class: 'table-wrap' },
-    h('table', null,
-      h('thead', null, h('tr', null, head.map((t, i) => h('th', { class: numeric.has(i) ? 'num' : null }, t)))),
+    h('table', { class: 'lb' },
+      h('thead', null, h('tr', null, LB_COLUMNS.map((c) =>
+        h('th', { class: c.num ? 'num' : null, title: c.key === 'cost' ? COST_TITLE : c.title },
+          c.title && c.short !== c.title ? h('abbr', { title: c.key === 'cost' ? COST_TITLE : c.title }, c.short) : c.short)))),
       h('tbody', null, teams.map((t, i) =>
         h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?team=${encodeURIComponent(t.team)}`) },
           h('td', { class: 'rank' }, i + 1),
@@ -114,7 +137,7 @@ function leaderboardTable(board) {
           h('td', { class: 'num' }, t.assassinLosses),
           h('td', { class: 'num' }, t.forfeitLosses),
           h('td', { class: 'num' }, t.avgTurns.toFixed(1)),
-          h('td', { class: 'num', title: 'Includes reasoning tokens. — means the provider did not report usage.' }, t.outputTokensPerGame == null ? '—' : t.outputTokensPerGame.toLocaleString()),
+          h('td', { class: 'num', title: t.outputTokensPerGame == null ? 'The provider did not report usage' : `${t.outputTokensPerGame.toLocaleString()} output tokens per game` }, kilo(t.outputTokensPerGame)),
           h('td', { class: 'num', title: COST_TITLE }, fmt.cost(t)),
           h('td', { class: 'num' }, `${t.boardsPlayed}/${board.boards}`))))));
 }
@@ -342,7 +365,8 @@ SAA.views.leaderboard = (params) => {
         leaderboardTable(board),
         h('p', { class: 'muted small' },
           `${board.games} rated games. Elo from a Bradley–Terry fit over every game in scope; 400 points ≈ 10:1 odds. `,
-          `Intervals are bootstrap 95%. Click a team to see its games.`),
+          `Intervals are bootstrap 95%. Click a team to see its games. `,
+          'Assn. is games lost by revealing the assassin, Forf. games lost by forfeit, Tok/game output tokens per game in thousands. Hover a header for more.'),
         insights.length > 0 && h('section', { class: 'set-insights', 'aria-labelledby': 'set-insights-h' },
           h('h2', { id: 'set-insights-h' }, 'Insights'),
           h('p', { class: 'muted small' }, `From the rated games on this set. `,

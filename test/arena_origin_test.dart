@@ -9,6 +9,10 @@ import '../eval/src/arena/withdrawn.dart';
 void main() {
   test('an origin is a request with its author, or a run on own keys', () {
     expect(RunOrigin.parse('own-keys').toJson(), {'kind': 'own-keys'});
+    expect(RunOrigin.parse('own-keys:91').toJson(), {'kind': 'own-keys', 'issue': 91});
+    expect(() => RunOrigin.parse('own-keys:x'), throwsFormatException);
+    expect(RunOrigin.problem({'kind': 'own-keys', 'issue': 0}), isNotNull);
+    expect(RunOrigin.problem({'kind': 'own-keys', 'issue': 1, 'by': 'a'}), isNotNull);
     expect(RunOrigin.parse('request:77:some-one').toJson(),
         {'kind': 'request', 'issue': 77, 'by': 'some-one'});
     for (final bad in ['', 'me', 'request:77', 'request:x:a', 'request:0:a',

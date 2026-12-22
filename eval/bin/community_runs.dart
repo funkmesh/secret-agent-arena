@@ -7,8 +7,8 @@
 //   community_runs.dart check DIR --out DIR2 --ids FILE [--release ID]
 //       DIR/<run id>/games holds each run's records. Copies the runs that may
 //       be published to DIR2/<run id>/games and names them in DIR/accepted.txt.
-//       Writes state.json for the others and names them, with the reason, in
-//       DIR/held.txt.
+//       Writes state.json for the others, names them in DIR/held.txt, and writes
+//       a message about each to DIR/notices for arena/notify.sh.
 //
 // CI logs are public: a requester's details are never printed.
 
@@ -16,6 +16,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../src/arena/community_runs.dart';
+import '../src/arena/run_notices.dart';
 
 void main(List<String> args) {
   if (args.length < 2 || !{'select', 'check'}.contains(args[0])) {
@@ -60,7 +61,7 @@ void main(List<String> args) {
   }
 
   final out = opt('out')!, ids = File(opt('ids')!).readAsLinesSync();
-  final accepted = <String>[], held = <String>[];
+  final accepted = <String>[], held = <String>[], notices = <Notice>[];
   for (final id in ids.where((s) => s.isNotEmpty)) {
     final games = Directory('$dir/$id/games');
     final files = games.existsSync()
@@ -74,8 +75,9 @@ void main(List<String> args) {
         records.add(null); // not valid, so the run is held
       }
     }
+    final request = read('$dir/$id/request.json');
     final why = holdReason(id, records,
-        gamesAsked: read('$dir/$id/request.json')?['games'], released: id == release);
+        gamesAsked: request?['games'], released: id == release);
     if (why == null) {
       Directory('$out/$id/games').createSync(recursive: true);
       for (var i = 0; i < files.length; i++) {
@@ -88,7 +90,12 @@ void main(List<String> args) {
       File('$dir/$id/state.json').writeAsStringSync(jsonEncode({
         'state': 'held', 'at': DateTime.now().toUtc().toIso8601String(), 'why': why,
       }));
-      held.add('$id\t$why');
+      held.add(id);
+      final issue = request?['issue'];
+      notices.add(Notice(
+          issue: issue is int ? issue : null,
+          title: 'Community run $id is held for review',
+          body: heldMessage(id, why)));
       stdout.writeln('$id: held, $why');
     }
   }
@@ -96,4 +103,5 @@ void main(List<String> args) {
       File('$dir/$name.txt').writeAsStringSync([for (final s in l) '$s\n'].join());
   lines('accepted', accepted);
   lines('held', held);
+  writeNotices('$dir/notices', notices);
 }

@@ -665,6 +665,26 @@ gh workflow run eval.yml --ref main -f request=<issue number> \
     -f arena="--set small-v2 --teams <models> --versus <opponents> --max-boards 10 --max-cost <cap>"
 ```
 
+### What the person who asked is told
+
+Everything is posted on one GitHub issue, so GitHub's own emails do the
+notifying. The wording is in `eval/src/arena/run_notices.dart`, and
+`arena/notify.sh` posts it. A message that cannot be posted never stops a run
+or a publish.
+
+| | Request in an issue | Own keys |
+|---|---|---|
+| Which issue | theirs | one the server opens; the page links to it |
+| Started | comment, with a link to the workflow run | the issue itself |
+| While it plays | on the workflow run's page | the issue's text is updated: games, cost, cap |
+| Finished, or failed | comment | comment |
+| Held for review | (you decide) | comment |
+| Published | comment with results and links; the issue is closed | the same |
+| Withdrawn, restored | comment, with your public reason | the same |
+
+An own-keys issue never names the visitor. They have to subscribe on it to get
+emails; without a GitHub account they can still read it.
+
 ### Runs on a visitor's own keys
 
 **Not switched on: the server has never been deployed.** The code is
@@ -685,7 +705,7 @@ leaves its games, and who asked for it, in a private container. Every two hours
 belongs to that run, is marked as a community game, was played under the current
 rules and has only hosted, ranked teams; at most 6 a day (repository variable
 `COMMUNITY_DAILY_LIMIT`), and the rest wait their turn. A run with a clue
-refused as a form or compound of a board word is held, and an issue says which
+refused as a form or compound of a board word is held, and its issue says which
 words. Publish it with
 `gh workflow run community-publish.yml --ref main -f release=<run id>`, or leave
 it. To take a published run back out, see "Taking a run back out".
@@ -707,9 +727,15 @@ To switch it on:
 4. **Server settings.** `ARENA_SITE_ORIGIN=https://secretagentarena.com`,
    `GOOGLE_CLIENT_ID`, `ARENA_STORAGE_ACCOUNT` and `PORT`. None of the arena's
    own provider keys belong on this machine.
-5. **Site.** Set the repository variable `ARENA_RUN_SERVER` to the server's
+5. **Run issues.** `ARENA_GITHUB_TOKEN`: a fine-grained token limited to this
+   repository, with *Issues: read and write* and nothing else. The issues are
+   opened in its owner's name. Create the label once:
+   `gh label create "community run"`. Without a token, or once it expires, runs
+   still play and publish but have no issue. If the server restarts during a
+   run, that run is lost and its issue stays at the last count: close it.
+6. **Site.** Set the repository variable `ARENA_RUN_SERVER` to the server's
    origin and dispatch `arena-publish.yml`.
-6. **Check** with a one-board run on a key that has a small spending limit.
+7. **Check** with a one-board run on a key that has a small spending limit.
 
 To switch it off, unset `GOOGLE_CLIENT_ID` on the server. The page stops
 offering it at once.

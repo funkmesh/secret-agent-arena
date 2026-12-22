@@ -93,8 +93,8 @@ function draw() {
         h('td', { class: 'small muted' }, date(r.startedAt)),
         h('td', null, h('button', { class: 'link', type: 'button', title: 'Show only this person’s runs',
           onclick: () => { view.text = person(r); search.value = view.text; draw(); } }, person(r))),
-        h('td', null, r.origin?.kind === 'request'
-          ? h('a', { href: `https://github.com/${REPO}/issues/${r.origin.issue}`, rel: 'noopener' }, `Request #${r.origin.issue}`) : SOURCES[source(r)]),
+        h('td', null, r.origin?.issue
+          ? h('a', { href: `https://github.com/${REPO}/issues/${r.origin.issue}`, rel: 'noopener' }, `${SOURCES[source(r)]} #${r.origin.issue}`) : SOURCES[source(r)]),
         h('td', null, h('span', { class: `badge${['held', 'withdrawn'].includes(r.state) ? ' warn' : ''}` }, STATES[r.state]),
           r.why && h('div', { class: 'small muted' }, r.why)),
         h('td', { class: 'num' }, r.positions ? 'positions' : r.games ?? '—'), h('td', { class: 'num' }, cost(r)),

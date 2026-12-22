@@ -5,6 +5,10 @@
 //   ARENA_SITE_ORIGIN      the static site's origin — the only allowed caller
 //   GOOGLE_CLIENT_ID       Google Sign-In client id; unset = runs switched off
 //   ARENA_STORAGE_ACCOUNT  where submit.sh leaves finished runs for review
+//   ARENA_GITHUB_TOKEN     opens and updates each run's public issue; needs write
+//                          access to this repository's issues ONLY. Unset: runs
+//                          have no issue
+//   ARENA_GITHUB_REPO      default funkmesh/secret-agent-arena
 //   ARENA_RUN_CMD          how to invoke arena_run   (default: dart run …)
 //   ARENA_WORK_DIR         scratch space for run output (default: system temp)
 
@@ -12,6 +16,7 @@ import 'dart:io';
 
 import '../src/arena/byok.dart';
 import '../src/arena/eval_sets.dart';
+import '../src/arena/run_notices.dart';
 import '../src/arena/server.dart';
 
 class _Disabled implements IdTokenVerifier {
@@ -30,6 +35,7 @@ Future<void> main() async {
     exit(2);
   }
   final clientId = env['GOOGLE_CLIENT_ID'];
+  final githubToken = env['ARENA_GITHUB_TOKEN'] ?? '';
   final runCmd = (env['ARENA_RUN_CMD'] ?? 'dart run eval/bin/arena_run.dart')
       .split(' ')
       .where((s) => s.isNotEmpty)
@@ -42,6 +48,11 @@ Future<void> main() async {
         ? _Disabled()
         : GoogleIdTokenVerifier(clientId),
     googleClientId: clientId,
+    issues: githubToken.isEmpty
+        ? null
+        : RunIssues(
+            repository: env['ARENA_GITHUB_REPO'] ?? 'funkmesh/secret-agent-arena',
+            token: githubToken),
     allowedOrigin: origin,
     boardsInSet: loadEvalSet(const ByokPolicy().allowedEvalSets.single).boards.length,
     launch: processLauncher(
@@ -49,7 +60,7 @@ Future<void> main() async {
       runCommand: [
         ...runCmd,
         '--set', '{set}', '--max-boards', '{boards}', '--teams', '{teams}',
-        '--versus', '{versus}', '--max-cost', '{maxCost}', '--origin', 'own-keys',
+        '--versus', '{versus}', '--max-cost', '{maxCost}', '--origin', '{origin}',
         '--concurrency', '4', '--run-id', '{runId}', '--out', '{out}',
       ],
       publishCommand: ['bash', 'arena/submit.sh', '{out}', '{runId}'],

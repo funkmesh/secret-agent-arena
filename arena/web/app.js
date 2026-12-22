@@ -553,10 +553,12 @@ SAA.communityBadge = () => h('span', { class: 'badge', title: COMMUNITY_TITLE },
 
 /** Who asked for a run: someone on GitHub, a visitor, or the maintainer. */
 function askedBy(origin) {
-  if (origin?.kind === 'own-keys') return SAA.communityBadge();
+  const issue = (label) => h('a', { href: `${REPO}/issues/${origin.issue}`, onclick: (e) => e.stopPropagation() }, label);
+  if (origin?.kind === 'own-keys') {
+    return origin.issue ? h('span', null, SAA.communityBadge(), ' ', issue(`issue #${origin.issue}`)) : SAA.communityBadge();
+  }
   if (origin?.kind === 'request') {
-    return h('span', null, `${origin.by}, `,
-      h('a', { href: `${REPO}/issues/${origin.issue}`, onclick: (e) => e.stopPropagation() }, `request #${origin.issue}`));
+    return h('span', null, `${origin.by}, `, issue(`request #${origin.issue}`));
   }
   return h('span', { class: 'muted' }, 'maintainer');
 }

@@ -265,6 +265,53 @@ function valueTable(board) {
         block('Least strength for the price', fit.ranked.slice(-n).reverse()))));
 }
 
+/** "$1,234" above a hundred dollars, "$12.30" below, "$0.004" for cents. */
+const money = (v) => (v == null ? '—'
+  : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US')
+  : v >= 0.1 ? '$' + v.toFixed(2) : '$' + v.toFixed(3));
+const millions = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k');
+SAA.money = money;
+
+/**
+ * What the games of this version have cost at list price, per model setting.
+ * Models the operator served locally are listed, marked as estimates, and
+ * kept out of the total: nothing was owed for them.
+ */
+function spendSection(spend) {
+  if (!spend || spend.configs.length === 0) return null;
+  const all = SAA.site.totals?.spend;
+  const floor = spend.unpricedEvents > 0;
+  return h('section', { 'aria-labelledby': 'spend-h' },
+    h('h2', { id: 'spend-h' }, 'What it has cost'),
+    h('p', null,
+      h('strong', null, (floor ? 'At least ' : '') + money(spend.total)),
+      ' at list price for all ' + spend.games.toLocaleString('en-US') + ' games of arena ' + SAA.index.title,
+      SAA.site.versions.length > 1 && all != null ? '; ' + money(all) + ' across every version.' : '.'),
+    h('div', { class: 'table-wrap' },
+      h('table', null,
+        h('thead', null, h('tr', null,
+          h('th', null, 'Model'),
+          h('th', { class: 'num' }, 'Games'),
+          h('th', { class: 'num', title: 'Input tokens, both roles' }, 'Tokens in'),
+          h('th', { class: 'num', title: 'Output tokens, reasoning included' }, 'Tokens out'),
+          h('th', { class: 'num' }, 'List cost'),
+          h('th', { class: 'num', title: 'Share of this version’s total' }, 'Share'))),
+        h('tbody', null, spend.configs.map((c) => h('tr', null,
+          h('td', { class: 'team' }, c.label,
+            c.estimated && h('span', { class: 'badge', title: 'Served by the arena operator, so nothing was paid per call. Priced as an estimate at a hosted endpoint’s rate and left out of the total.' }, 'local, estimate')),
+          h('td', { class: 'num' }, c.games),
+          h('td', { class: 'num' }, millions(c.inputTokens)),
+          h('td', { class: 'num' }, millions(c.outputTokens)),
+          h('td', { class: 'num' }, c.cost == null ? '—' : (c.unverifiedPrice || c.estimated ? '~' : '') + money(c.cost)),
+          h('td', { class: 'num' }, c.cost == null || c.estimated || !spend.total ? '—' : fmt.pct(c.cost / spend.total))))))),
+    h('p', { class: 'muted small' },
+      'Every game played is counted here, including voided and unrated ones, because each was paid for; “$ / game” on the leaderboard averages rated games only. ',
+      'This is list price as of ' + spend.pricesAsOf + ', not the bill: games sent on a discounted tier and cached input cost less. ',
+      spend.estimatedLocal > 0 && 'Models run locally would have cost about ' + money(spend.estimatedLocal) + ' more at hosted rates. ',
+      floor && spend.unpricedEvents.toLocaleString('en-US') + ' turns reported no token counts (mostly failed calls) and are not in the total. ',
+      '~ marks a price taken from a third-party page.'));
+}
+
 /** Elo against list-price cost per game (log scale), with the cost frontier. */
 function costChart(board) {
   const pts = board.teams.map((t, i) => ({ ...t, rank: i + 1 })).filter((t) => t.costPerGame > 0);
@@ -473,6 +520,7 @@ SAA.views.leaderboard = (params) => {
             'Each point is a team; hover a point for its full name, rank, rating and cost. Filled points are on the cost frontier: no other team is rated at least as high for less. ',
             'The grey line is the trend of Elo against log cost across these teams; the table ranks teams by how far above or below it they sit (Elo has no true zero, so Elo per dollar would mislead). * marks a provisional team. ',
             `Cost is both roles’ tokens at list prices as of ${idx.pricesAsOf}; ~ in the table marks a price taken from a third-party page; open models run locally are estimated at their OpenRouter price.`)),
+        spendSection(idx.spend),
         h('h2', null, 'Head to head'),
         headToHead(board),
       ];
@@ -543,16 +591,18 @@ SAA.views.runs = () => {
   return h('div', null,
     h('h1', null, 'Runs'),
     h('p', { class: 'muted' }, 'Each run is one batch of games. Boards are replayed across runs — models are not deterministic, so every replay is another rated game.'),
+    SAA.site.totals?.spend != null && h('p', { class: 'muted small' }, 'List cost is what a run’s hosted models cost at list price, both teams together. Arena ' + SAA.index.title + ': ' + money(SAA.index.spend?.total) + ' so far; every version: ' + money(SAA.site.totals.spend) + '.'),
     runs.length === 0 ? h('p', { class: 'muted' }, 'No runs yet.') :
     h('div', { class: 'table-wrap' },
       h('table', null,
-        h('thead', null, h('tr', null, ['Run', 'Started', 'Eval set', 'Games', 'Rated', 'Voided', 'Teams'].map((t) => h('th', null, t)))),
+        h('thead', null, h('tr', null, ['Run', 'Started', 'Eval set', 'Games', 'Rated', 'Voided', 'List cost', 'Teams'].map((t) => h('th', { class: ['Games', 'Rated', 'Voided', 'List cost'].includes(t) ? 'num' : null }, t)))),
         h('tbody', null, runs.map((r) =>
           h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?run=${encodeURIComponent(r.runId)}`) },
             h('td', { class: 'mono' }, r.runId, !r.inScope && h('span', { class: 'badge warn' }, 'other harness')),
             h('td', { class: 'muted small' }, fmt.date(r.startedAt)),
             h('td', null, r.evalSet),
             h('td', { class: 'num' }, r.games), h('td', { class: 'num' }, r.rated), h('td', { class: 'num' }, r.voided),
+            h('td', { class: 'num', title: r.costPartial ? 'At least this much: some turns reported no token counts' : 'Hosted models at list price' }, r.cost == null ? '—' : (r.costPartial ? '≥ ' : '') + money(r.cost)),
             h('td', { class: 'team' }, r.teams.map(SAA.teamLabel).join(' · '))))))));
 };
 

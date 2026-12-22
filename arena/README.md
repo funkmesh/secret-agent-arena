@@ -687,7 +687,7 @@ emails; without a GitHub account they can still read it.
 
 ### Runs on a visitor's own keys
 
-**Not switched on: the server has never been deployed.** The code is
+The code is
 `eval/bin/arena_server.dart` (rules in `eval/src/arena/byok.dart`) and
 `arena/web/own-keys.js`. While no server is named the page does not mention it.
 
@@ -714,31 +714,42 @@ These runs are not added to the clue ledger as they publish. Before changing the
 clue-word table, catch up from the newest weekly backup:
 `dart run eval/bin/clue_audit.dart ledger <unpacked backup>/data`.
 
+Every team needs a key: one for each provider in the run, opponents and the
+reference team included. The page names what each key pays for, and the server
+asks each provider whether its key is valid (`key_check.dart`) before anything
+is played.
+
+**Where it runs.** Azure Container Apps, one small instance that is always on
+(app `arena-runs`, about $10 a month) with its image in a private registry
+($5). `arena/host.sh` creates and updates all of it; `arena/server/Dockerfile`
+is the image. Its identity can pull that image and write to the
+`community-pending` container, and has no access to the published results. None
+of the arena's own provider keys are on it.
+
+Runs live in the instance's memory. An update or a restart loses the ones in
+progress, and their issues stay at the last count: close those by hand.
+`arena/host.sh` refuses to update while a run is in progress.
+
 To switch it on:
 
-1. **Private container.** Create `community-pending` in the storage account.
-2. **Host.** One always-on instance (runs live in its memory, and a restart
-   loses them) with Flutter 3.44.3, the `az` CLI and a checkout of this
-   repository, behind HTTPS. Do not log request bodies at the proxy: they hold
-   keys. Its managed identity gets *Storage Blob Data Contributor* on that one
-   container and nothing else. Run `az login --identity` at start.
-3. **Google client id.** An OAuth client of type *Web application* with
-   `https://secretagentarena.com/` as an authorised redirect URI.
-4. **Server settings.** `ARENA_SITE_ORIGIN=https://secretagentarena.com`,
-   `GOOGLE_CLIENT_ID`, `ARENA_STORAGE_ACCOUNT` and `PORT`. None of the arena's
-   own provider keys belong on this machine.
-5. **Run issues.** `ARENA_GITHUB_TOKEN`: a fine-grained token limited to this
-   repository, with *Issues: read and write* and nothing else. The issues are
-   opened in its owner's name. Create the label once:
-   `gh label create "community run"`. Without a token, or once it expires, runs
-   still play and publish but have no issue. If the server restarts during a
-   run, that run is lost and its issue stays at the last count: close it.
-6. **Site.** Set the repository variable `ARENA_RUN_SERVER` to the server's
-   origin and dispatch `arena-publish.yml`.
-7. **Check** with a one-board run on a key that has a small spending limit.
+1. **Server.** `arena/host.sh`. It prints the address.
+2. **Google sign-in.** In Google Cloud, make an OAuth client of type *Web
+   application* with `https://secretagentarena.com/` as an authorised redirect
+   URI, and publish its consent screen (it asks only for an email address). Then
+   `GOOGLE_CLIENT_ID=<id> arena/host.sh`. A client id is public.
+3. **Run issues.** A fine-grained GitHub token limited to this repository, with
+   *Issues: read and write* and nothing else, given as `ARENA_GITHUB_TOKEN` to
+   `arena/host.sh`. The issues are opened in its owner's name. Create the label
+   once: `gh label create "community run"`. Without a token, or once it expires,
+   runs still play and publish but have no issue.
+4. **Site.** Set the repository variable `ARENA_RUN_SERVER` to the server's
+   address and dispatch `arena-publish.yml`.
+5. **Check** with a one-board run on keys that have a small spending limit.
 
-To switch it off, unset `GOOGLE_CLIENT_ID` on the server. The page stops
-offering it at once.
+To switch it off at once, remove the client id:
+`az containerapp update -n arena-runs -g secret-agent-arena-rg --remove-env-vars GOOGLE_CLIENT_ID`.
+To stop paying for it: `az containerapp delete -n arena-runs -g secret-agent-arena-rg`
+and `az acr delete -n saarenaregistry -g secret-agent-arena-rg`.
 
 ## Publishing
 

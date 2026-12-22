@@ -1,0 +1,10 @@
+# Only what the image needs, so that nothing else on this machine is sent.
+*
+!lib/ai
+!lib/game
+!eval/src
+!eval/bin/arena_server.dart
+!eval/bin/arena_run.dart
+!eval/sets
+!arena/submit.sh
+!arena/server

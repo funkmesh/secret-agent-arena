@@ -161,6 +161,8 @@ th.num button.sort .arrow { margin-left: 0; margin-right: .15em; float: left; }
 .h2h td, .h2h th { text-align: center; padding: .4rem .5rem; }
 .h2h th.rowhead { text-align: left; white-space: normal; min-width: 140px; }
 .h2h .self { color: var(--muted); }
+.h2h-rest { width: fit-content; min-width: 0; left: 0; transform: none; max-width: 100%; }
+.h2h-rest td, .h2h-rest th { padding: .35rem .7rem; }
 
 .filters { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
 select, button.plain {

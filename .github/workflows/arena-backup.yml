@@ -16,6 +16,7 @@ name: Back up Secret Agent Arena
 #
 # To restore: download a release asset, untar it, and run
 #   dart run eval/bin/arena_site.dart --records <untarred dir> --out build/arena
+# adding `--withdrawn <untarred dir>/data/withdrawn.json` when that file exists
 # (see arena/README.md, "Backups").
 
 on:
@@ -52,7 +53,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/records/data"
           cp -R "$RUNNER_TEMP/snapshot/data/traces" "$RUNNER_TEMP/snapshot/data/positions" "$RUNNER_TEMP/records/data/"
-          dart run eval/bin/arena_site.dart --records "$RUNNER_TEMP/records" --out "$RUNNER_TEMP/rebuilt"
+          WITHDRAWN=()
+          if [ -f "$RUNNER_TEMP/snapshot/data/withdrawn.json" ]; then
+            WITHDRAWN=(--withdrawn "$RUNNER_TEMP/snapshot/data/withdrawn.json")
+          fi
+          dart run eval/bin/arena_site.dart --records "$RUNNER_TEMP/records" --out "$RUNNER_TEMP/rebuilt" "${WITHDRAWN[@]}"
           python3 -I - "$RUNNER_TEMP/snapshot/data/index.json" "$RUNNER_TEMP/rebuilt/data/index.json" <<'EOF'
           import json, sys
           # Set by the rebuild itself, or by deploy.sh flags, not by the records.

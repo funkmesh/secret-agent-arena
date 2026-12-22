@@ -53,7 +53,8 @@ other tags (e.g. `backup-site-data-2026-12-15`) are never pruned.
 
 To restore, download an asset, untar it, rebuild with
 `dart run eval/bin/arena_site.dart --records <dir> --out build/arena`, and
-upload `data/traces` (and `data/positions`) back to `$web` before publishing.
+upload `data/traces` (and `data/positions`, and `data/withdrawn.json` if there
+is one) back to `$web` before publishing.
 
 The domain is registered through Azure (auto-renewing, WHOIS privacy on) and
 its DNS is an Azure DNS zone in the same resource group. Azure App Service
@@ -673,6 +674,40 @@ gh workflow run arena-publish.yml --ref main -f run_id=<eval run id>
 Dispatching `arena-publish` with no `run_id` rebuilds the site from the records
 already published and changes no games — the safe way to test the pipeline, or
 to re-render the site after a builder change.
+
+### How runs are stored and added up
+
+- **One file per game.** A game record (`data/traces/<game id>.json` in the
+  storage account's `$web` container) holds the whole game: teams, settings,
+  board, every prompt and answer, tokens, result, the id of its run, and who
+  asked for it (`origin`). These files are the database. There is no other.
+- **A run is a label.** It is every game carrying the same `runId`. Nothing is
+  stored per run.
+- **Everything else is recomputed on every publish.** `arena_site` reads all
+  the records and rebuilds the leaderboards, insights, costs and lists into
+  `data/index.json`. All rated games of a version count equally, whichever run
+  they came from: the ratings are refitted from scratch, not adjusted. So
+  taking a run out gives exactly the leaderboard there would have been
+  without it.
+
+### Who asked for a run
+
+A record with no `origin` is the maintainer's. For a run that someone asked for
+in an issue, dispatch the eval with `-f request=<issue number>`; the workflow
+looks up the author. Runs on a visitor's own keys are marked `own-keys` and
+shown as "community run". Records are public, so no email address goes in one.
+
+### Taking a run back out
+
+```
+gh workflow run arena-publish.yml --ref main \
+    -f withdraw=<run id>[,<run id>] -f reason="Why (public)"
+```
+
+The runs leave every leaderboard, list and insight, and are named under
+"Withdrawn runs" on the Runs page with the reason. Nothing is deleted: the
+records stay in storage and in the backups, and `-f restore=<run id>` puts them
+back exactly as they were. A run id that matches nothing stops the publish.
 
 **From a laptop.** `arena/deploy.sh` still works unchanged; it defaults to
 `ARENA_AUTH_MODE=key`, which an interactive `az login` can always use.

@@ -85,6 +85,12 @@ on:
         description: "Position bank mode: arguments for position_bank run (blank = off)"
         default: ""
         type: string
+      request:
+        # Stamped into every game record as the run's origin, with the issue's
+        # author, so the site can say who asked for the run.
+        description: "Arena mode: number of the GitHub issue that asked for this run (blank = maintainer's own)"
+        default: ""
+        type: string
       publish:
         # Only meaningful with `arena` set. The games are already paid for by
         # the time this matters, so publishing is a separate, explicit choice:
@@ -109,6 +115,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      issues: read   # who opened the issue named by `request`
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -212,6 +219,8 @@ jobs:
           # Passed through the environment and word-split below; never
           # interpolated into the script, so the input cannot inject shell.
           ARENA_ARGS: ${{ inputs.arena }}
+          REQUEST_ISSUE: ${{ inputs.request }}
+          GH_TOKEN: ${{ github.token }}
           SCREEN_ARGS: ${{ inputs.screen }}
           POSITIONS_ARGS: ${{ inputs.positions }}
         run: |
@@ -264,6 +273,13 @@ jobs:
               *--time-limit*) ;;
               *) ARENA_ARGS="$ARENA_ARGS --time-limit 240" ;;
             esac
+            if [ -n "$REQUEST_ISSUE" ]; then
+              case "$REQUEST_ISSUE" in
+                *[!0-9]*) echo "::error::request must be an issue number"; exit 2 ;;
+              esac
+              asker=$(gh api "repos/$GITHUB_REPOSITORY/issues/$REQUEST_ISSUE" --jq .user.login)
+              ARENA_ARGS="$ARENA_ARGS --origin request:$REQUEST_ISSUE:$asker"
+            fi
             status=0
             dart run eval/bin/arena_run.dart $ARENA_ARGS --out eval/results/arena || status=$?
             if [ -f eval/results/arena/leaderboard.md ]; then

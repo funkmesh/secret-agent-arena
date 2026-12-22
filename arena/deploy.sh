@@ -29,8 +29,15 @@
 # ($web/data/traces, and $web/data/positions for position-bank runs) are the
 # arena's database of record: they are downloaded first and rebuilt together
 # with the new ones, so any machine — or CI — can publish a run without holding
-# every earlier game. Nothing is ever deleted; to retire a game, delete its
-# blobs by hand.
+# every earlier game. Nothing is ever deleted.
+#
+# To take runs back out of the results, withdraw them; to undo that, restore
+# them (see eval/src/arena/withdrawn.dart). Both work with no new records:
+#
+#   ARENA_WITHDRAW=<run id>[,<run id>] ARENA_WITHDRAW_REASON="..." \
+#   ARENA_RESTORE=<run id>[,<run id>]  arena/deploy.sh EMPTY_DIR
+#
+# The list, with the reasons, is public: $web/data/withdrawn.json.
 set -euo pipefail
 
 # Ambient storage credentials OUTRANK --account-name in the az CLI: with
@@ -103,6 +110,21 @@ if [ "$FETCHED_RUNS" -ne "$POSITION_RUNS" ]; then
 fi
 echo "Already published: $POSITION_RUNS position-bank run(s)"
 
+# Withdrawn runs. Fail-closed too: building without the list would quietly put
+# every withdrawn run back on the leaderboard.
+WITHDRAWN="$EXISTING/data/withdrawn.json"
+HAS_WITHDRAWN=$(az storage blob list --account-name "$ACCOUNT" --auth-mode "$AUTH_MODE" \
+  --container-name '$web' --prefix 'data/withdrawn.json' --num-results '*' \
+  --query 'length(@)' --output tsv) \
+  || { echo "deploy: could not look for the withdrawn-runs list — aborting, nothing changed." >&2; exit 1; }
+if [ "$HAS_WITHDRAWN" -gt 0 ]; then
+  az storage blob download-batch \
+    --account-name "$ACCOUNT" --auth-mode "$AUTH_MODE" \
+    --source '$web' --destination "$EXISTING" --pattern 'data/withdrawn.json' \
+    --output none && [ -f "$WITHDRAWN" ] \
+    || { echo "deploy: downloading the withdrawn-runs list failed — aborting, nothing changed." >&2; exit 1; }
+fi
+
 WEB_ENDPOINT=$(az storage account show -n "$ACCOUNT" \
   --query primaryEndpoints.web -o tsv 2>/dev/null) \
   || WEB_ENDPOINT="https://${ACCOUNT}.z13.web.core.windows.net/"
@@ -120,6 +142,10 @@ fi
 SITE_ARGS=(--records "$EXISTING,$RECORDS" --out "$OUT")
 [ -n "$NOTICE" ] && SITE_ARGS+=(--notice "$NOTICE")
 [ -n "$TRACE_BASE" ] && SITE_ARGS+=(--trace-base "$TRACE_BASE")
+[ -f "$WITHDRAWN" ] && SITE_ARGS+=(--withdrawn "$WITHDRAWN")
+[ -n "${ARENA_WITHDRAW:-}" ] && SITE_ARGS+=(--withdraw "$ARENA_WITHDRAW")
+[ -n "${ARENA_RESTORE:-}" ] && SITE_ARGS+=(--restore "$ARENA_RESTORE")
+[ -n "${ARENA_WITHDRAW_REASON:-}" ] && SITE_ARGS+=(--reason "$ARENA_WITHDRAW_REASON")
 
 # arena_site de-duplicates by game id, so re-publishing a run is harmless.
 dart run eval/bin/arena_site.dart "${SITE_ARGS[@]}"

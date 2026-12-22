@@ -548,6 +548,20 @@ function outcomeText(g) {
   return h('span', { class: `pill ${g.winner}` }, `${g.winner} wins`, h('span', { class: 'muted' }, ` · ${g.endKind}`));
 }
 
+const COMMUNITY_TITLE = 'A visitor started this run and paid for it with their own API keys. The arena played the games.';
+SAA.communityBadge = () => h('span', { class: 'badge', title: COMMUNITY_TITLE }, 'community run');
+
+/** Who asked for a run: someone on GitHub, a visitor, or the maintainer. */
+function askedBy(origin) {
+  if (origin?.kind === 'own-keys') return SAA.communityBadge();
+  if (origin?.kind === 'request') {
+    return h('span', null, `${origin.by}, `,
+      h('a', { href: `${REPO}/issues/${origin.issue}`, onclick: (e) => e.stopPropagation() }, `request #${origin.issue}`));
+  }
+  return h('span', { class: 'muted' }, 'maintainer');
+}
+SAA.askedBy = askedBy;
+
 SAA.views.games = (params) => {
   const idx = SAA.index;
   const team = params.get('team') || '', run = params.get('run') || '';
@@ -576,7 +590,8 @@ SAA.views.games = (params) => {
             h('td', { class: 'mono' }, g.boardId, g.replay > 0 && h('span', { class: 'badge' }, `replay ${g.replay}`),
               g.otherHarness && h('span', { class: 'badge warn', title: 'Played under a different harness; not rated here' }, 'other harness'),
               g.unranked && h('span', { class: 'badge warn', title: 'Involves a test bot or a local endpoint with no declared build; listed but never rated' }, 'unranked'),
-              g.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted')),
+              g.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted'),
+              g.community && SAA.communityBadge()),
             h('td', { class: 'wrap' }, h('span', { class: 'pill red' }, SAA.teamLabel(g.red)), g.startingTeam === 'red' && h('span', { class: 'badge' }, 'moved first')),
             h('td', { class: 'wrap' }, h('span', { class: 'pill blue' }, SAA.teamLabel(g.blue)), g.startingTeam === 'blue' && h('span', { class: 'badge' }, 'moved first')),
             h('td', null, outcomeText(g)),
@@ -589,6 +604,7 @@ SAA.outcomeText = outcomeText;
 
 SAA.views.runs = () => {
   const runs = SAA.index.runs;
+  const withdrawn = (SAA.site.withdrawn || []).filter((w) => w.version === SAA.index.id);
   return h('div', null,
     h('h1', null, 'Runs'),
     h('p', { class: 'muted' }, 'Each run is one batch of games. Boards are replayed across runs — models are not deterministic, so every replay is another rated game.'),
@@ -596,15 +612,22 @@ SAA.views.runs = () => {
     runs.length === 0 ? h('p', { class: 'muted' }, 'No runs yet.') :
     h('div', { class: 'table-wrap' },
       h('table', null,
-        h('thead', null, h('tr', null, ['Run', 'Started', 'Eval set', 'Games', 'Rated', 'Voided', 'List cost', 'Teams'].map((t) => h('th', { class: ['Games', 'Rated', 'Voided', 'List cost'].includes(t) ? 'num' : null }, t)))),
+        h('thead', null, h('tr', null, ['Run', 'Started', 'Asked for by', 'Eval set', 'Games', 'Rated', 'Voided', 'List cost', 'Teams'].map((t) => h('th', { class: ['Games', 'Rated', 'Voided', 'List cost'].includes(t) ? 'num' : null }, t)))),
         h('tbody', null, runs.map((r) =>
           h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?run=${encodeURIComponent(r.runId)}`) },
             h('td', { class: 'mono' }, r.runId, !r.inScope && h('span', { class: 'badge warn' }, 'other harness')),
             h('td', { class: 'muted small' }, fmt.date(r.startedAt)),
+            h('td', null, askedBy(r.origin)),
             h('td', null, r.evalSet),
             h('td', { class: 'num' }, r.games), h('td', { class: 'num' }, r.rated), h('td', { class: 'num' }, r.voided),
             h('td', { class: 'num', title: r.costPartial ? 'At least this much: some turns reported no token counts' : 'Hosted models at list price' }, r.cost == null ? '—' : (r.costPartial ? '≥ ' : '') + money(r.cost)),
-            h('td', { class: 'team' }, r.teams.map(SAA.teamLabel).join(' · '))))))));
+            h('td', { class: 'team' }, r.teams.map(SAA.teamLabel).join(' · '))))))),
+    withdrawn.length > 0 && h('div', null,
+      h('h2', null, 'Withdrawn runs'),
+      h('p', { class: 'muted' }, 'Taken out of the results by the maintainer. None of their games count anywhere on this site.'),
+      h('ul', null, withdrawn.map((w) => h('li', null,
+        h('span', { class: 'mono' }, w.runId), ` · ${w.gameIds.length} game(s) · `, askedBy(w.origin),
+        ` · withdrawn ${fmt.date(w.at)}${w.reason ? `: ${w.reason}` : ''}`)))));
 };
 
 // ---------------------------------------------------------------------- about

@@ -331,6 +331,12 @@ void main() {
           containsAll(['https://fake-swa.example/admin/runs.json', 'https://fake-swa.example/Admin/runs.json']));
     }, timeout: const Timeout(Duration(minutes: 4)));
 
+    test('somebody without the role is told so, on a page that exists', () {
+      final config = jsonDecode(File('arena/web/staticwebapp.config.json').readAsStringSync()) as Map;
+      final page = ((config['responseOverrides'] as Map)['403'] as Map)['rewrite'] as String;
+      expect(File('arena/web$page').readAsStringSync(), contains('no access'));
+    });
+
     test('is taken down when a stranger can read it', () {
       final r = deploy(swa: 'fake-swa', leak: 'Admin/runs.json');
       expect(r.exitCode, 1);

@@ -813,7 +813,8 @@ It holds the email addresses of people who ran games on their own keys, so:
 - every deploy then asks for the list as a stranger would, and removes the page
   and fails if it can be read.
 
-Give yourself the role once. This prints a link; open it within a day and sign
+Signing in is not enough: without the role the page answers "this account has no
+access" (`arena/web/no-access.html`). Give yourself the role once. This prints a link; open it within a day and sign
 in with GitHub:
 
 ```

@@ -285,3 +285,20 @@ pre {
 .swap { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .8rem 0; }
 .swap-game { flex: 1 1 180px; display: flex; flex-direction: column; gap: .3rem; padding: .75rem; }
 .swap-arrow { text-align: center; font-size: 1.5rem; line-height: 1; color: var(--accent); }
+
+/* Request a run */
+.request input[type=text] {
+  font: inherit; width: 100%; padding: .35rem .6rem; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+}
+.req-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin-bottom: .6rem; }
+.req-row label { display: grid; gap: .2rem; font-size: .85rem; color: var(--muted); }
+.req-row .grow { flex: 1 1 260px; }
+.req-opponents { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: .3rem 1rem; }
+.req-total { font-size: 1.15rem; margin-top: 0; }
+.request pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+a.button {
+  display: inline-block; padding: .5rem 1rem; border-radius: 8px;
+  background: var(--accent); color: #fff; text-decoration: none;
+}
+@media (prefers-color-scheme: dark) { a.button { color: #10131c; } }

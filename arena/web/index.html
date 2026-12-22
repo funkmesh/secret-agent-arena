@@ -17,7 +17,7 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <!-- Traces contain raw model output. Nothing here may run as script. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+        content="default-src 'self'; connect-src 'self' https://openrouter.ai; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -32,6 +32,7 @@
       <a href="#/insights" data-nav="insights" data-path="/insights">Insights</a>
       <a href="#/games" data-nav="games" data-path="/games">Games</a>
       <a href="#/runs" data-nav="runs" data-path="/runs">Runs</a>
+      <a href="#/request" data-nav="request" data-path="/request">Request a run</a>
       <a href="#/about" data-nav="about" data-path="/about">How it works</a>
     </nav>
   </header>
@@ -46,5 +47,6 @@
   <script src="/app.js" defer></script>
   <script src="/game.js" defer></script>
   <script src="/insights.js" defer></script>
+  <script src="/request.js" defer></script>
 </body>
 </html>

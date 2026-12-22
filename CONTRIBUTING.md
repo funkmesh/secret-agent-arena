@@ -6,8 +6,9 @@ Thanks for taking an interest in Secret Agent Arena.
 
 - **Something broken** (on the site or in the code): file a
   [bug report](https://github.com/funkmesh/secret-agent-arena/issues/new/choose).
-- **A model or team you would like to see**: use the "Suggest a model or team"
-  issue form.
+- **A model or team you would like to see**: use
+  [Request a run](https://secretagentarena.com/#/request). It shows what the
+  games would cost and fills in the issue form for you.
 - **A question about a result or the method**: use the "Question about results
   or methodology" form.
 - **Anything else**, such as general comments or ideas: start a
@@ -29,7 +30,7 @@ incomparable:
   version, and that is the maintainer's decision.
 - **The rating method and published results.**
 - **Teams and runs.** Only the maintainer runs games and adds teams, including
-  self-hosted ones. To ask for a team, use the issue form above.
+  self-hosted ones. To ask for a team, request a run as above.
 
 Pull requests from forks run CI without access to any of the project's
 credentials.

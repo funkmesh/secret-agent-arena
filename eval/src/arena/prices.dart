@@ -95,3 +95,17 @@ ModelPrice? priceFor(String? provider, String? model) {
   }
   return _registryPrices['$provider|$model'];
 }
+
+/// Every hosted model with a known price, as `(provider, model, price)`.
+/// Local models are left out: nobody can be billed for one.
+List<(String, String, ModelPrice)> listedPrices() {
+  final anthropic = {
+    for (final c in [...kDefaultConfigs, ...kCurrentGenConfigs]) c.model,
+  };
+  return [
+    for (final m in anthropic) ('anthropic', m, priceFor('anthropic', m)!),
+    for (final e in _registryPrices.entries)
+      (e.key.split('|').first, e.key.split('|').last, e.value),
+    for (final e in _openRouterPrices.entries) ('openrouter', e.key, e.value),
+  ];
+}

@@ -630,6 +630,26 @@ gh workflow run eval.yml --ref main \
 # 10 boards x 2 orientations = 20 games, so auto plays it at flex.
 ```
 
+## Requests for runs
+
+The site's **Request a run** page (`arena/web/request.js`) lets anyone pick
+models, opponents and boards, shows the expected cost, and opens a filled-in
+`team-request.yml` issue. Nothing runs until the maintainer dispatches it.
+
+- **What it offers** comes from the index's `catalog`
+  (`eval/src/arena/run_catalog.dart`): the verified providers and every price in
+  `prices.dart`. The page adds OpenRouter's public model list, fetched when the
+  page is opened, for models the table lacks. The arena's own price wins.
+- **What a side costs per game.** A team that has played: its own average. A
+  model that has played at another effort: its own tokens, doubled for each
+  effort step up (v2 pairs ran 1.3x to 2.9x from medium to high). A new model:
+  the median of its provider's teams, or of all teams if the provider has fewer
+  than two, with the range they span. An unknown price is never guessed.
+- **It is list price** at the standard tier. A run of 20 games or more plays at
+  flex, so OpenAI and Gemini sides usually bill less.
+- The estimate in an issue is text its author can edit. Check it before
+  dispatching.
+
 ## Publishing
 
 A run reaches the public site in one of two ways.

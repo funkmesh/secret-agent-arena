@@ -17,6 +17,7 @@ import '../eval/src/arena/versions.dart';
 Object? _js(String body) {
   final script = '''
     const SAA = globalThis.SAA = { views: {}, h() {}, money: (v) => '\$' + v };
+    new Function('SAA', require('fs').readFileSync('arena/web/picker.js', 'utf8'))(SAA);
     const src = require('fs').readFileSync('arena/web/request.js', 'utf8');
     new Function('SAA', src)(SAA);
     new Function('SAA', require('fs').readFileSync('arena/web/own-keys.js', 'utf8'))(SAA);
@@ -139,6 +140,32 @@ void main() {
     expect(got, [
       'openrouter:anthropic/claude-opus-5.6@high 4/20',
       'anthropic:claude-opus-5-6@high 4/20',
+    ]);
+  }, skip: hasNode ? false : 'node is not installed');
+
+  test('the model list searches every provider, newest first, each model once', () {
+    final got = _js(r'''
+      const list = [
+        { provider: 'openai', model: 'gpt-6.2-sol', created: 5 },
+        { provider: 'openrouter', model: 'openai/gpt-6.2-sol', created: 5, direct: true },
+        { provider: 'openrouter', model: 'moonshotai/kimi-k3.1-pro', created: 9 },
+        { provider: 'openai', model: 'gpt-old' },
+      ];
+      const ids = (q) => SAA.searchModels(list, q).map((m) => m.model);
+      return [ids(), ids({ text: 'sol GPT' }), ids({ provider: 'openrouter' }), ids({ text: 'nothing' })];
+    ''');
+    expect(got, [
+      ['moonshotai/kimi-k3.1-pro', 'gpt-6.2-sol', 'gpt-old'],
+      ['gpt-6.2-sol'],
+      ['moonshotai/kimi-k3.1-pro', 'openai/gpt-6.2-sol'],
+      [],
+    ]);
+  }, skip: hasNode ? false : 'node is not installed');
+
+  test('an unlisted id counts only when its provider is clear', () {
+    expect(_js('''return [SAA.typedModel('gpt-9', ''), SAA.typedModel('gpt-9', 'openai'),
+      SAA.typedModel('x/y', ''), SAA.typedModel('a, b', 'openai')];'''), [
+      null, {'provider': 'openai', 'model': 'gpt-9'}, {'provider': 'openrouter', 'model': 'x/y'}, null,
     ]);
   }, skip: hasNode ? false : 'node is not installed');
 

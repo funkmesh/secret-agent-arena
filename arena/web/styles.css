@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light dark; /* scrollbars and form controls follow the theme too */
   --bg: #f7f7f5;
   --surface: #ffffff;
   --surface-2: #f0f0ec;

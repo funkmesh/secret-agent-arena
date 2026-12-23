@@ -298,6 +298,8 @@ pre {
 .req-row label { display: grid; gap: .2rem; font-size: .85rem; color: var(--muted); }
 .req-row .grow { flex: 1 1 260px; }
 .req-says { margin: -.3rem 0 .6rem; min-height: 1.3em; }
+.req-row[hidden] { display: none; }
+.req-split { display: block; margin: -.2rem 0 .7rem; }
 .req-against details { margin: .3rem 0 .8rem; }
 .picker { position: relative; }
 .request .picker input {

@@ -54,10 +54,13 @@ function serverPlan(plan, reference) {
 /** Every key a run needs: provider id -> the teams it pays for. */
 function keysFor(plan) {
   const keys = new Map();
-  for (const t of [...plan.models, ...plan.opponents]) keys.set(t.provider, [...(keys.get(t.provider) || []), t]);
+  for (const t of [...plan.models, ...plan.opponents]) {
+    // A mixed team can need two keys; one whose models share a provider, one.
+    for (const id of new Set(SAA.rolesOf(t).map((m) => m.provider))) keys.set(id, [...(keys.get(id) || []), t]);
+  }
   return keys;
 }
-const teamName = (t) => t.label || [t.model, t.effort].filter(Boolean).join(' · ');
+const teamName = (t) => t.label || [...new Set(SAA.rolesOf(t))].map((m) => [m.model, m.effort].filter(Boolean).join(' · ')).join(' + ');
 
 Object.assign(SAA, { acceptSignIn, signInUrl, serverPlan, keysFor });
 

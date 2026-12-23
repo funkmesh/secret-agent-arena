@@ -25,11 +25,14 @@ Map<String, dynamic> buildSpend(
   final partialRuns = <String>{};
   var unpricedEvents = 0;
   final prices = <String, ModelPrice?>{};
+  // Config id -> what each role cost, and in how many games it was played.
+  final clueCost = <String, double>{}, guessCost = <String, double>{};
+  final clueGames = <String, int>{}, guessGames = <String, int>{};
 
   for (final r in records) {
     final own = (r['configs'] as Map?) ?? const {};
     final run = (r['runId'] as String?) ?? '';
-    final seen = <String>{};
+    final seen = <String>{}, seenRoles = <String>{};
     for (final e in (r['events'] as List? ?? const [])) {
       final id = (e as Map)['configId'];
       if (id is! String) continue;
@@ -72,6 +75,10 @@ Map<String, dynamic> buildSpend(
       }
       final dollars = price.cost(input, output);
       row['cost'] = (row['cost'] as double) + dollars;
+      final clues = e['role'] == 'spymaster';
+      final costs = clues ? clueCost : guessCost, games = clues ? clueGames : guessGames;
+      costs[id] = (costs[id] ?? 0) + dollars;
+      if (seenRoles.add('${e['role']} $id')) games[id] = (games[id] ?? 0) + 1;
       // A run's cost is what was owed for it, so local models stay out.
       if (run.isNotEmpty && row['estimated'] != true) {
         byRun[run] = (byRun[run] ?? 0) + dollars;
@@ -89,6 +96,13 @@ Map<String, dynamic> buildSpend(
       hosted += cost;
     }
     row['cost'] = _round(cost);
+    // How much of one side of a game is clue-giving, for pricing a team whose
+    // two roles are different models. Per game played in each role, so games
+    // in a mixed team do not tilt it.
+    final id = row['config'] as String;
+    final clue = (clueCost[id] ?? 0) / (clueGames[id] ?? 1);
+    final guess = (guessCost[id] ?? 0) / (guessGames[id] ?? 1);
+    if (clue > 0 && guess > 0) row['clueShare'] = _round(clue / (clue + guess));
   }
   final rows = byConfig.values.toList()
     ..sort((a, b) => ((b['cost'] as num?) ?? -1).compareTo((a['cost'] as num?) ?? -1));

@@ -128,6 +128,44 @@ void main() {
     });
   }, skip: hasNode ? false : 'node is not installed');
 
+  group('mixed teams', () {
+    const mixed = '''
+      const a = { ...measured[0], clueShare: 0.4 }, c = { ...measured[2], clueShare: 0.7 };
+      const known = [a, measured[1], c], team = SAA.teamOf(a, c);
+    ''';
+
+    test('are named as arena_run reads them, and one model twice is one model', () {
+      final got = _js('''$_measured $mixed
+        return [SAA.specOf(team), SAA.specOf(SAA.teamOf(a, { ...a })), SAA.specOf(SAA.teamOf(c, a))];''') as List;
+      expect(got, ['openai:a@medium+google:c@high', 'openai:a@medium', 'google:c@high+openai:a@medium']);
+      final team = parseTeam(got[0] as String, registryConfig);
+      expect([team.homogeneous, team.spymaster.model, team.operative.model], [false, 'a', 'c']);
+    });
+
+    test('cost each model for the role it plays', () {
+      // 0.4 of a's 0.50 for the clues, and 0.3 of c's 0.90 for the guesses.
+      final s = _js('$_measured $mixed return SAA.teamCost(team, known, () => price);') as Map;
+      expect(s['basis'], 'mixed');
+      expect(s['clues'], closeTo(0.2, 1e-9));
+      expect(s['guesses'], closeTo(0.27, 1e-9));
+      expect(s['cost'], closeTo(0.47, 1e-9));
+    });
+
+    test('that have played cost what they have cost', () {
+      final s = _js('''$_measured $mixed
+        return SAA.teamCost(team, [...known, { ...team, costPerGame: 0.33 }], () => price);''') as Map;
+      expect([s['cost'], s['basis']], [0.33, 'measured']);
+    });
+
+    test('have no price when either model has none', () {
+      final t = _js('''$_measured $mixed
+        const half = SAA.teamOf(a, { provider: 'openai', model: 'new', effort: 'low' });
+        const t = SAA.runCost({ models: [half], opponents: [a], boards: 1 }, known, () => null);
+        return [t.unknown, SAA.costCap(t)];''');
+      expect(t, [['openai:a@medium+openai:new@low'], null]);
+    });
+  }, skip: hasNode ? false : 'node is not installed');
+
   test('OpenRouter\'s list becomes catalog entries, without what cannot play', () {
     final got = _js(r'''
       const m = (id, more = {}) => ({ id, pricing: { prompt: '0.000004', completion: '0.00002' },
@@ -190,6 +228,18 @@ void main() {
       ''');
       expect(got, [
         ['openai', ['x', 'y']], ['openrouter', ['a/b']], ['anthropic', ['claude-haiku-5-5']],
+      ]);
+    });
+
+    test('a mixed team needs a key for each provider, and only one if they share it', () {
+      final got = _js('''
+        const m = (provider, model) => ({ provider, model, effort: 'high' });
+        const plan = { models: [SAA.teamOf(m('openai', 'x'), m('google', 'y')), SAA.teamOf(m('openai', 'x'), m('openai', 'z'))], opponents: [] };
+        return [...SAA.keysFor(plan)].map(([id, teams]) => [id, teams.map(SAA.specOf)]);
+      ''');
+      expect(got, [
+        ['openai', ['openai:x@high+google:y@high', 'openai:x@high+openai:z@high']],
+        ['google', ['openai:x@high+google:y@high']],
       ]);
     });
 

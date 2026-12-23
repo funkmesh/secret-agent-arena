@@ -14,7 +14,7 @@ body:
     id: models
     attributes:
       label: Models
-      description: One per line, with where each is served and its reasoning effort.
+      description: One team per line, with where each model is served and its reasoning effort. For a team of two models, put the one giving clues first, then +, then the one guessing.
       placeholder: openrouter:example/example-model-2@high
     validations:
       required: true

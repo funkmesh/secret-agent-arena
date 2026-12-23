@@ -84,6 +84,14 @@ fi
 az containerapp update -n $APP -g "$G" --image "$IMAGE" --set-env-vars "${SETTINGS[@]}" \
   --revision-suffix "r$(date +%s)" --output none
 
+# The old version answers until the new one is ready to take over.
+for _ in $(seq 1 60); do
+  READY=$(q containerapp show -n $APP -g "$G" \
+    --query "properties.latestReadyRevisionName == properties.latestRevisionName")
+  [ "$READY" != true ] || break
+  sleep 5
+done
+[ "$READY" = true ] || { echo "host: the new version did not start; the old one is still serving." >&2; exit 1; }
 URL=$(q containerapp show -n $APP -g "$G" --query properties.configuration.ingress.fqdn)
 for _ in $(seq 1 30); do
   if CONFIG=$(curl -sf --max-time 10 "https://$URL/api/config"); then break; fi

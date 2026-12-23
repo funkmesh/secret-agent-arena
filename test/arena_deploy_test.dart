@@ -297,21 +297,21 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 6)));
 
   group('the admin page', () {
-    const email = 'someone@visitor.example';
+    const login = 'some-visitor';
     void put(String path, Object json) => File('$store.community/$path')
       ..createSync(recursive: true)
       ..writeAsStringSync(jsonEncode(json));
     setUp(() {
       put('cabc/request.json', {
         'schema': 'saa.request.v1', 'runId': 'cabc', 'requestedAt': '2026-12-22T10:00:00.000Z',
-        'requester': {'email': email, 'subject': '1'}, 'games': 20, 'maxCost': 15, 'teams': ['X', 'Y'],
+        'requester': {'login': login, 'subject': 'github:1'}, 'games': 20, 'maxCost': 15, 'teams': ['X', 'Y'],
       });
       put('cabc/state.json', {'state': 'held', 'at': '2026-12-22T12:00:00.000Z', 'why': 'a refused clue'});
     });
     bool mentions(String dir) => Directory(dir)
         .listSync(recursive: true)
         .whereType<File>()
-        .any((f) => latin1.decode(f.readAsBytesSync()).contains(email));
+        .any((f) => latin1.decode(f.readAsBytesSync()).contains(login));
 
     test('goes only to the protected app: not to storage, not to the log', () {
       final r = deploy(swa: 'fake-swa');
@@ -319,13 +319,13 @@ void main() {
       final admin = readJson('${tmp.path}/swa/admin/runs.json');
       final rows = {for (final x in (admin['runs'] as List).cast<Map>()) x['runId']: x};
       expect(rows.keys, containsAll(['cabc', 'run-old-game', 'run-new-game', 'old-run', 'new-run']));
-      expect((rows['cabc']!['requester'] as Map)['email'], email);
+      expect((rows['cabc']!['requester'] as Map)['login'], login);
       expect(rows['cabc']!['state'], 'held');
       expect(rows['run-old-game']!['state'], 'published');
 
       expect(mentions('$store.uploaded'), isFalse);
       expect(Directory('$store.uploaded/admin').existsSync(), isFalse);
-      expect('${r.stdout}${r.stderr}', isNot(contains(email)));
+      expect('${r.stdout}${r.stderr}', isNot(contains(login)));
       // And it was tried from outside.
       expect(File('${tmp.path}/swa.asked').readAsLinesSync(),
           containsAll(['https://fake-swa.example/admin/runs.json', 'https://fake-swa.example/Admin/runs.json']));

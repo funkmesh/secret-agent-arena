@@ -6,7 +6,8 @@
 #   arena/host.sh            build this checkout and deploy it
 #
 # Optional, from the environment; left as they are when unset:
-#   GOOGLE_CLIENT_ID         switches runs on
+#   GITHUB_CLIENT_ID         the OAuth app visitors sign in with, and its
+#   GITHUB_CLIENT_SECRET     secret: together they switch runs on
 #   ARENA_GITHUB_TOKEN       lets the server open an issue for each run
 #
 # UPDATING STOPS RUNS IN PROGRESS. The script refuses while there are any.
@@ -62,7 +63,7 @@ echo "Server"
 az containerapp env show -n $ENVIRONMENT -g "$G" --output none 2>/dev/null \
   || az containerapp env create -n $ENVIRONMENT -g "$G" -l $WHERE --logs-destination none --output none
 SETTINGS=("ARENA_SITE_ORIGIN=$SITE" "ARENA_STORAGE_ACCOUNT=$ACCOUNT" "AZURE_CLIENT_ID=$CLIENT")
-[ -z "${GOOGLE_CLIENT_ID:-}" ] || SETTINGS+=("GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID")
+[ -z "${GITHUB_CLIENT_ID:-}" ] || SETTINGS+=("GITHUB_CLIENT_ID=$GITHUB_CLIENT_ID")
 if [ -z "$URL" ]; then
   # Exactly one copy, always on: runs live in its memory.
   az containerapp create -n $APP -g "$G" --environment $ENVIRONMENT --image "$IMAGE" \
@@ -70,6 +71,10 @@ if [ -z "$URL" ]; then
     --ingress external --target-port 8080 --transport http \
     --min-replicas 1 --max-replicas 1 --cpu 0.5 --memory 1Gi \
     --env-vars "${SETTINGS[@]}" --output none
+fi
+if [ -n "${GITHUB_CLIENT_SECRET:-}" ]; then
+  az containerapp secret set -n $APP -g "$G" --secrets "sign-in-secret=$GITHUB_CLIENT_SECRET" --output none
+  SETTINGS+=("GITHUB_CLIENT_SECRET=secretref:sign-in-secret")
 fi
 if [ -n "${ARENA_GITHUB_TOKEN:-}" ]; then
   az containerapp secret set -n $APP -g "$G" --secrets "github-token=$ARENA_GITHUB_TOKEN" --output none

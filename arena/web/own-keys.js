@@ -7,39 +7,35 @@
 // the run. They are never stored, logged or put in a URL, and the fields are
 // emptied as soon as the request is sent.
 //
-// SIGN-IN is a redirect to Google and back, not Google's button script: a page
-// that takes API keys runs no script but its own. The token stays in memory,
-// so a reload signs the visitor out.
+// SIGN-IN is a redirect to GitHub and back: a page that takes API keys runs no
+// script but its own. The server turns GitHub's one-time code into a session,
+// which stays in memory, so a reload signs the visitor out.
 'use strict';
 
 (() => {
 const { h } = SAA;
 const POLL_MS = 15000;
-let signedIn = null; // {token, expires}
-
-/** A Google ID token's claims, or null. The SERVER verifies the token. */
-function claims(token) {
-  try {
-    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-  } catch {
-    return null;
-  }
-}
+let signedIn = null; // {session, login, expires}
+let reply = null; // {code, verifier}, back from GitHub and not yet used
 
 /**
- * Accepts Google's reply only if this browser asked for it: `state` and
- * `nonce` must be the ones kept in this tab. Returns {token, expires} or null.
+ * Accepts GitHub's reply only if this tab asked for it: `state` must be the
+ * one kept here. Returns {code, verifier} or null.
  */
-function acceptSignIn(reply, kept) {
-  const token = reply?.get('id_token'), c = token && claims(token);
-  if (!c || !kept?.state || reply.get('state') !== kept.state || c.nonce !== kept.nonce) return null;
-  return { token, expires: c.exp * 1000 };
+function acceptSignIn(answer, kept) {
+  const code = answer?.get('code');
+  if (!code || !kept?.state || answer.get('state') !== kept.state) return null;
+  return { code, verifier: kept.verifier };
 }
 
-function signInUrl(clientId, origin, kept) {
-  return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
-    client_id: clientId, redirect_uri: `${origin}/`, response_type: 'id_token',
-    scope: 'openid email', state: kept.state, nonce: kept.nonce, prompt: 'select_account',
+const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** No `scope`: the public profile and nothing else. */
+async function signInUrl(clientId, origin, kept) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(kept.verifier));
+  return `https://github.com/login/oauth/authorize?${new URLSearchParams({
+    client_id: clientId, redirect_uri: `${origin}/`, state: kept.state,
+    code_challenge: base64url(new Uint8Array(hash)), code_challenge_method: 'S256',
   })}`;
 }
 
@@ -70,7 +66,7 @@ function takeReply() {
   let kept = null;
   try { kept = JSON.parse(sessionStorage.getItem(KEPT)); } catch { /* no reply will match */ }
   sessionStorage.removeItem(KEPT);
-  signedIn = acceptSignIn(SAA.signInReply, kept);
+  reply = acceptSignIn(SAA.signInReply, kept);
   SAA.signInReply = null;
 }
 
@@ -92,11 +88,36 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     return fields.get(id);
   };
 
-  function signIn() {
-    const random = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    const kept = { state: random(), nonce: random() };
+  async function signIn() {
+    const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const kept = { state: random(), verifier: random() };
     sessionStorage.setItem(KEPT, JSON.stringify(kept));
-    location.assign(signInUrl(config.googleClientId, location.origin, kept));
+    location.assign(await signInUrl(config.githubClientId, location.origin, kept));
+  }
+
+  const post = async (path, body) => {
+    const res = await fetch(`${server}${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', body,
+    });
+    const answer = await res.json();
+    if (res.status === 401) signedIn = null;
+    if (!res.ok) throw new Error(answer.error || `HTTP ${res.status}`);
+    return answer;
+  };
+
+  /** Back from GitHub: the code works once. */
+  async function finishSignIn() {
+    const body = JSON.stringify(reply);
+    reply = null;
+    status.textContent = 'Signing you in…';
+    try {
+      signedIn = await post('/api/session', body);
+      status.textContent = '';
+    } catch (e) {
+      status.className = 'failed';
+      status.textContent = `You are not signed in: ${e.message}`;
+    }
+    draw();
   }
 
   async function follow(runId) {
@@ -119,7 +140,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
   async function start(full, needed, cap) {
     busy = true;
     const body = JSON.stringify({
-      idToken: signedIn.token, evalSet, boards: full.boards, maxCost: cap,
+      session: signedIn.session, evalSet, boards: full.boards, maxCost: cap,
       teams: full.models.map(SAA.specOf), opponents: full.opponents.map(SAA.specOf),
       credentials: Object.fromEntries(needed.map((id) => [id, field(id).value.trim()])),
     });
@@ -129,17 +150,13 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     link.replaceChildren();
     draw();
     try {
-      const res = await fetch(`${server}/api/runs`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', body,
-      });
-      const reply = await res.json();
-      if (!res.ok) throw new Error(reply.error || `HTTP ${res.status}`);
-      const issue = /^https:\/\/github\.com\//.test(reply.issueUrl || '') && reply.issueUrl;
+      const run = await post('/api/runs', body);
+      const issue = /^https:\/\/github\.com\//.test(run.issueUrl || '') && run.issueUrl;
       link.replaceChildren(...(issue ? [
         h('a', { href: issue, target: '_blank', rel: 'noopener' }, 'Follow it on GitHub'),
-        '. Progress and results are posted there. Keep the link, or subscribe on that page to get emails.'] : []));
-      status.textContent = `Run ${reply.runId} has started: ${reply.games} games. You can close this page${issue ? '.' : '; keep the run id to ask about it later.'}`;
-      follow(reply.runId);
+        '. Progress and results are posted there, and GitHub notifies you.'] : []));
+      status.textContent = `Run ${run.runId} has started: ${run.games} games. You can close this page${issue ? '.' : '; keep the run id to ask about it later.'}`;
+      follow(run.runId);
     } catch (e) {
       status.className = 'failed';
       status.textContent = `The run did not start: ${e.message}`;
@@ -159,8 +176,8 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
       return el.replaceChildren(...head,
         h('p', null, 'You will need an API key from ', h('strong', null, [...keys.keys()].map((id) => label.get(id) ?? id).join(', ')),
           keys.size > 1 ? ': one for every provider in the run, opponents included. To need fewer, change the opponents above.' : '.'),
-        h('p', null, h('button', { class: 'plain', type: 'button', onclick: signIn }, 'Sign in with Google')),
-        h('p', { class: 'muted small' }, `Signing in limits each person to ${config.runsPerDay} runs a day. Your choices above are kept.`), status, link);
+        h('p', null, h('button', { class: 'plain', type: 'button', onclick: signIn }, 'Sign in with GitHub')),
+        h('p', { class: 'muted small' }, `It shares only your public profile, and is how each person is kept to ${config.runsPerDay} runs a day. Your choices above are kept.`), status, link);
     }
     const total = SAA.runCost(full, measured, priceOf);
     const problem = total.games > config.maxGames
@@ -186,7 +203,9 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
         return h('label', { class: 'grow' }, `${label.get(id) ?? id} API key`, input,
           h('span', { class: 'small' }, `Pays for ${keys.get(id).map(teamName).join(', ')}`));
       })),
-      h('p', { class: 'muted small' }, 'Every key is checked with its provider before anything is played. Make a new key with a spending limit, and delete it when the run is done. Your keys go to the arena’s server over HTTPS, are held in memory while the games are played, and are not stored. Your email address is kept with the run, where only the maintainer can see it. A public GitHub issue follows the run; it does not name you.'),
+      h('p', { class: 'muted small' }, 'Every key is checked with its provider before anything is played. Make a new key with a spending limit, and delete it when the run is done. Your keys go to the arena’s server over HTTPS, are held in memory while the games are played, and are not stored. ' + (config.runIssues
+        ? `A public GitHub issue follows the run and names you, @${signedIn.login}, so that GitHub can notify you.`
+        : `Your GitHub username, @${signedIn.login}, is kept with the run, where only the maintainer can see it.`)),
       h('p', null, h('label', null, agree, ` I expect to pay ${cost} for ${total.games} games, capped at ${SAA.capText(cap)} at list price. Games under way when the cap is reached still finish.`)),
       h('p', null, go), status, link);
     ready();
@@ -194,7 +213,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
 
   fetch(`${server}/api/config`, { credentials: 'omit' })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-    .then((c) => { if (c.enabled) { config = c; el.hidden = false; draw(); } })
+    .then((c) => { if (c.enabled) { config = c; el.hidden = false; draw(); if (reply) finishSignIn(); } })
     .catch(() => {}); // no server, no offer: the GitHub route is still there
 
   return { el, update(next) { plan = next; draw(); } };

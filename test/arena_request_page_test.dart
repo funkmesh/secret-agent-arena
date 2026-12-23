@@ -210,14 +210,12 @@ void main() {
   group('own keys', () {
     test('a sign-in reply counts only if this tab asked for it', () {
       final got = _js(r'''
-        const token = (nonce) => 'h.' + Buffer.from(JSON.stringify({ nonce, exp: 2 })).toString('base64url') + '.s';
-        const reply = (state, nonce) => new URLSearchParams({ state, id_token: token(nonce) });
-        const kept = { state: 's1', nonce: 'n1' };
-        return [SAA.acceptSignIn(reply('s1', 'n1'), kept)?.expires, SAA.acceptSignIn(reply('other', 'n1'), kept),
-          SAA.acceptSignIn(reply('s1', 'other'), kept), SAA.acceptSignIn(reply('s1', 'n1'), null),
+        const reply = (state) => new URLSearchParams({ state, code: 'c' });
+        const kept = { state: 's1', verifier: 'v1' };
+        return [SAA.acceptSignIn(reply('s1'), kept), SAA.acceptSignIn(reply('other'), kept), SAA.acceptSignIn(reply('s1'), null),
           SAA.acceptSignIn(new URLSearchParams({ error: 'access_denied', state: 's1' }), kept)];
       ''');
-      expect(got, [2000, null, null, null, null]);
+      expect(got, [{'code': 'c', 'verifier': 'v1'}, null, null, null]);
     });
 
     test('there is a key for every team, opponents and reference included', () {

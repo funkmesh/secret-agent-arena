@@ -194,7 +194,7 @@ az storage blob upload-batch \
 echo "Published: $WEB_ENDPOINT"
 
 # The public face of the arena is an Azure Static Web App, because Azure
-# Storage serves a custom domain over plain HTTP only and Google sign-in needs
+# Storage serves a custom domain over plain HTTP only and sign-in needs
 # HTTPS. It is deployed LAST, after storage holds every trace, because its
 # pages load traces from storage: deploying it first could list a game whose
 # trace is not there yet. A Static Web App deployment replaces the whole app,

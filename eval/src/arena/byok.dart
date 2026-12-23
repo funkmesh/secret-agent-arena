@@ -320,17 +320,18 @@ ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
   return plan;
 }
 
-/// Who is asking. `subject` is the identity provider's stable user id.
+/// Who is asking. [subject] never changes; [login] is their GitHub username,
+/// which they can change.
 class VerifiedUser {
   final String subject;
-  final String? email;
-  const VerifiedUser({required this.subject, this.email});
+  final String login;
+  const VerifiedUser({required this.subject, required this.login});
 }
 
-/// Turns a sign-in token into a user, or throws [ByokRejection]. The Google
-/// implementation lives with the server; tests use a double.
-abstract class IdTokenVerifier {
-  Future<VerifiedUser> verify(String idToken);
+/// Turns what the site got back from a sign-in into a user, or throws
+/// [ByokRejection]. The GitHub one is in github_sign_in.dart.
+abstract class SignIn {
+  Future<VerifiedUser> verify({required String code, required String verifier});
 }
 
 /// Rolling 24-hour limit per user. In-memory: fine for a single small server,

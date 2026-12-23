@@ -12,7 +12,7 @@ The game engine, agents and runner it measures live in `lib/` and `eval/`.
 
 **https://secretagentarena.com** — an Azure Static Web App (Free tier), which
 is what gives the domain a certificate: Azure Storage serves a custom domain
-over plain HTTP only, and Google sign-in needs HTTPS.
+over plain HTTP only, and sign-in needs HTTPS.
 
 The storage account behind it stays the **database of record**: `arena/deploy.sh`
 downloads every published record from `$web/data/traces`, rebuilds the site from
@@ -687,8 +687,8 @@ or a publish.
 | Published | comment with results and links; the issue is closed | the same |
 | Withdrawn, restored | comment, with your public reason | the same |
 
-An own-keys issue never names the visitor. They have to subscribe on it to get
-emails; without a GitHub account they can still read it.
+An own-keys issue mentions the visitor by their GitHub username, which subscribes
+them to it. The page says so before they start.
 
 ### Runs on a visitor's own keys
 
@@ -696,7 +696,8 @@ The code is
 `eval/bin/arena_server.dart` (rules in `eval/src/arena/byok.dart`) and
 `arena/web/own-keys.js`. While no server is named the page does not mention it.
 
-A visitor signs in with Google, pastes a key for each provider in the run,
+A visitor signs in with GitHub (public profile only,
+`github_sign_in.dart`), pastes a key for each provider in the run,
 confirms the expected cost and starts it. The server plays the games on those
 keys only, and every run includes Haiku 5.5 at medium as a common opponent.
 Limits: 60 games a run, 3 runs a person a day, 2 runs at a time.
@@ -738,10 +739,9 @@ progress, and their issues stay at the last count: close those by hand.
 To switch it on:
 
 1. **Server.** `arena/host.sh`. It prints the address.
-2. **Google sign-in.** In Google Cloud, make an OAuth client of type *Web
-   application* with `https://secretagentarena.com/` as an authorised redirect
-   URI, and publish its consent screen (it asks only for an email address). Then
-   `GOOGLE_CLIENT_ID=<id> arena/host.sh`. A client id is public.
+2. **Sign-in.** On GitHub, make an OAuth app with the callback URL
+   `https://secretagentarena.com/`, and give its client id and a client secret
+   to `arena/host.sh` as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 3. **Run issues.** A fine-grained GitHub token limited to this repository, with
    *Issues: read and write* and nothing else, given as `ARENA_GITHUB_TOKEN` to
    `arena/host.sh`. The issues are opened in its owner's name. Create the label
@@ -752,7 +752,7 @@ To switch it on:
 5. **Check** with a one-board run on keys that have a small spending limit.
 
 To switch it off at once, remove the client id:
-`az containerapp update -n arena-runs -g secret-agent-arena-rg --remove-env-vars GOOGLE_CLIENT_ID`.
+`az containerapp update -n arena-runs -g secret-agent-arena-rg --remove-env-vars GITHUB_CLIENT_ID`.
 To stop paying for it: `az containerapp delete -n arena-runs -g secret-agent-arena-rg`
 and `az acr delete -n saarenaregistry -g secret-agent-arena-rg`.
 
@@ -908,7 +908,7 @@ which should leave the game count unchanged and update `generatedAt`.
 6. API server + storage + web UI (leaderboard, runs, game viewer with traces)
 7. Azure deployment + CI publishing
 8. Insights generated after each run
-9. Bring-your-own-key runs behind Google sign-in
+9. Bring-your-own-key runs behind GitHub sign-in
 
 ### How a rated game ends
 

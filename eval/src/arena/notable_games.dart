@@ -144,8 +144,8 @@ List<NotableGame> notableReasons(Map<String, dynamic> g, Map<String, num> elo) {
           assassin
               ? '${_cap(_words(left))} from winning, then the assassin: $word'
               : '${_cap(_words(left))} from winning, and it hands over the game: $word',
-          '$l needs ${left == 1 ? 'one more word' : 'two more words'}. '
-          'The clue is $clue for $count$meant. The operative reveals $word: $what.');
+          '$l needs ${_n(before)} more word${before == 1 ? '' : 's'}. The clue is $clue for $count$meant. '
+          'The operative ${found.isEmpty ? '' : 'finds ${_list(found)}, then '}reveals $word: $what.');
     }
     final tokens = last['outputTokens'];
     if (tokens is int && tokens >= kMinLongThought) {

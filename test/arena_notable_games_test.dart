@@ -62,7 +62,14 @@ void main() {
     final hit = _reason(_game(
         ['R1 R2 R3 R4', 'B1 N1', 'R5 R6 R7 R8', 'B2 N2', 'X'], 'blue', 'assassin'), 'Thrown away')!;
     expect(hit.title, 'One word from winning, then the assassin: X');
-    expect(hit.text, contains('meant for T1 and T2'));
+    expect(hit.text, 'Red needs one more word. The clue is CLUE5 for 2, meant for T1 and T2. '
+        'The operative reveals X: the assassin.');
+    // Needing three when the clue is given, and one when it goes wrong.
+    final greedy = _reason(_game(
+        ['R1 R2 R3 R4', 'B1', 'R5 R6', 'B2', 'R7 R8 X'], 'blue', 'assassin'), 'Thrown away')!;
+    expect(greedy.title, 'One word from winning, then the assassin: X');
+    expect(greedy.text, startsWith('Red needs three more words.'));
+    expect(greedy.text, endsWith('The operative finds R7 and R8, then reveals X: the assassin.'));
     final gift = _reason(_game(
         ['R1 R2 R3 R4', 'B1 B2 B3 B4', 'R5 R6 R7 R8', 'B5 B6 B7 N1', 'B8'], 'blue', 'agents'), 'Thrown away')!;
     expect(gift.text, endsWith('The operative reveals B8: Blue\'s last word.'));

@@ -841,6 +841,12 @@ async function render() {
 }
 
 (async function start() {
+  // One address only: the runs server and GitHub's sign-in know the site by its
+  // main domain, so a page opened on www. moves there, keeping its place.
+  if (location.hostname.startsWith('www.')) {
+    location.replace(location.href.replace('//www.', '//'));
+    return;
+  }
   // Back from GitHub's sign-in page (own-keys.js) with a one-time code. Take it
   // out of the address bar and the history before anything else.
   const reply = new URLSearchParams(location.search);

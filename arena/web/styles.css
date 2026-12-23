@@ -298,9 +298,36 @@ pre {
 .req-row label { display: grid; gap: .2rem; font-size: .85rem; color: var(--muted); }
 .req-row .grow { flex: 1 1 260px; }
 .req-says { margin: -.3rem 0 .6rem; min-height: 1.3em; }
-.req-row[hidden] { display: none; }
-.req-split { display: block; margin: -.2rem 0 .7rem; }
-.req-against details { margin: .3rem 0 .8rem; }
+/* Two teams, side by side. The badge says what kind of team each one is. */
+.request h2 { margin: 1.6rem 0 .5rem; }
+.req-match { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 1rem; align-items: start; }
+.req-vs { align-self: start; margin-top: 7rem; font-size: 1.3rem; font-weight: 800; color: var(--muted); }
+.req-team { border-top: 4px solid var(--accent); }
+.req-rivals .req-team { border-top-color: var(--muted); }
+.req-title { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-bottom: .7rem; }
+.req-title h3 { margin: 0; }
+.req-title .badge { margin: 0; font-size: .78rem; padding: .1rem .55rem; }
+.req-title .badge[hidden] { display: none; }
+.req-title .badge.mixed { color: var(--warn); border-color: currentColor; }
+.req-title button { margin-left: auto; padding: .15rem .5rem; }
+.req-role { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; margin-bottom: .2rem; }
+.req-spot .req-row .grow { flex-basis: 200px; }
+.req-spot .req-row { align-items: stretch; }
+.req-spot .req-row label { display: flex; align-items: center; gap: .4rem; }
+.req-cost { margin: 0; padding-top: .6rem; border-top: 1px solid var(--border); }
+.req-cost:empty { display: none; }
+.req-then { margin: .6rem 0; text-align: center; color: var(--muted); }
+.req-add { margin: .7rem 0 0; }
+.req-matches { list-style: none; margin: 0 0 .8rem; padding: 0; }
+.req-matches li { padding: .2rem 0; overflow-wrap: anywhere; }
+.req-warn { color: var(--warn); }
+.req-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; margin: 1rem 0; }
+.req-ways[hidden] { display: none; }
+.req-ways h3 { margin-top: 0; }
+@media (max-width: 760px) {
+  .req-match { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .req-vs { margin: 0; justify-self: center; }
+}
 .picker { position: relative; }
 .request .picker input {
   padding-right: 2rem; cursor: pointer;
@@ -315,8 +342,8 @@ pre {
 .picker-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; padding: .4rem .5rem; border-radius: 6px; }
 .picker-list li[role=option] { cursor: pointer; }
 .picker-list li[aria-selected=true] { background: var(--surface-2); outline: 1px solid var(--accent); }
+.picker-group { font-size: .75rem; font-weight: 600; color: var(--muted);  }
 .picker-name { font-family: var(--mono); overflow-wrap: anywhere; }
-.req-opponents { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: .3rem 1rem; }
 .req-total { font-size: 1.15rem; margin-top: 0; }
 .request pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 a.button {

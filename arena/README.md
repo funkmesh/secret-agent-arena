@@ -634,8 +634,9 @@ gh workflow run eval.yml --ref main \
 ## Requests for runs
 
 The site's **Request a run** page (`arena/web/request.js`) lets anyone pick
-models, opponents and boards, shows the expected cost, and opens a filled-in
-`team-request.yml` issue. Nothing runs until the maintainer dispatches it.
+a team, up to three opponents and how many games, shows the expected cost, and
+opens a filled-in `team-request.yml` issue. Each opponent is a separate match, and
+both roles of every team can be any model, played before or not. Nothing runs until the maintainer dispatches it.
 
 - **What it offers** comes from the index's `catalog`
   (`eval/src/arena/run_catalog.dart`): the verified providers and every price in

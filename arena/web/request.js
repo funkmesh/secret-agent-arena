@@ -424,11 +424,37 @@ SAA.views.request = async () => {
   const boardsSay = h('span', { class: 'muted small' });
 
   // Runs on the visitor's own keys, when a server is there to play them.
-  const ownKeys = SAA.ownKeysPanel?.({ measured, priceOf, evalSet: catalog.evalSet });
+  const ownKeys = SAA.ownKeysPanel?.({ measured, priceOf, evalSet: catalog.evalSet, onReady: (signingIn) => {
+    canRunNow = true;
+    if (signingIn) way = 'own';
+    showWay();
+  } });
   const headline = h('p', { class: 'req-total', 'aria-live': 'polite' });
   const result = h('div');
-  const actions = h('div', { class: 'card' });
-  const ways = h('div', { class: 'req-ways' }, actions, ownKeys?.el);
+
+  // Two ways to run it, one or the other: only the chosen one shows its details.
+  let way = kept?.way ?? null, canRunNow = false;
+  const ask = h('div'), offline = h('details', { class: 'small' });
+  const option = (id, title, ...facts) => h('label', { class: 'card req-way' },
+    h('input', { type: 'radio', name: 'req-way', value: id, onchange: () => { way = id; showWay(); save(); } }),
+    h('span', null, h('strong', null, title), facts.map((f) => h('span', { class: 'small' }, f))));
+  const waysTitle = h('h2', { id: 'req-ways' });
+  const options = h('div', { class: 'req-match req-options', role: 'radiogroup', 'aria-labelledby': 'req-ways' },
+    option('ask', 'Ask the maintainer to run it', 'You pay nothing.', 'The maintainer decides whether and when to play it.', 'Needs a GitHub account.'),
+    h('div', { class: 'req-vs' }, 'or'),
+    option('own', 'Run it now with your own keys', 'You pay: your providers bill you.', 'It starts right away.', 'Needs a GitHub account and your API keys.'));
+  const chosen = h('div', { class: 'card req-chosen' }, ask, ownKeys?.el);
+  const ways = h('div', null, waysTitle, options, chosen, offline);
+  function showWay() {
+    const now = canRunNow ? way : 'ask';
+    waysTitle.textContent = canRunNow ? '4. Choose one way to run it' : '4. Ask the maintainer to run it';
+    options.hidden = !canRunNow;
+    for (const r of options.querySelectorAll('input')) r.checked = r.value === now;
+    chosen.hidden = !now;
+    ask.hidden = now !== 'ask';
+    if (ownKeys) ownKeys.el.hidden = now !== 'own';
+  }
+  const save = () => remember({ team: mine.kept, opponents: rivals.map((r) => r.kept), boards: Number(boards.value), way });
 
   function update() {
     mine.refresh('Your team');
@@ -439,7 +465,7 @@ SAA.views.request = async () => {
     for (const r of rivals) r.el.querySelector('.req-title button').hidden = rivals.length < 2;
     addBtn.hidden = addSays.hidden = rivals.length >= MAX_OPPONENTS || rivals.some((r) => !r.value);
 
-    remember({ team: mine.kept, opponents: rivals.map((r) => r.kept), boards: Number(boards.value) });
+    save();
     const n = Number(boards.value);
     boardsSay.textContent = `${rivals.length > 1 ? 'Against each opponent. ' : ''}${n > 1 ? `${n} boards, each` : 'One board,'} played twice, so that both teams get each side.`;
     const team = mine.value, against = rivals.map((r) => r.value);
@@ -469,21 +495,21 @@ SAA.views.request = async () => {
           h('td', { class: 'num' }, r.side ? about(r.side.cost * r.games) : '—'),
           h('td', { class: 'small muted' }, r.side ? BASIS[r.side.basis] : 'no known price')))))),
         h('p', { class: 'muted small' }, 'List prices for both teams’ tokens. How long a model thinks varies a lot, so a model that has never played can land anywhere in the range.'))].filter(Boolean));
-    actions.replaceChildren(
-      h('h3', null, 'Ask the maintainer to run it'),
-      h('p', { class: 'small' }, 'You pay nothing. This opens a GitHub issue with the details filled in, for you to check and submit. The maintainer decides which runs to play.'),
+    ask.replaceChildren(
+      h('p', null, 'This opens a GitHub issue with the details filled in, for you to check and submit. You are told there if it is played, and how it went.'),
       h('p', null, h('a', { class: 'button', href: issueUrl(plan, total), rel: 'noopener' }, 'Request this run on GitHub')),
       h('p', { class: 'small' }, 'Want to help pay for it? Submit the request first, then ',
         h('a', { href: SPONSOR, rel: 'noopener' }, 'sponsor the arena on GitHub'),
-        text ? ` with a one-time amount (this run is ${text})` : ' with a one-time amount', ' and comment on your issue to say so.'),
-      h('details', null, h('summary', null, 'Or play it on your own computer'),
-        h('p', { class: 'small' }, 'With a checkout of ', h('a', { href: REPO, rel: 'noopener' }, 'the repository'), ' and your own API keys in the environment, this plays the same games. The results are yours to keep; only games the arena runs itself appear on this site.'),
-        h('pre', { class: 'mono small' }, command(plan, catalog.evalSet, cap))));
+        text ? ` with a one-time amount (this run is ${text})` : ' with a one-time amount', ' and comment on your issue to say so.'));
+    offline.replaceChildren(h('summary', null, 'Only want the results for yourself? Play it on your own computer'),
+      h('p', { class: 'small' }, 'With a checkout of ', h('a', { href: REPO, rel: 'noopener' }, 'the repository'), ' and your own API keys in the environment, this plays the same games. Only games the arena runs itself appear on this site.'),
+      h('pre', { class: 'mono small' }, command(plan, catalog.evalSet, cap)));
   }
 
   for (const o of kept?.opponents.slice(0, MAX_OPPONENTS) ?? [asPicked(rival)]) addRival(o);
   if (kept) boards.value = String(kept.boards);
   if (!boards.value) boards.value = String(boardsInSet);
+  showWay();
   update();
   // The page works at once; the longer list arrives behind it.
   openRouterModels().then((extra) => {
@@ -501,7 +527,7 @@ SAA.views.request = async () => {
       h('div', null, rivalBox, h('p', { class: 'req-add' }, addBtn, ' ', addSays))),
     h('h2', null, h('label', { for: 'req-boards' }, '2. Pick how many games')),
     h('p', null, boards, ' ', boardsSay),
-    h('h2', null, '3. Check the cost and run it'),
+    h('h2', null, '3. Check the cost'),
     h('div', { class: 'card req-result' }, headline, result),
     ways,
     h('p', { class: 'muted small' }, 'Some models and prices are loaded from OpenRouter’s public list when you open this page.'));

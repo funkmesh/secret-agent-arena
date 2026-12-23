@@ -6,7 +6,7 @@
 // --community  <run id>/request.json and <run id>/state.json files, as
 //              downloaded from the private community container.
 //
-// Prints counts only: the output holds email addresses, and CI logs are public.
+// Prints counts only: the output holds GitHub usernames, and CI logs are public.
 
 import 'dart:convert';
 import 'dart:io';

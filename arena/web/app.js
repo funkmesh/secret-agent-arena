@@ -574,7 +574,7 @@ SAA.views.games = (params) => {
   return h('div', null,
     h('h1', null, 'Games'),
     // Only on the whole list: someone who has filtered is looking for something else.
-    !team && !run && !onBoard && SAA.featuredGames().length > 0 && [SAA.featuredSection(), h('h2', null, 'All games')],
+    !team && !run && !onBoard && SAA.featuredGames().length + SAA.foundGames().length > 0 && [SAA.featuredSection(), h('h2', null, 'All games')],
     h('div', { class: 'filters' },
       select('team', team, Object.values(idx.teams).map((t) => [t.id, t.label]), 'All teams'),
       select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs'),

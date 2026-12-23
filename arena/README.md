@@ -696,6 +696,8 @@ them to it. The page says so before they start.
 The code is
 `eval/bin/arena_server.dart` (rules in `eval/src/arena/byok.dart`) and
 `arena/web/own-keys.js`. While no server is named the page does not mention it.
+With one, the page's last step is a choice of one way or the other, asking the
+maintainer or own keys, and shows only the chosen way's details.
 
 A visitor signs in with GitHub (public profile only,
 `github_sign_in.dart`), pastes a key for each provider in the run,
@@ -781,6 +783,16 @@ Dispatching `arena-publish` with no `run_id` rebuilds the site from the records
 already published and changes no games — the safe way to test the pipeline, or
 to re-render the site after a builder change.
 
+### Games worth reading
+
+The top of the Games page lists games worth opening. A few were chosen by hand
+and have written commentary (`arena/web/featured.js`). The rest are found by
+the site build itself (`eval/src/arena/notable_games.dart`), so every publish
+looks through every rated game again and new runs bring their own. It looks for
+facts it can count in the record: a win on the last possible turn, a loss one
+word from winning, a big upset, and so on. It takes the best game for each
+reason, favours recent ones, and makes no model calls.
+
 ### How runs are stored and added up
 
 - **One file per game.** A game record (`data/traces/<game id>.json` in the
@@ -821,7 +833,7 @@ back exactly as they were. A run id that matches nothing stops the publish.
 games, cost and cap. Click a person to see only their runs, tick runs, and copy
 the command that withdraws or restores them.
 
-It holds the email addresses of people who ran games on their own keys, so:
+It holds the GitHub usernames of people who ran games on their own keys, so:
 
 - the page and its data (`arena/admin`, `eval/bin/arena_admin.dart`) go only to
   the Static Web App, never to the public `$web` container;

@@ -337,6 +337,14 @@ void main() {
       expect(File('arena/web$page').readAsStringSync(), contains('no access'));
     });
 
+    test('no other site can show a page in a frame', () {
+      final config = jsonDecode(File('arena/web/staticwebapp.config.json').readAsStringSync()) as Map;
+      final headers = config['globalHeaders'] as Map;
+      expect(headers['X-Frame-Options'], 'DENY');
+      // A meta tag cannot set frame-ancestors, so it has to be a header.
+      expect(headers['Content-Security-Policy'], "frame-ancestors 'none'");
+    });
+
     test('is taken down when a stranger can read it', () {
       final r = deploy(swa: 'fake-swa', leak: 'Admin/runs.json');
       expect(r.exitCode, 1);

@@ -646,6 +646,11 @@ models, opponents and boards, shows the expected cost, and opens a filled-in
   effort step up (v2 pairs ran 1.3x to 2.9x from medium to high). A new model:
   the median of its provider's teams, or of all teams if the provider has fewer
   than two, with the range they span. An unknown price is never guessed.
+- **Mixed teams.** A team can have one model for the clues and another for the
+  guesses, written `cluegiver+guesser` as `--teams` takes it. Until that team
+  has played, it is priced as each model's cost for its own role: the index's
+  `clueShare` (`spend.dart`) says how much of a model's cost is clue-giving. A
+  run on a visitor's own keys then needs a key for each provider involved.
 - **It is list price** at the standard tier. A run of 20 games or more plays at
   flex, so OpenAI and Gemini sides usually bill less.
 - **Every requested run has a cost cap.** The page sets it at 1.5 times the

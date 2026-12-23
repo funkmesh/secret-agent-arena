@@ -24,18 +24,39 @@ function effortOf(team) {
   return team.effort || (team.provider === 'anthropic' ? 'high' : null);
 }
 
-const specOf = (t) => {
+const configSpec = (t) => {
   const effort = effortOf(t);
   return `${t.provider}:${t.model}${effort ? `@${effort}` : ''}`;
 };
 
-/** Hosted single-model teams of `version` whose tokens and cost are known. */
+/**
+ * A team is one model, {provider, model, effort}, or two: {spymaster,
+ * operative}, each of that shape. rolesOf gives [clues, guesses] for both.
+ */
+const rolesOf = (t) => (t.operative ? [t.spymaster, t.operative] : [t, t]);
+const teamOf = (clues, guesses) =>
+  (configSpec(clues) === configSpec(guesses) ? clues : { spymaster: clues, operative: guesses });
+
+/** As arena_run names it: `config`, or `cluegiver+guesser`. */
+const specOf = (t) => [...new Set(rolesOf(t).map(configSpec))].join('+');
+
+/** Hosted teams of `version` whose tokens and cost are known. */
 function measuredTeams(version) {
   const board = version.leaderboards[version.evalSets[0]?.id];
   const usage = new Map((version.spend?.configs || []).map((c) => [c.config, c]));
   return (board?.teams || []).flatMap((t) => {
     const team = version.teams[t.team], config = version.configs[team?.spymaster];
-    if (!config || team.mixed || config.selfHosted || config.ranked === false) return [];
+    const hosted = (c) => c && !c.selfHosted && c.ranked !== false;
+    if (!hosted(config)) return [];
+    if (team.mixed) {
+      const other = version.configs[team.operative];
+      if (t.costPerGame == null || !hosted(other)) return [];
+      const role = (c) => ({ provider: c.provider || 'anthropic', model: c.model, effort: c.effort || c.reasoningEffort || null });
+      return [{
+        id: t.team, label: t.label, elo: t.elo, costPerGame: t.costPerGame, spymaster: role(config), operative: role(other),
+        maxTokens: config.maxTokens === other.maxTokens ? config.maxTokens : null,
+      }];
+    }
     const used = usage.get(team.spymaster);
     if (t.costPerGame == null || !t.outputTokensPerGame || !used?.games) return [];
     return [{
@@ -43,7 +64,7 @@ function measuredTeams(version) {
       // Records from before the registry carry no `provider` but Anthropic's.
       provider: config.provider || 'anthropic', model: config.model,
       effort: config.effort || config.reasoningEffort || null,
-      maxTokens: config.maxTokens,
+      maxTokens: config.maxTokens, clueShare: used.clueShare,
       input: used.inputTokens / used.games, output: t.outputTokensPerGame,
     }];
   });
@@ -84,10 +105,40 @@ function sideCost(team, measured, price) {
     return { cost: at(near.input, out), low: at(near.input, out / STEP), high: at(near.input, out * STEP), basis: 'effort' };
   }
   let pool = measured.filter((m) => m.provider === team.provider), basis = 'provider';
-  if (pool.length < 2) { pool = measured; basis = 'all'; }
+  if (pool.length < 2) { pool = measured.filter((m) => !m.operative); basis = 'all'; }
   if (!pool.length) return null;
   const input = median(pool.map((m) => m.input)), outs = pool.map(scaled);
   return { cost: at(input, median(outs)), low: at(input, Math.min(...outs)), high: at(input, Math.max(...outs)), basis };
+}
+
+/**
+ * How much of a team's cost is clue-giving. It differs a lot between models
+ * (0.3 to 0.7 on v2), so it comes from the same games as the cost: this
+ * model's, else its provider's, else everyone's.
+ */
+function clueShare(team, measured) {
+  const known = measured.filter((m) => m.clueShare > 0);
+  const same = known.filter((m) => m.provider === team.provider && m.model === team.model)
+    .sort((a, b) => Math.abs(steps(a.effort, effortOf(team))) - Math.abs(steps(b.effort, effortOf(team))));
+  if (same.length) return same[0].clueShare;
+  const near = known.filter((m) => m.provider === team.provider);
+  const pool = near.length > 1 ? near : known;
+  return pool.length ? median(pool.map((m) => m.clueShare)) : 0.5;
+}
+
+/**
+ * sideCost for any team. A mixed team that has not played is priced as each
+ * model's cost for the role it takes: `clues` and `guesses`.
+ */
+function teamCost(team, measured, priceOf) {
+  if (!team.operative) return sideCost(team, measured, priceOf(team));
+  const played = measured.find((m) => m.operative && specOf(m) === specOf(team));
+  if (played) return { cost: played.costPerGame, low: played.costPerGame, high: played.costPerGame, basis: 'measured' };
+  const [a, b] = rolesOf(team).map((t) => sideCost(t, measured, priceOf(t)));
+  if (!a || !b) return null;
+  const share = clueShare(team.spymaster, measured), rest = 1 - clueShare(team.operative, measured);
+  const sum = (key) => a[key] * share + b[key] * rest;
+  return { cost: sum('cost'), low: sum('low'), high: sum('high'), basis: 'mixed', clues: a.cost * share, guesses: b.cost * rest };
 }
 
 /**
@@ -98,7 +149,7 @@ function runCost({ models, opponents, boards }, measured, priceOf) {
   const rows = [
     ...models.map((t) => ({ team: t, games: opponents.length * boards * 2 })),
     ...opponents.map((t) => ({ team: t, games: models.length * boards * 2, opponent: true })),
-  ].map((r) => ({ ...r, spec: specOf(r.team), side: sideCost(r.team, measured, priceOf(r.team)) }));
+  ].map((r) => ({ ...r, spec: specOf(r.team), side: teamCost(r.team, measured, priceOf) }));
   const sum = (key) => rows.reduce((a, r) => a + (r.side ? r.side[key] * r.games : 0), 0);
   return {
     rows,
@@ -165,7 +216,7 @@ function mergeModels(own, listed) {
   return all;
 }
 
-Object.assign(SAA, { measuredTeams, sideCost, runCost, costText, costCap, capText, fromOpenRouter, mergeModels, specOf });
+Object.assign(SAA, { measuredTeams, sideCost, teamCost, teamOf, rolesOf, runCost, costText, costCap, capText, fromOpenRouter, mergeModels, specOf });
 
 let listed = null; // OpenRouter's list, fetched once and only for this page
 async function openRouterModels() {
@@ -200,13 +251,14 @@ const BASIS = {
   effort: 'estimated from this model at another effort',
   provider: 'estimated from other models of this provider',
   all: 'estimated from all teams',
+  mixed: 'estimated from what each model costs in its role',
 };
 
 /** The issue form, filled in. Field names are the ids in team-request.yml. */
 function issueUrl(plan, total) {
   const q = new URLSearchParams({
     template: 'team-request.yml',
-    title: `[run]: ${plan.models.map((m) => m.model).join(', ')}`,
+    title: `[run]: ${plan.models.map((t) => [...new Set(rolesOf(t).map((m) => m.model))].join(' + ')).join(', ')}`,
     models: plan.models.map(specOf).join('\n'),
     opponents: plan.opponents.map(specOf).join('\n'),
     boards: String(plan.boards),
@@ -244,54 +296,90 @@ SAA.views.request = async () => {
 
   const rows = [];
   const modelBox = h('div', { class: 'req-models' });
-  const addBtn = h('button', { class: 'plain', type: 'button', onclick: () => { addModel(); update(); rows.at(-1).picker.input.focus(); } }, 'Add another model');
+  const addBtn = h('button', { class: 'plain', type: 'button', onclick: () => { addModel(); update(); rows.at(-1).focus(); } }, 'Add another team');
   const against = h('span');
 
   const elo = new Map();
-  for (const m of opponents) elo.set(`${m.provider}|${m.model}`, [...(elo.get(`${m.provider}|${m.model}`) || []), m]);
+  for (const m of opponents.filter((o) => !o.operative)) elo.set(`${m.provider}|${m.model}`, [...(elo.get(`${m.provider}|${m.model}`) || []), m]);
   /** "rated 1936 at high" */
   const played = (m) => {
     const best = elo.get(`${m.provider}|${m.model}`)?.[0];
     return best && `rated ${SAA.fmt.elo(best.elo)}${best.effort ? ` at ${best.effort}` : ''}`;
   };
 
-  function addModel(start) {
+  /** One model and its effort: a whole team, or one role of a mixed one. */
+  function modelField(start) {
     const effort = h('select');
-    const says = h('p', { class: 'small muted req-says' });
     const picker = SAA.modelPicker({
       providers: catalog.providers, entries: () => [...models.values()], note: played, onPick: () => update(),
     });
-    const row = {
-      picker,
+    const label = h('label', { for: picker.input.id });
+    let want = start?.effort;
+    if (start) picker.set(start);
+    effort.addEventListener('change', () => update());
+    return {
+      picker, label,
       get value() { return picker.value && { ...picker.value, effort: effort.value || null }; },
+      efforts() {
+        const v = picker.value, known = v && priceOf(v)?.efforts;
+        const allowed = !v || noEffort(v.provider, v.model) ? []
+          : catalog.providers.find((p) => p.id === v.provider).efforts.filter((e) => !known || known.includes(e));
+        const wanted = want ?? effort.value;
+        if (v) want = null;
+        const keep = allowed.includes(wanted) ? wanted : ['medium', 'high'].find((e) => allowed.includes(e)) ?? allowed[0];
+        effort.replaceChildren(...(allowed.length ? allowed.map((e) => h('option', { value: e, selected: e === keep }, e)) : [h('option', { value: '' }, v ? 'no setting' : '—')]));
+        effort.disabled = !allowed.length;
+      },
+      el: h('div', { class: 'req-row' },
+        h('div', { class: 'grow' }, label, picker.field), h('label', null, 'Provider', picker.provider), h('label', null, 'Effort', effort)),
+    };
+  }
+
+  function addModel(start) {
+    const clues = modelField(start?.spymaster ?? start), guesses = modelField(start?.operative);
+    const says = h('p', { class: 'small muted req-says' });
+    const split = h('input', { type: 'checkbox', checked: Boolean(start?.operative), onchange: () => {
+      update();
+      if (split.checked && !guesses.picker.value) guesses.picker.input.focus();
+    } });
+    const row = {
+      focus: () => clues.picker.input.focus(),
+      refresh: () => { clues.picker.refresh(); guesses.picker.refresh(); },
+      /** Null until every model the team needs is chosen. */
+      get value() {
+        const a = clues.value, b = split.checked ? guesses.value : a;
+        return a && b && teamOf(a, b);
+      },
     };
     row.efforts = () => {
-      const v = picker.value, known = v && priceOf(v)?.efforts;
-      const allowed = !v || noEffort(v.provider, v.model) ? []
-        : catalog.providers.find((p) => p.id === v.provider).efforts.filter((e) => !known || known.includes(e));
-      const want = row.want ?? effort.value;
-      if (v) row.want = null;
-      const keep = allowed.includes(want) ? want : ['medium', 'high'].find((e) => allowed.includes(e)) ?? allowed[0];
-      effort.replaceChildren(...(allowed.length ? allowed.map((e) => h('option', { value: e, selected: e === keep }, e)) : [h('option', { value: '' }, v ? 'no setting' : '—')]));
-      effort.disabled = !allowed.length;
+      clues.efforts();
+      guesses.efforts();
+      guesses.el.hidden = !split.checked;
+      clues.label.textContent = split.checked ? 'Model giving clues' : 'Model';
+      guesses.label.textContent = 'Model guessing';
     };
     // What this choice costs, right where it was made.
     row.explain = () => {
-      const v = row.value, price = v && priceOf(v), side = v && sideCost(v, measured, price);
+      const v = row.value, side = v && teamCost(v, measured, priceOf);
       says.classList.toggle('failed', Boolean(v && !side));
       says.classList.toggle('muted', !(v && !side));
-      says.textContent = !v ? (picker.text ? 'Choose a model from the list.' : '')
-        : !side ? 'No price is known for this model, so a run cannot be costed. Check the id.'
-        : [catalog.providers.find((p) => p.id === v.provider).name,
-          price && `$${+price.input.toFixed(3)} in / $${+price.output.toFixed(3)} out per million tokens`,
-          `about ${money(side.cost)} a game, ${BASIS[side.basis]}`].filter(Boolean).join(' · ');
+      const about1 = (m) => {
+        const price = priceOf(m);
+        return [catalog.providers.find((p) => p.id === m.provider).name,
+          price && `$${+price.input.toFixed(3)} in / $${+price.output.toFixed(3)} out per million tokens`].filter(Boolean).join(' · ');
+      };
+      const typed = clues.picker.text || (split.checked && guesses.picker.text);
+      says.textContent = !v ? (!typed ? '' : split.checked && clues.value ? 'Choose the model that guesses.' : 'Choose a model from the list.')
+        : !side ? 'No price is known for this team, so a run cannot be costed. Check the model id.'
+        : [v.operative ? `Clues: ${about1(v.spymaster)}. Guesses: ${about1(v.operative)}` : about1(v),
+          `about ${money(side.cost)} a game${side.clues ? ` (clues ${money(side.clues)}, guesses ${money(side.guesses)})` : ''}, ${BASIS[side.basis]}`].join(' · ');
     };
-    const el = h('div', { class: 'req-model' }, h('div', { class: 'req-row' },
-      h('div', { class: 'grow' }, h('label', { for: picker.input.id }, 'Model'), picker.field), h('label', null, 'Provider', picker.provider), h('label', null, 'Effort', effort),
-      rows.length > 0 && h('button', { class: 'plain', type: 'button', 'aria-label': 'Remove this model',
-        onclick: () => { rows.splice(rows.indexOf(row), 1); el.remove(); update(); } }, 'Remove')), says);
-    effort.addEventListener('change', () => update());
-    if (start) { picker.set(start); row.want = start.effort; }
+    if (rows.length > 0) {
+      clues.el.append(h('button', { class: 'plain', type: 'button', 'aria-label': 'Remove this team',
+        onclick: () => { rows.splice(rows.indexOf(row), 1); el.remove(); update(); } }, 'Remove'));
+    }
+    const el = h('div', { class: 'req-model' }, clues.el, guesses.el,
+      h('label', { class: 'small req-split' }, split, ' Use a different model for guessing'), says);
     rows.push(row);
     modelBox.append(el);
   }
@@ -355,7 +443,7 @@ SAA.views.request = async () => {
   // The page works at once; the longer list arrives behind it.
   openRouterModels().then((extra) => {
     models = mergeModels(catalog.models, extra);
-    for (const r of rows) r.picker.refresh();
+    for (const r of rows) r.refresh();
     update();
   });
 

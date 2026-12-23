@@ -51,7 +51,7 @@ function serverPlan(plan, reference) {
   return { ...plan, opponents: [...plan.opponents, { provider, model, effort: effort || null }] };
 }
 
-const providersOf = (plan) => [...new Set([...plan.models, ...plan.opponents].map((t) => t.provider))];
+const providersOf = (plan) => [...new Set([...plan.models, ...plan.opponents].flatMap(SAA.rolesOf).map((m) => m.provider))];
 
 Object.assign(SAA, { acceptSignIn, signInUrl, serverPlan });
 

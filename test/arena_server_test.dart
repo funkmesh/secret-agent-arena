@@ -116,6 +116,27 @@ void main() {
     expect('$status', isNot(contains(_credA)));
   });
 
+  test('a mixed team starts, on a key for each of its providers', () async {
+    await start();
+    const spec = 'deepseek:model-x+openrouter:maker/model-y@high';
+    final missing = await post({...body(), 'teams': [spec]});
+    expect(missing.statusCode, 400);
+    expect((jsonDecode(missing.body) as Map)['error'], contains('"openrouter"'));
+
+    const key = 'or-key-0123456789abcdef';
+    final r = await post({
+      ...body(),
+      'teams': [spec],
+      'credentials': {'deepseek': _credA, 'anthropic': _credH, 'openrouter': key},
+    });
+    expect(r.statusCode, 202);
+    final plan = launched.single.$2;
+    expect(plan.teamsArgument, contains('+'));
+    expect(plan.jobEnvironment, {
+      'DEEPSEEK_API_KEY': _credA, 'ANTHROPIC_API_KEY': _credH, 'OPENROUTER_API_KEY': key,
+    });
+  });
+
   test('a failed run reports no reason — it might quote a credential',
       () async {
     await start();

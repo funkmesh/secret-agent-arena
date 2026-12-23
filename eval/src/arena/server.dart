@@ -21,10 +21,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:http/http.dart' as http;
-
 import 'admin_runs.dart';
 import 'byok.dart';
+import 'key_check.dart';
 import 'run_notices.dart';
 import 'run_origin.dart';
 import 'providers.dart';
@@ -37,24 +36,31 @@ typedef RunLauncher = Future<void> Function(
     String runId, ByokPlan plan, VerifiedUser user, RunIssue? issue);
 
 class ArenaServer {
-  final IdTokenVerifier verifier;
+  /// Null disables community runs entirely.
+  final SignIn? signIn;
   final ByokPolicy policy;
   final RunLauncher launch;
 
   /// Opens the public issue that follows each run. Null: runs have none.
   final RunIssues? issues;
+
+  /// Null: keys are not checked before a run.
+  final KeyChecker? checkKeys;
   final RunRateLimiter limiter;
 
   /// The static site's origin — the only origin allowed to call this API.
   final String allowedOrigin;
 
-  /// Public by nature (it is embedded in the sign-in button). Null disables
-  /// community runs entirely.
-  final String? googleClientId;
+  /// Public by nature: it is in the address of GitHub's sign-in page.
+  final String? githubClientId;
   final int boardsInSet;
   final int maxConcurrentRuns;
 
   final Duration bodyTimeout;
+
+  /// How long a visitor stays signed in. In memory, so a restart ends it.
+  static const sessionLength = Duration(hours: 8);
+  final Map<String, ({VerifiedUser user, DateTime expires})> _sessions = {};
 
   final Map<String, Map<String, dynamic>> _runs = {};
   final _random = Random.secure();
@@ -62,19 +68,20 @@ class ArenaServer {
   var _seq = 0;
 
   ArenaServer({
-    required this.verifier,
+    this.signIn,
     required this.launch,
     this.issues,
+    this.checkKeys,
     required this.allowedOrigin,
     required this.boardsInSet,
     this.policy = const ByokPolicy(),
-    this.googleClientId,
+    this.githubClientId,
     this.maxConcurrentRuns = 2,
     this.bodyTimeout = const Duration(seconds: 15),
     RunRateLimiter? limiter,
   }) : limiter = limiter ?? RunRateLimiter(policy.runsPerUserPerDay);
 
-  bool get enabled => googleClientId != null && googleClientId!.isNotEmpty;
+  bool get enabled => signIn != null && (githubClientId ?? '').isNotEmpty;
 
   Future<void> handle(HttpRequest req) async {
     final res = req.response;
@@ -94,7 +101,9 @@ class ArenaServer {
       if (req.method == 'GET' && path == '/api/config') {
         return _send(res, 200, {
           'enabled': enabled,
-          'googleClientId': googleClientId,
+          'activeRuns': _active,
+          'runIssues': issues != null,
+          'githubClientId': githubClientId,
           'evalSets': policy.allowedEvalSets.toList(),
           'boardsInSet': boardsInSet,
           'maxTeams': policy.maxTeams,
@@ -107,6 +116,7 @@ class ArenaServer {
       // `await`, not a bare return: a rejection thrown inside must land in
       // the catch below, or the caller is left hanging with no response.
       if (req.method == 'POST' && path == '/api/runs') return await _start(req);
+      if (req.method == 'POST' && path == '/api/session') return await _signIn(req);
       if (req.method == 'GET' && path.startsWith('/api/runs/')) {
         final run = _runs[path.substring('/api/runs/'.length)];
         return run == null
@@ -122,26 +132,53 @@ class ArenaServer {
     }
   }
 
-  Future<void> _start(HttpRequest req) async {
+  /// The request's body, once it may be acted on. Null: already answered.
+  Future<Map<String, dynamic>?> _accept(HttpRequest req) async {
     if (!enabled) {
       throw const ByokRejection('Community runs are not switched on yet.');
     }
     // A browser always sends Origin on a cross-site POST.
     if (req.headers.value('origin') != allowedOrigin) {
-      return _send(req.response, 403, {'error': 'Wrong origin.'});
+      await _send(req.response, 403, {'error': 'Wrong origin.'});
+      return null;
     }
-    final body = await _readJson(req);
-    final token = body['idToken'];
-    // Google ID tokens are ~1–2 KB; the cap keeps junk out of the verify call.
-    if (token is! String || token.isEmpty || token.length > 4096) {
+    return _readJson(req);
+  }
+
+  Future<void> _signIn(HttpRequest req) async {
+    final body = await _accept(req);
+    if (body == null) return;
+    final code = body['code'], verifier = body['verifier'];
+    bool plausible(Object? v) => v is String && v.isNotEmpty && v.length <= 256;
+    if (!plausible(code) || !plausible(verifier)) {
       return _send(req.response, 401, {'error': 'Sign in first.'});
     }
     final VerifiedUser user;
     try {
-      user = await verifier.verify(token);
+      user = await signIn!.verify(code: code as String, verifier: verifier as String);
     } on ByokRejection catch (e) {
       return _send(req.response, 401, {'error': e.message});
     }
+    final now = DateTime.now();
+    _sessions.removeWhere((_, s) => s.expires.isBefore(now));
+    final id = List.generate(32, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    final expires = now.add(sessionLength);
+    _sessions[id] = (user: user, expires: expires);
+    return _send(req.response, 200, {
+      'session': id,
+      'login': user.login,
+      'expires': expires.millisecondsSinceEpoch,
+    });
+  }
+
+  Future<void> _start(HttpRequest req) async {
+    final body = await _accept(req);
+    if (body == null) return;
+    final session = _sessions[body['session']];
+    if (session == null || session.expires.isBefore(DateTime.now())) {
+      return _send(req.response, 401, {'error': 'Your sign-in has ended. Sign in again.'});
+    }
+    final user = session.user;
 
     final teams = body['teams'], creds = body['credentials'];
     final opponents = body['opponents'] ?? const [];
@@ -170,6 +207,22 @@ class ArenaServer {
           {'error': 'The arena is busy with other runs. Try again shortly.'});
     }
     limiter.admit(user.subject);
+    // Before anything is awaited, so that two requests cannot share a place.
+    _active++;
+    final List<String> refused;
+    try {
+      refused = await checkKeys?.call(plan.credentials) ?? const [];
+    } catch (_) {
+      _active--;
+      rethrow;
+    }
+    if (refused.isNotEmpty) {
+      _active--;
+      limiter.forgive(user.subject);
+      final names = [for (final id in refused) providerById(id)?.name ?? id];
+      throw ByokRejection('${names.join(' and ')} said the key is not valid. '
+          'Nothing was played. Check it and start again.');
+    }
 
     // The random part makes ids unguessable: run status needs no sign-in.
     final runId = 'c${DateTime.now().toUtc().millisecondsSinceEpoch.toRadixString(36)}'
@@ -182,9 +235,7 @@ class ArenaServer {
       'startedAt': DateTime.now().toUtc().toIso8601String(),
       ...plan.describe(), // never contains a credential
     };
-    // Before anything is awaited, so that two requests cannot share a place.
-    _active++;
-    final issue = await issues?.open(runId, plan);
+    final issue = await issues?.open(runId, plan, user);
     if (issue != null) _runs[runId]!['issueUrl'] = issue.url;
     // Not awaited: the caller polls /api/runs/<id>.
     unawaited(launch(runId, plan, user, issue).then((_) {
@@ -232,46 +283,6 @@ class ArenaServer {
       res.write(jsonEncode(body));
     }
     await res.close();
-  }
-}
-
-/// Verifies a Google Sign-In ID token with Google's tokeninfo endpoint and
-/// checks it was issued for THIS site.
-class GoogleIdTokenVerifier implements IdTokenVerifier {
-  final String clientId;
-  final http.Client _client;
-  GoogleIdTokenVerifier(this.clientId, {http.Client? client})
-      : _client = client ?? http.Client();
-
-  @override
-  Future<VerifiedUser> verify(String idToken) async {
-    const refused = ByokRejection('That sign-in could not be verified.');
-    final http.Response res;
-    try {
-      res = await _client
-          .get(Uri.https('oauth2.googleapis.com', '/tokeninfo', {'id_token': idToken}))
-          .timeout(const Duration(seconds: 10));
-    } catch (_) {
-      throw refused;
-    }
-    if (res.statusCode != 200) throw refused;
-    final Object? claims;
-    try {
-      claims = jsonDecode(res.body);
-    } catch (_) {
-      throw refused;
-    }
-    if (claims is! Map) throw refused;
-    final exp = int.tryParse('${claims['exp']}') ?? 0;
-    final issuer = '${claims['iss']}';
-    if (claims['aud'] != clientId || // a token minted for some OTHER site
-        (issuer != 'accounts.google.com' && issuer != 'https://accounts.google.com') ||
-        exp * 1000 < DateTime.now().millisecondsSinceEpoch ||
-        '${claims['email_verified']}' != 'true' ||
-        claims['sub'] is! String) {
-      throw refused;
-    }
-    return VerifiedUser(subject: claims['sub'] as String, email: claims['email'] as String?);
   }
 }
 
@@ -429,7 +440,7 @@ RunLauncher processLauncher({
           'runId': runId,
           'requestedAt': requestedAt,
           'issue': ?issue?.number,
-          'requester': {'email': ?user.email, 'subject': user.subject},
+          'requester': {'login': user.login, 'subject': user.subject},
           ...plan.describe(),
         }));
 

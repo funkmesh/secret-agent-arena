@@ -1,0 +1,11 @@
+# What the community-runs server needs, without Flutter: the root pubspec.yaml
+# is for the game app and cannot be resolved without a Flutter SDK. Used only
+# by the Dockerfile beside it. Keep the versions the same as in the root
+# pubspec.lock (test/arena_image_test.dart checks).
+name: secret_agent_arena
+publish_to: 'none'
+environment:
+  sdk: ^3.12.2
+dependencies:
+  crypto: 3.0.8
+  http: 1.7.0

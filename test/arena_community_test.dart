@@ -13,7 +13,7 @@ import '../eval/src/arena/eval_sets.dart';
 import '../eval/src/arena/harness.dart';
 
 const _run = 'cabcdefghij12';
-const _email = 'someone@visitor.example';
+const _login = 'someone@visitor.example';
 
 Future<Map<String, dynamic>> _game(String gameId, {String run = _run}) async {
   ArenaSide side(String name, int seed) {
@@ -116,7 +116,7 @@ void main() {
     for (final id in [_run, heldRun]) {
       put('$id/request.json', {
         'schema': kRequestSchema, 'requestedAt': '2026-12-22T0${id == _run ? 1 : 2}:00:00Z',
-        'requester': {'email': _email}, 'games': 2, 'issue': 77,
+        'requester': {'login': _login}, 'games': 2, 'issue': 77,
       });
     }
     put('$_run/games/a.json', good);
@@ -130,7 +130,7 @@ void main() {
     final check = tool(['check', '${tmp.path}/pending', '--out', '${tmp.path}/in',
       '--ids', ids.path, '--release', '']);
     expect(check.exitCode, 0, reason: '${check.stderr}');
-    expect('${check.stdout}${check.stderr}', isNot(contains(_email)));
+    expect('${check.stdout}${check.stderr}', isNot(contains(_login)));
     final copied = Directory('${tmp.path}/in').listSync(recursive: true).whereType<File>();
     expect(copied.map((f) => f.path.split('/').last), ['$_run-0001.json']);
     expect(File('${tmp.path}/pending/accepted.txt').readAsStringSync(), '$_run\n');

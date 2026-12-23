@@ -66,6 +66,19 @@ async function getJson(path) {
 }
 SAA.getJson = getJson;
 
+/** A board's id, linked to the games played on it. */
+SAA.boardLink = (id) => h('a', { class: 'mono', href: SAA.href(`/games?board=${encodeURIComponent(id)}`) }, id);
+
+/** `text` with every board and game id of this version in it made a link. */
+SAA.linkIds = (text) => {
+  const boards = new Set(SAA.index.games.map((g) => g.boardId));
+  const games = new Set(SAA.index.games.map((g) => g.gameId));
+  return String(text).split(/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-\d+)/).map((part) =>
+    boards.has(part) ? SAA.boardLink(part)
+      : games.has(part) ? h('a', { class: 'mono', href: SAA.href(`/game/${encodeURIComponent(part)}`) }, part)
+      : part);
+};
+
 // ---------------------------------------------------------------- leaderboard
 
 function ciBar(team, lo, hi) {
@@ -270,16 +283,11 @@ function valueTable(board) {
 const money = (v) => (v == null ? '—'
   : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US')
   : v >= 0.1 ? '$' + v.toFixed(2) : '$' + v.toFixed(3));
-const millions = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k');
 SAA.money = money;
 
-/**
- * What the games of this version have cost at list price, per model setting.
- * Models the operator served locally are listed, marked as estimates, and
- * kept out of the total: nothing was owed for them.
- */
+/** What the games of this version have cost at list price, in total. */
 function spendSection(spend) {
-  if (!spend || spend.configs.length === 0) return null;
+  if (!spend || !spend.games) return null;
   const all = SAA.site.totals?.spend;
   const floor = spend.unpricedEvents > 0;
   return h('section', { 'aria-labelledby': 'spend-h' },
@@ -288,29 +296,11 @@ function spendSection(spend) {
       h('strong', null, (floor ? 'At least ' : '') + money(spend.total)),
       ' at list price for all ' + spend.games.toLocaleString('en-US') + ' games of arena ' + SAA.index.title,
       SAA.site.versions.length > 1 && all != null ? '; ' + money(all) + ' across every version.' : '.'),
-    h('div', { class: 'table-wrap' },
-      h('table', null,
-        h('thead', null, h('tr', null,
-          h('th', null, 'Model'),
-          h('th', { class: 'num' }, 'Games'),
-          h('th', { class: 'num', title: 'Input tokens, both roles' }, 'Tokens in'),
-          h('th', { class: 'num', title: 'Output tokens, reasoning included' }, 'Tokens out'),
-          h('th', { class: 'num' }, 'List cost'),
-          h('th', { class: 'num', title: 'Share of this version’s total' }, 'Share'))),
-        h('tbody', null, spend.configs.map((c) => h('tr', null,
-          h('td', { class: 'team' }, c.label,
-            c.estimated && h('span', { class: 'badge', title: 'Served by the arena operator, so nothing was paid per call. Priced as an estimate at a hosted endpoint’s rate and left out of the total.' }, 'local, estimate')),
-          h('td', { class: 'num' }, c.games),
-          h('td', { class: 'num' }, millions(c.inputTokens)),
-          h('td', { class: 'num' }, millions(c.outputTokens)),
-          h('td', { class: 'num' }, c.cost == null ? '—' : (c.unverifiedPrice || c.estimated ? '~' : '') + money(c.cost)),
-          h('td', { class: 'num' }, c.cost == null || c.estimated || !spend.total ? '—' : fmt.pct(c.cost / spend.total))))))),
     h('p', { class: 'muted small' },
-      'Every game played is counted here, including voided and unrated ones, because each was paid for; “$ / game” on the leaderboard averages rated games only. ',
+      'Voided and unrated games are counted too. ',
       'This is list price as of ' + spend.pricesAsOf + ', not the bill: games sent on a discounted tier and cached input cost less. ',
-      spend.estimatedLocal > 0 && 'Models run locally would have cost about ' + money(spend.estimatedLocal) + ' more at hosted rates. ',
-      floor && spend.unpricedEvents.toLocaleString('en-US') + ' turns reported no token counts (mostly failed calls) and are not in the total. ',
-      '~ marks a price taken from a third-party page.'));
+      spend.estimatedLocal > 0 && 'Models run locally are left out; they would have cost about ' + money(spend.estimatedLocal) + ' at hosted rates. ',
+      floor && spend.unpricedEvents.toLocaleString('en-US') + ' turns reported no token counts (mostly failed calls) and are not in the total.'));
 }
 
 /** Elo against list-price cost per game (log scale), with the cost frontier. */
@@ -532,7 +522,8 @@ SAA.views.leaderboard = (params) => {
       h('p', null,
         'On each team a spymaster gives a one-word clue for the team’s own words, one that must also steer clear of the other team’s words and a hidden “assassin” that loses the game outright. An operative then guesses which words it means. ',
         'Teams meet head to head, so every game has a winner and no human judges are needed. ',
-        h('a', { href: SAA.href('/about') }, 'How it works →'))),
+        h('a', { href: SAA.href('/about') }, 'How it works →'),
+        SAA.featuredGames().length > 0 && [' · ', h('a', { href: SAA.href('/games') }, 'Games worth reading →')])),
     h('h1', null, 'Leaderboard'),
     SAA.site.versions.length > 1 && h('p', { class: 'muted small' }, `Arena ${idx.title}. ${idx.summary} Ratings are never compared across versions.`),
     idx.evalSets.length > 1 && tabs,
@@ -566,8 +557,10 @@ SAA.askedBy = askedBy;
 
 SAA.views.games = (params) => {
   const idx = SAA.index;
-  const team = params.get('team') || '', run = params.get('run') || '';
-  const rows = idx.games.filter((g) => (!team || g.red === team || g.blue === team) && (!run || g.runId === run));
+  const team = params.get('team') || '', run = params.get('run') || '', onBoard = params.get('board') || '';
+  const boards = [...new Set(idx.games.map((g) => g.boardId))].sort();
+  const rows = idx.games.filter((g) => (!team || g.red === team || g.blue === team) && (!run || g.runId === run) &&
+    (!onBoard || g.boardId === onBoard));
   const go = (k, v) => {
     const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k);
     SAA.go(`/games${p.toString() ? `?${p}` : ''}`);
@@ -580,9 +573,12 @@ SAA.views.games = (params) => {
   const shown = rows.slice(0, 300);
   return h('div', null,
     h('h1', null, 'Games'),
+    // Only on the whole list: someone who has filtered is looking for something else.
+    !team && !run && !onBoard && SAA.featuredGames().length + SAA.foundGames().length > 0 && [SAA.featuredSection(), h('h2', null, 'All games')],
     h('div', { class: 'filters' },
       select('team', team, Object.values(idx.teams).map((t) => [t.id, t.label]), 'All teams'),
-      select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs')),
+      select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs'),
+      select('board', onBoard, boards.map((b) => [b, b]), 'All boards')),
     h('p', { class: 'muted small' }, `${rows.length} game(s)${rows.length > shown.length ? ` — showing the latest ${shown.length}` : ''}.`),
     h('div', { class: 'table-wrap' },
       h('table', null,
@@ -845,10 +841,11 @@ async function render() {
 }
 
 (async function start() {
-  // Back from Google sign-in (request.js): the token arrives after the "#".
-  // Take it out of the address bar and the history before anything else.
-  if (/^#(.*&)?(id_token|error)=/.test(location.hash)) {
-    SAA.signInReply = new URLSearchParams(location.hash.slice(1));
+  // Back from GitHub's sign-in page (own-keys.js) with a one-time code. Take it
+  // out of the address bar and the history before anything else.
+  const reply = new URLSearchParams(location.search);
+  if (location.pathname === '/' && reply.has('state') && (reply.has('code') || reply.has('error'))) {
+    SAA.signInReply = reply;
     history.replaceState(null, '', '/#/request');
   }
   // Pages live after the "#". An address typed without it (/about) is served

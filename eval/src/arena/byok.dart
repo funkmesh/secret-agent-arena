@@ -143,6 +143,11 @@ class ByokPlan {
       .join(',');
 
   /// Everything about the plan that is safe to store, log or show.
+  /// The caller's keys, by provider id: one for every provider in play.
+  Map<String, String> get credentials => {
+        for (final p in kProviders) p.id: ?jobEnvironment[p.keyEnv],
+      };
+
   Map<String, dynamic> describe() => {
         'evalSet': evalSet,
         'boards': boards,
@@ -315,17 +320,18 @@ ByokPlan planByokRun(ByokRequest request, ByokPolicy policy,
   return plan;
 }
 
-/// Who is asking. `subject` is the identity provider's stable user id.
+/// Who is asking. [subject] never changes; [login] is their GitHub username,
+/// which they can change.
 class VerifiedUser {
   final String subject;
-  final String? email;
-  const VerifiedUser({required this.subject, this.email});
+  final String login;
+  const VerifiedUser({required this.subject, required this.login});
 }
 
-/// Turns a sign-in token into a user, or throws [ByokRejection]. The Google
-/// implementation lives with the server; tests use a double.
-abstract class IdTokenVerifier {
-  Future<VerifiedUser> verify(String idToken);
+/// Turns what the site got back from a sign-in into a user, or throws
+/// [ByokRejection]. The GitHub one is in github_sign_in.dart.
+abstract class SignIn {
+  Future<VerifiedUser> verify({required String code, required String verifier});
 }
 
 /// Rolling 24-hour limit per user. In-memory: fine for a single small server,
@@ -349,5 +355,11 @@ class RunRateLimiter {
           'hours. Try again after ${next.toUtc().toIso8601String()}.');
     }
     _starts[subject] = [...recent, now];
+  }
+
+  /// Takes back the last run admitted for [subject]: it never started.
+  void forgive(String subject) {
+    final starts = _starts[subject];
+    if (starts != null && starts.isNotEmpty) starts.removeLast();
   }
 }

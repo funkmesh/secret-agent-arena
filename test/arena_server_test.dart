@@ -8,19 +8,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
 import '../eval/src/arena/byok.dart';
+import '../eval/src/arena/key_check.dart';
 import '../eval/src/arena/server.dart';
 
 const _origin = 'https://arena.example';
 const _credA = 'CALLER-VALUE-DEEPSEEK';
 const _credH = 'CALLER-VALUE-ANTHROPIC';
 
-const _asker = VerifiedUser(subject: '42', email: 'someone@visitor.example');
+const _asker = VerifiedUser(subject: 'github:42', login: 'some-visitor');
 
-class _Verifier implements IdTokenVerifier {
+class _SignIn implements SignIn {
   @override
-  Future<VerifiedUser> verify(String idToken) async {
-    if (idToken.startsWith('good-')) {
-      return VerifiedUser(subject: idToken.substring(5));
+  Future<VerifiedUser> verify({required String code, required String verifier}) async {
+    if (code.startsWith('good-') && verifier == 'v') {
+      return VerifiedUser(subject: code.substring(5), login: code.substring(5));
     }
     throw const ByokRejection('That sign-in could not be verified.');
   }
@@ -34,14 +35,16 @@ void main() {
   late Completer<void> finish;
   late Uri base;
 
-  Future<void> start({String? clientId = 'client-id', int maxRuns = 2}) async {
+  Future<void> start(
+      {String? clientId = 'client-id', int maxRuns = 2, KeyChecker? checkKeys}) async {
     launched = [];
     askers = [];
     finish = Completer<void>();
     server = ArenaServer(
-      verifier: _Verifier(),
+      signIn: _SignIn(),
       allowedOrigin: _origin,
-      googleClientId: clientId,
+      githubClientId: clientId,
+      checkKeys: checkKeys,
       boardsInSet: 10,
       maxConcurrentRuns: maxRuns,
       launch: (id, plan, user, issue) {
@@ -57,17 +60,32 @@ void main() {
 
   tearDown(() => socket.close(force: true));
 
-  Map<String, dynamic> body({String token = 'good-alice'}) => {
-        'idToken': token,
+  Future<http.Response> signIn(String code, {String verifier = 'v', String? origin = _origin}) =>
+      http.post(base.resolve('/api/session'),
+          headers: {'content-type': 'application/json', 'origin': ?origin},
+          body: jsonEncode({'code': code, 'verifier': verifier}));
+
+  /// [as]: who is signed in. [post] signs them in, once each.
+  final sessions = <String, String>{};
+  setUp(sessions.clear);
+  Map<String, dynamic> body({String as = 'alice'}) => {
+        'session': 'as:$as',
         'teams': ['deepseek:model-x'],
         'boards': 2,
         'maxCost': 12.5,
         'credentials': {'deepseek': _credA, 'anthropic': _credH},
       };
-  Future<http.Response> post(Object? payload, {String? origin = _origin}) =>
-      http.post(base.resolve('/api/runs'),
-          headers: {'content-type': 'application/json', 'origin': ?origin},
-          body: payload is String ? payload : jsonEncode(payload));
+  Future<http.Response> post(Object? payload, {String? origin = _origin}) async {
+    if (payload case {'session': String s} when s.startsWith('as:')) {
+      final who = s.substring(3);
+      final id = sessions[who] ??=
+          (jsonDecode((await signIn('good-$who')).body) as Map)['session'] as String? ?? 'none';
+      payload = {...payload as Map, 'session': id};
+    }
+    return http.post(base.resolve('/api/runs'),
+        headers: {'content-type': 'application/json', 'origin': ?origin},
+        body: payload is String ? payload : jsonEncode(payload));
+  }
 
   /// Polls until the run leaves `running`. A fixed sleep here was flaky under
   /// a loaded machine: the status had not always changed yet.
@@ -116,6 +134,27 @@ void main() {
     expect('$status', isNot(contains(_credA)));
   });
 
+  test('a mixed team starts, on a key for each of its providers', () async {
+    await start();
+    const spec = 'deepseek:model-x+openrouter:maker/model-y@high';
+    final missing = await post({...body(), 'teams': [spec]});
+    expect(missing.statusCode, 400);
+    expect((jsonDecode(missing.body) as Map)['error'], contains('"openrouter"'));
+
+    const key = 'or-key-0123456789abcdef';
+    final r = await post({
+      ...body(),
+      'teams': [spec],
+      'credentials': {'deepseek': _credA, 'anthropic': _credH, 'openrouter': key},
+    });
+    expect(r.statusCode, 202);
+    final plan = launched.single.$2;
+    expect(plan.teamsArgument, contains('+'));
+    expect(plan.jobEnvironment, {
+      'DEEPSEEK_API_KEY': _credA, 'ANTHROPIC_API_KEY': _credH, 'OPENROUTER_API_KEY': key,
+    });
+  });
+
   test('a failed run reports no reason — it might quote a credential',
       () async {
     await start();
@@ -152,10 +191,32 @@ void main() {
       expect(launched, isEmpty);
     });
 
+    test('a key its provider refuses: named, not quoted, nothing used up', () async {
+      Map<String, String>? asked;
+      var bad = ['anthropic'];
+      await start(checkKeys: (keys) async {
+        asked = keys;
+        return bad;
+      });
+      for (var i = 0; i < 5; i++) {
+        final r = await post(body());
+        expect(r.statusCode, 400);
+        expect(r.body, allOf(contains('Anthropic said the key is not valid'), isNot(contains(_credH))));
+      }
+      // One key for every team, the reference opponent included.
+      expect(asked, {'deepseek': _credA, 'anthropic': _credH});
+      expect(launched, isEmpty);
+      bad = [];
+      expect((await post(body())).statusCode, 202);
+    });
+
     test('bad or missing sign-in', () async {
       await start();
-      expect((await post(body(token: 'forged'))).statusCode, 401);
-      expect((await post({...body()}..remove('idToken'))).statusCode, 401);
+      expect((await signIn('forged')).statusCode, 401);
+      expect((await signIn('good-alice', verifier: 'stolen code')).statusCode, 401);
+      expect((await signIn('good-alice', origin: 'https://evil.example')).statusCode, 403);
+      expect((await post({...body(), 'session': 'forged'})).statusCode, 401);
+      expect((await post({...body()}..remove('session'))).statusCode, 401);
       expect(launched, isEmpty);
     });
 
@@ -196,13 +257,13 @@ void main() {
       final r = await post(body());
       expect(r.statusCode, 400);
       expect(r.body, contains('Try again after'));
-      expect((await post(body(token: 'good-bob'))).statusCode, 202);
+      expect((await post(body(as: 'bob'))).statusCode, 202);
     });
 
     test('busy: too many runs at once', () async {
       await start(maxRuns: 1);
       expect((await post(body())).statusCode, 202);
-      expect((await post(body(token: 'good-bob'))).statusCode, 503);
+      expect((await post(body(as: 'bob'))).statusCode, 503);
     });
 
     test('unknown routes and runs', () async {
@@ -271,7 +332,7 @@ void main() {
       await launch('r3', somePlan(), _asker, null);
       final text = File('${tmp.path}/seen.json').readAsStringSync();
       final request = jsonDecode(text) as Map;
-      expect(request['requester'], {'email': 'someone@visitor.example', 'subject': '42'});
+      expect(request['requester'], {'login': 'some-visitor', 'subject': 'github:42'});
       expect(request['games'], greaterThan(0));
       expect(text, isNot(contains(_credA)));
       expect(text, isNot(contains(_credH)));

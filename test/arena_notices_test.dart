@@ -12,8 +12,7 @@ import '../eval/src/arena/run_notices.dart';
 import '../eval/src/arena/server.dart';
 
 const _key = 'CALLER-VALUE-DEEPSEEK';
-const _email = 'someone@visitor.example';
-const _asker = VerifiedUser(subject: '42', email: _email);
+const _asker = VerifiedUser(subject: 'github:42', login: 'some-visitor');
 
 ByokPlan _plan() => planByokRun(
     const ByokRequest(
@@ -126,9 +125,9 @@ void main() {
           publishCommand: ['bash', '-c', 'cp {out}/request.json ${tmp.path}/seen.json'],
         );
 
-    test('is followed on its own issue, which names nobody', () async {
+    test('is followed on its own issue, which mentions who asked', () async {
       final hub = _GitHub();
-      final issue = (await hub.issues.open('cabc', _plan()))!;
+      final issue = (await hub.issues.open('cabc', _plan(), _asker))!;
       expect(issue.url, 'https://github.com/o/r/issues/12');
       final half = jsonEncode(_runJson(played: 1)), whole = jsonEncode(_runJson());
       await launcher("mkdir -p {out} && echo '{origin}' > ${tmp.path}/origin && "
@@ -142,17 +141,18 @@ void main() {
         'PATCH /repos/o/r/issues/12',
         'POST /repos/o/r/issues/12/comments',
       ]);
+      expect(hub.calls[0].$3['body'], startsWith('@some-visitor started this run'));
       expect(hub.calls[1].$3['body'], contains('1 of 4 games'));
       expect(hub.calls[2].$3['body'], contains('3 of 4 games'));
       expect(hub.calls[3].$3['body'], contains('checked next'));
-      for (final private in [_email, _key, '"42"']) {
+      for (final private in [_key, 'github:42']) {
         expect(hub.text, isNot(contains(private)));
       }
     });
 
     test('that fails says so without the reason, and closes the issue', () async {
       final hub = _GitHub();
-      final issue = await hub.issues.open('cabc', _plan());
+      final issue = await hub.issues.open('cabc', _plan(), _asker);
       await expectLater(launcher('exit 9')('cabc', _plan(), _asker, issue), throwsStateError);
       expect(hub.calls[1].$3['body'], contains('This run failed'));
       expect(hub.calls[2].$3, {'state': 'closed', 'state_reason': 'not_planned'});
@@ -160,7 +160,7 @@ void main() {
 
     test('plays on when GitHub says no', () async {
       final hub = _GitHub(status: 403);
-      final issue = await hub.issues.open('cabc', _plan());
+      final issue = await hub.issues.open('cabc', _plan(), _asker);
       expect(issue, isNull);
       await launcher("mkdir -p {out} && echo '{origin}' > ${tmp.path}/origin")(
           'cabc', _plan(), _asker, issue);

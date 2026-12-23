@@ -25,7 +25,7 @@ function h(tag, attrs, ...children) {
 }
 const date = (iso) => (Number.isNaN(Date.parse(iso)) ? '' : new Date(iso).toISOString().slice(0, 16).replace('T', ' '));
 const source = (r) => r.origin?.kind || 'maintainer';
-const person = (r) => r.requester?.email || r.requester?.subject || r.origin?.by || (source(r) === 'maintainer' ? 'Maintainer' : 'Unknown');
+const person = (r) => (r.requester?.login && `@${r.requester.login}`) || r.requester?.subject || r.origin?.by || (source(r) === 'maintainer' ? 'Maintainer' : 'Unknown');
 const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
 
 const root = document.getElementById('admin');
@@ -123,7 +123,7 @@ const search = h('input', { type: 'search', placeholder: 'Run, person or team', 
   root.replaceChildren(
     h('div', { class: 'admin-top' }, h('h1', null, 'Runs'),
       h('span', { class: 'small' }, h('a', { href: '/' }, 'Public site'), ' · ', h('a', { href: '/.auth/logout?post_logout_redirect_uri=/' }, 'Sign out'))),
-    h('p', { class: 'muted small' }, `Private: this page shows requesters’ email addresses. Built ${date(data.generatedAt)} UTC, at the last publish. ` +
+    h('p', { class: 'muted small' }, `Private: this page shows who asked for each run. Built ${date(data.generatedAt)} UTC, at the last publish. ` +
       `${data.runs.filter((r) => source(r) !== 'maintainer').length} run(s) asked for by ${people.size} other people.`),
     h('div', { class: 'filters' }, search, select('All states', 'state', STATES), select('All sources', 'source', SOURCES)),
     list);

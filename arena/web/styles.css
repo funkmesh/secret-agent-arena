@@ -89,9 +89,10 @@ main { max-width: 1100px; margin: 0 auto; padding: 1.5rem 16px 3rem; outline: no
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
 .insights { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .75rem; margin: 1rem 0; }
-.featured { display: grid; gap: .75rem; margin: 1rem 0 2rem; }
-.featured h3 { margin: .2rem 0 .4rem; }
-.featured p { max-width: 75ch; margin: .5rem 0; }
+.featured { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: .6rem 2rem; align-items: start; list-style: none; margin: .5rem 0 1.5rem; padding: 0; }
+.featured > li > a { font-weight: 600; }
+.featured summary { cursor: pointer; }
+.featured p { max-width: 75ch; margin: .4rem 0; }
 .insight { border-left: 3px solid var(--accent); }
 .insight .kind { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 

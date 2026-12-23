@@ -232,7 +232,9 @@ function shortLabel(label) {
   else if ((r = m.match(/^qwen([\d.]+)-(\w+)$/))) m = `Qwen${r[1]} ${r[2].toUpperCase()}`;
   else if ((r = m.match(/^glm-([\d.]+)(?:-(\w+))?$/))) m = `GLM ${r[1]}${r[2] ? ' ' + cap(r[2]) : ''}`;
   const effort = parts.slice(1).map((q) => EFFORT_SHORT[q.trim()]).find(Boolean);
-  return effort ? `${m} ${effort}` : m;
+  // Present only where the token limit is what tells two teams apart.
+  const limit = parts.slice(1).map((q) => q.match(/^(\d+k?) tokens$/)?.[1]).find(Boolean);
+  return [m, effort, limit].filter(Boolean).join(' ');
 }
 SAA.shortLabel = shortLabel;
 

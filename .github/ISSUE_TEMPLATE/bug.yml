@@ -1,10 +1,10 @@
 name: Bug report
 description: File a bug. The maintainer reviews it and may start an automated fix.
 title: "[bug]: "
-# Filing a bug does NOT start the automated fix. Once the repository is public,
-# anyone can file an issue, and its text becomes the fixing agent's prompt.
-# The repository owner starts a fix by adding the `claude-fix` label after
-# reviewing the issue (see .github/workflows/claude-fix.yml).
+# Filing a bug does NOT start the automated fix: anyone can file an issue, and
+# its text becomes the fixing agent's prompt. The repository owner starts a fix
+# by adding the `claude-fix` label after reviewing the issue (see
+# .github/workflows/claude-fix.yml).
 labels: ["bug"]
 body:
   - type: textarea

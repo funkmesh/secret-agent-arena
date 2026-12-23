@@ -1,7 +1,7 @@
 name: Back up Secret Agent Arena
 
 # Weekly snapshot of every published game record, kept OFF Azure as a release
-# asset on this (private) repo. Since 2026-12-15 the storage account is the only
+# asset on this repo (the records are public anyway). Since 2026-12-15 the storage account is the only
 # live copy of the full traces, so a lost or overwritten account would otherwise
 # lose the leaderboard's evidence.
 #

@@ -171,6 +171,9 @@ SITE_ARGS=(--records "$EXISTING,$RECORDS" --out "$OUT")
 # The community-runs server's origin, once there is one (arena/README.md).
 [ -n "${ARENA_RUN_SERVER:-}" ] && SITE_ARGS+=(--run-server "$ARENA_RUN_SERVER")
 
+# On CI, the commit being published (arena-backup.yml rebuilds with it).
+[ -n "${GITHUB_SHA:-}" ] && SITE_ARGS+=(--commit "$GITHUB_SHA")
+
 # arena_site de-duplicates by game id, so re-publishing a run is harmless.
 dart run eval/bin/arena_site.dart "${SITE_ARGS[@]}"
 

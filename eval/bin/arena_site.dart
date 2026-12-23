@@ -27,6 +27,9 @@
 //            e.g. `https://runs.example.com`. The page then offers runs on a
 //            visitor's own API keys, and its CSP allows that origin. Default:
 //            not offered.
+// --commit   The commit of this repository the site is built from, recorded in
+//            the index as `builtFrom` so that arena-backup.yml can rebuild it
+//            with the same code. Default: not recorded.
 // --include-unranked  Also RATE games involving unranked configs (test bots,
 //            `local:` endpoints with no declared build). Demos and
 //            development only.
@@ -104,6 +107,11 @@ void main(List<String> args) {
       stderr.writeln('--run-server must be an https origin with no path: $runServer');
       exit(2);
     }
+  }
+  final commit = opts['commit'];
+  if (commit != null && !RegExp(r'^[0-9a-f]{40}$').hasMatch(commit)) {
+    stderr.writeln('--commit must be a full commit id: $commit');
+    exit(2);
   }
   final extraOrigins = [?traceOrigin?.toString(), ?runServer];
 
@@ -288,6 +296,7 @@ void main(List<String> args) {
     if (withdrawnList.isNotEmpty) 'withdrawn': withdrawnList,
     'traceBase': ?traceBase,
     'runServer': ?runServer,
+    'builtFrom': ?commit,
   }));
 
   if (withdrawnList.isNotEmpty) {

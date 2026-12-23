@@ -110,6 +110,9 @@ Future<Map<String, dynamic>> _game(String id, int seed) async {
   return jsonDecode(jsonEncode(r.toJson())) as Map<String, dynamic>;
 }
 
+/// The commit CI says it is publishing.
+final _commit = 'c0' * 20;
+
 Map<String, dynamic> _positionRun(String id) => {
       'schema': kPositionRunSchema,
       'runId': id,
@@ -175,6 +178,7 @@ void main() {
           'ARENA_SWA_NAME': swa,
           'ARENA_TRACE_BASE': '',
           'FAKE_SWA_OUT': '${tmp.path}/swa',
+          'GITHUB_SHA': _commit,
         },
       );
 
@@ -243,6 +247,7 @@ void main() {
     for (final dir in [swaOut, '$store.uploaded']) {
       final index = jsonDecode(File('$dir/data/index.json').readAsStringSync()) as Map;
       expect(index['traceBase'], 'https://fake.example/data/traces/');
+      expect(index['builtFrom'], _commit);
       expect(File('$dir/index.html').readAsStringSync(),
           contains("connect-src 'self' https://fake.example https://openrouter.ai;"));
     }

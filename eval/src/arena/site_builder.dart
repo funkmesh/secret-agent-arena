@@ -13,6 +13,7 @@
 import 'eval_sets.dart';
 import 'harness.dart';
 import 'insights.dart';
+import 'notable_games.dart';
 import 'prices.dart';
 import 'ratings.dart';
 import 'role_ratings.dart';
@@ -255,6 +256,18 @@ SiteIndex buildSiteIndex({
   );
 
   // Clue-giving and guessing rated apart, over every rated in-scope game.
+  // Ratings from the widest set, and only for teams that have played enough of
+  // it: a provisional rating would make upsets out of noise.
+  final elo = <String, num>{
+    if (widest != null)
+      for (final t in ((leaderboards[widest.id] as Map)['teams'] as List).cast<Map>())
+        if (t['provisional'] != true) t['team'] as String: t['elo'] as num,
+  };
+  final notable = findNotableGames([
+    for (final r in scoped)
+      if (r['outcome'] != 'voided') r
+  ], elo);
+
   final roles = computeRoleRatings([
     for (final r in scoped)
       if (r['outcome'] != 'voided')
@@ -366,6 +379,7 @@ SiteIndex buildSiteIndex({
     'leaderboards': leaderboards,
     'insights': insights,
     'overall': overall.json,
+    'notable': notable,
     'roles': roles,
     'spend': spend,
     'runs': runList,

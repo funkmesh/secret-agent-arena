@@ -40,5 +40,21 @@ void main() {
           ['v2-rated-1-0037']);
       expect(_js([], 'return SAA.featuredSection();'), isNull);
     });
+
+    test('the build\'s finds follow, without the hand-written games', () {
+      final found = _js(['v2-rated-1-0037', 'new-1'], '''
+        SAA.index.notable = [
+          { gameId: 'v2-rated-1-0037', kind: 'Comeback', turn: 5, title: 'a', text: 'b' },
+          { gameId: 'new-1', kind: 'Upset', turn: 7, title: 'T', text: 'why' },
+          { gameId: 'gone-1', kind: 'Upset', turn: 7, title: 'a', text: 'b' },
+        ];
+        return SAA.foundGames().map(({ id, kind, title, text, look }) => ({ id, kind, title, text, look }));
+      ''');
+      expect(found, [
+        {'id': 'new-1', 'kind': 'Upset', 'title': 'T', 'text': ['why'], 'look': 'Turn 7.'},
+      ]);
+      // An index built before the finder existed.
+      expect(_js(['new-1'], 'return SAA.foundGames();'), isEmpty);
+    });
   }, skip: hasNode ? false : 'node is not installed');
 }

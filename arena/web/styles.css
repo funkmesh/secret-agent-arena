@@ -61,6 +61,8 @@ code, .mono { font-family: var(--mono); font-size: .85em; }
   padding: .8rem 16px; border-bottom: 1px solid var(--border);
   background: var(--surface); position: sticky; top: 0; z-index: 5;
 }
+/* On a phone it wraps to three rows: too much of the screen to keep. */
+@media (max-width: 600px) { .site-header { position: static; } }
 .brand { font-weight: 700; color: var(--text); display: flex; gap: .45rem; align-items: center; }
 .brand:hover { text-decoration: none; }
 .brand-mark { color: var(--accent); }

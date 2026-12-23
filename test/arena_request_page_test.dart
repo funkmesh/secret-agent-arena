@@ -181,7 +181,7 @@ void main() {
     ]);
   }, skip: hasNode ? false : 'node is not installed');
 
-  test('the model list searches every provider, newest first, each model once', () {
+  test('the model list searches every provider, rated then newest first, each model once', () {
     final got = _js(r'''
       const list = [
         { provider: 'openai', model: 'gpt-6.2-sol', created: 5 },
@@ -189,21 +189,42 @@ void main() {
         { provider: 'openrouter', model: 'moonshotai/kimi-k3.1-pro', created: 9 },
         { provider: 'openai', model: 'gpt-old' },
       ];
-      const ids = (q) => SAA.searchModels(list, q).map((m) => m.model);
-      return [ids(), ids({ text: 'sol GPT' }), ids({ provider: 'openrouter' }), ids({ text: 'nothing' })];
+      const ids = (text, rating) => SAA.searchModels(list, text, rating).map((m) => m.model);
+      return [ids(), ids('sol GPT'), ids('openrouter'), ids('openai/'), ids('nothing'), ids('', (m) => m.model === 'gpt-old' && 1500)];
     ''');
     expect(got, [
       ['moonshotai/kimi-k3.1-pro', 'gpt-6.2-sol', 'gpt-old'],
       ['gpt-6.2-sol'],
       ['moonshotai/kimi-k3.1-pro', 'openai/gpt-6.2-sol'],
+      ['openai/gpt-6.2-sol'],
       [],
+      ['gpt-old', 'moonshotai/kimi-k3.1-pro', 'gpt-6.2-sol'],
     ]);
   }, skip: hasNode ? false : 'node is not installed');
 
-  test('an unlisted id counts only when its provider is clear', () {
-    expect(_js('''return [SAA.typedModel('gpt-9', ''), SAA.typedModel('gpt-9', 'openai'),
-      SAA.typedModel('x/y', ''), SAA.typedModel('a, b', 'openai')];'''), [
-      null, {'provider': 'openai', 'model': 'gpt-9'}, {'provider': 'openrouter', 'model': 'x/y'}, null,
+  test('an unlisted id is offered from each provider it could belong to', () {
+    expect(_js('''const from = (text) => SAA.typedModels(text, ['anthropic', 'openai', 'openrouter']).map((m) => m.provider);
+      return [from('gpt-9'), from('x/y'), from('a, b'), from('')];'''), [
+      ['anthropic', 'openai'], ['openrouter'], [], [],
+    ]);
+  }, skip: hasNode ? false : 'node is not installed');
+
+  test('teams that cannot meet, or would say nothing, are pointed out', () {
+    final got = _js('''
+      const t = (model) => ({ provider: 'openai', model, effort: 'low' });
+      const mixed = SAA.teamOf(t('a'), t('b'));
+      const check = (team, opponents, rated = 'z') => {
+        const { problem, warning } = SAA.checkTeams(team, opponents, (x) => SAA.specOf(x).includes(rated));
+        return problem ?? warning ?? 'fine';
+      };
+      return [check(null, [t('z')]), check(t('a'), [t('z'), null]), check(t('a'), [t('a')]), check(t('a'), [t('z'), t('z')]),
+        check(t('a'), [t('b')]), check(t('a'), [t('z')]), check(mixed, [t('a'), t('z')]),
+        SAA.teamName(mixed), SAA.teamName(t('a'))];
+    ''') as List;
+    expect(got, [
+      startsWith('Pick a spymaster'), startsWith('Opponent 2 needs'), startsWith('The opponent is the same as your team'),
+      startsWith('Opponent 2 is the same as Opponent 1'), startsWith('None of these teams'), 'fine', 'fine',
+      'a · low (clues) + b · low (guesses)', 'a · low',
     ]);
   }, skip: hasNode ? false : 'node is not installed');
 
@@ -222,10 +243,10 @@ void main() {
       final got = _js('''
         const t = (provider, model) => ({ provider, model, effort: 'medium' });
         const plan = SAA.serverPlan({ models: [t('openai', 'x')], opponents: [t('openrouter', 'a/b'), t('openai', 'y')], boards: 1 }, '$kDefaultReferenceTeam');
-        return [...SAA.keysFor(plan)].map(([id, teams]) => [id, teams.map((x) => x.model)]);
+        return [...SAA.keysFor(plan)];
       ''');
       expect(got, [
-        ['openai', ['x', 'y']], ['openrouter', ['a/b']], ['anthropic', ['claude-haiku-5-5']],
+        ['openai', ['x · medium', 'y · medium']], ['openrouter', ['a/b · medium']], ['anthropic', ['claude-haiku-5-5 · medium']],
       ]);
     });
 
@@ -233,11 +254,11 @@ void main() {
       final got = _js('''
         const m = (provider, model) => ({ provider, model, effort: 'high' });
         const plan = { models: [SAA.teamOf(m('openai', 'x'), m('google', 'y')), SAA.teamOf(m('openai', 'x'), m('openai', 'z'))], opponents: [] };
-        return [...SAA.keysFor(plan)].map(([id, teams]) => [id, teams.map(SAA.specOf)]);
+        return [...SAA.keysFor(plan)];
       ''');
       expect(got, [
-        ['openai', ['openai:x@high+google:y@high', 'openai:x@high+openai:z@high']],
-        ['google', ['openai:x@high+google:y@high']],
+        ['openai', ['x · high (clues)', 'x · high (clues) + z · high (guesses)']],
+        ['google', ['y · high (guesses)']],
       ]);
     });
 

@@ -47,16 +47,20 @@ function serverPlan(plan, reference) {
   return { ...plan, opponents: [...plan.opponents, { provider, model, effort: effort || null }] };
 }
 
-/** Every key a run needs: provider id -> the teams it pays for. */
+/** Every key a run needs: provider id -> what it pays for, in words. */
 function keysFor(plan) {
   const keys = new Map();
+  const add = (id, what) => keys.set(id, [...(keys.get(id) || []), what]);
   for (const t of [...plan.models, ...plan.opponents]) {
-    // A mixed team can need two keys; one whose models share a provider, one.
-    for (const id of new Set(SAA.rolesOf(t).map((m) => m.provider))) keys.set(id, [...(keys.get(id) || []), t]);
+    const [clues, guesses] = SAA.rolesOf(t);
+    if (clues.provider === guesses.provider) add(clues.provider, SAA.teamName(t));
+    else {
+      add(clues.provider, `${SAA.teamName(clues)} (clues)`);
+      add(guesses.provider, `${SAA.teamName(guesses)} (guesses)`);
+    }
   }
   return keys;
 }
-const teamName = (t) => t.label || [...new Set(SAA.rolesOf(t))].map((m) => [m.model, m.effort].filter(Boolean).join(' · ')).join(' + ');
 
 Object.assign(SAA, { acceptSignIn, signInUrl, serverPlan, keysFor });
 
@@ -74,7 +78,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
   const server = SAA.site.runServer;
   if (!server) return null;
   takeReply();
-  const el = h('section', { hidden: true });
+  const el = h('section', { class: 'card', hidden: true });
   const fields = new Map(); // provider id -> password input, kept across updates
   const status = h('p', { 'aria-live': 'polite' });
   const link = h('p'); // to the run's GitHub issue, once it has one
@@ -167,9 +171,9 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
 
   function draw() {
     if (!config) return;
-    const head = [h('h2', null, 'Run it now with your own keys'),
-      h('p', { class: 'small' }, 'The arena plays the games on your API keys, and your providers bill you directly. The games are checked, then published here for everyone, marked as a community run.')];
-    if (!plan) return el.replaceChildren(...head, h('p', { class: 'muted' }, 'Pick a model first.'), status, link);
+    const head = [h('h3', null, 'Run it now with your own keys'),
+      h('p', { class: 'small' }, 'You pay: the arena plays the games on your API keys, and your providers bill you directly. The games are checked, then published here for everyone, marked as a community run.')];
+    if (!plan) return el.replaceChildren(...head, h('p', { class: 'muted' }, 'Pick the teams first.'), status, link);
     const full = serverPlan(plan, config.referenceTeam);
     const keys = keysFor(full), label = names();
     if (!signedIn || signedIn.expires < Date.now()) {
@@ -181,7 +185,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     }
     const total = SAA.runCost(full, measured, priceOf);
     const problem = total.games > config.maxGames
-      ? `That is ${total.games} games; a run may have at most ${config.maxGames}. Pick fewer opponents or boards.` : null;
+      ? `That is ${total.games} games; a run may have at most ${config.maxGames}. Pick fewer opponents or games.` : null;
     const cap = SAA.costCap(total);
     if (problem) return el.replaceChildren(...head, h('p', { class: 'failed' }, problem), status, link);
 
@@ -196,12 +200,12 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     agree.addEventListener('change', ready);
     const cost = SAA.costText(total);
     el.replaceChildren(...head,
-      ...(full === plan ? [] : [h('p', { class: 'small' }, `Every run also plays ${config.referenceTeam}, so that ratings stay comparable. It is included in the cost below.`)]),
+      ...(full === plan ? [] : [h('p', { class: 'small' }, `Your team also plays ${SAA.teamName(full.opponents.at(-1))}, in a separate match. Every run here does, so that ratings stay comparable. It is included in the cost below.`)]),
       h('div', { class: 'req-row' }, needed.map((id) => {
         const input = field(id);
         input.oninput = ready;
         return h('label', { class: 'grow' }, `${label.get(id) ?? id} API key`, input,
-          h('span', { class: 'small' }, `Pays for ${keys.get(id).map(teamName).join(', ')}`));
+          h('span', { class: 'small' }, `Pays for ${keys.get(id).join(', ')}`));
       })),
       h('p', { class: 'muted small' }, 'Every key is checked with its provider before anything is played. Make a new key with a spending limit, and delete it when the run is done. Your keys go to the arena’s server over HTTPS, are held in memory while the games are played, and are not stored. ' + (config.runIssues
         ? `A public GitHub issue follows the run and names you, @${signedIn.login}, so that GitHub can notify you.`

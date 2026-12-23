@@ -22,7 +22,7 @@ body:
     id: opponents
     attributes:
       label: Opponents
-      description: Teams on the leaderboard it should play. Leave blank to let the maintainer choose.
+      description: One team per line. Each is played in a separate match. Leave blank to let the maintainer choose.
     validations:
       required: false
   - type: input

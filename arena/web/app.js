@@ -600,6 +600,13 @@ SAA.outcomeText = outcomeText;
 
 // ----------------------------------------------------------------------- runs
 
+/** A run's teams, one to a line; a long list is folded away behind its count. */
+function teamList(ids) {
+  const list = h('ul', { class: 'teams' }, ids.map((id) => h('li', null, SAA.teamLabel(id))));
+  return ids.length <= 3 ? list
+    : h('details', { onclick: (e) => e.stopPropagation() }, h('summary', null, `${ids.length} teams`), list);
+}
+
 SAA.views.runs = () => {
   const runs = SAA.index.runs;
   const withdrawn = (SAA.site.withdrawn || []).filter((w) => w.version === SAA.index.id);
@@ -619,7 +626,7 @@ SAA.views.runs = () => {
             h('td', null, r.evalSet),
             h('td', { class: 'num' }, r.games), h('td', { class: 'num' }, r.rated), h('td', { class: 'num' }, r.voided),
             h('td', { class: 'num', title: r.costPartial ? 'At least this much: some turns reported no token counts' : 'Hosted models at list price' }, r.cost == null ? '—' : (r.costPartial ? '≥ ' : '') + money(r.cost)),
-            h('td', { class: 'team' }, r.teams.map(SAA.teamLabel).join(' · '))))))),
+            h('td', { class: 'run-teams' }, teamList(r.teams))))))),
     withdrawn.length > 0 && h('div', null,
       h('h2', null, 'Withdrawn runs'),
       h('p', { class: 'muted' }, 'Taken out of the results by the maintainer. None of their games count anywhere on this site.'),

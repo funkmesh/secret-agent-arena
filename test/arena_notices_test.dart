@@ -77,7 +77,7 @@ void main() {
     final p = RunProgress.fromRunJson(_runJson(stopped: true))!;
     final m = finishedMessage(p, ownKeys: true);
     expect(m, contains(r'3 of 4 games played, $9.10 spent at list price (cap $16.00)'));
-    expect(m, allOf(contains('passed the cost cap'), contains('1 game(s) failed')));
+    expect(m, allOf(contains('passed the cost cap'), contains('1 game failed and does')));
     expect(m, isNot(contains('401')));
     expect(finishedMessage(null, ownKeys: false), contains('failed before any game'));
     expect(finishedMessage(RunProgress.fromRunJson(_runJson(finished: false)), ownKeys: false),

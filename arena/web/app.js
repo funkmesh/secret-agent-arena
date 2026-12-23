@@ -57,6 +57,8 @@ const fmt = {
   },
 };
 SAA.fmt = fmt;
+/** "1 game", "1,548 games" */
+const gameCount = (n) => `${n.toLocaleString('en-US')} game${n === 1 ? '' : 's'}`;
 SAA.teamLabel = (id) => SAA.index.teams[id]?.label ?? id;
 
 async function getJson(path) {
@@ -577,9 +579,9 @@ SAA.views.games = (params) => {
     !team && !run && !onBoard && SAA.featuredGames().length + SAA.foundGames().length > 0 && [SAA.featuredSection(), h('h2', null, 'All games')],
     h('div', { class: 'filters' },
       select('team', team, Object.values(idx.teams).map((t) => [t.id, t.label]), 'All teams'),
-      select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs'),
+      select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${gameCount(r.games)}`]), 'All runs'),
       select('board', onBoard, boards.map((b) => [b, b]), 'All boards')),
-    h('p', { class: 'muted small' }, `${rows.length} game(s)${rows.length > shown.length ? ` — showing the latest ${shown.length}` : ''}.`),
+    h('p', { class: 'muted small' }, `${gameCount(rows.length)}${rows.length > shown.length ? ` — showing the latest ${shown.length}` : ''}.`),
     h('div', { class: 'table-wrap' },
       h('table', null,
         h('thead', null, h('tr', null, ['Board', 'Red', 'Blue', 'Result', 'Turns', 'Played'].map((t) => h('th', null, t)))),
@@ -624,7 +626,7 @@ SAA.views.runs = () => {
       h('h2', null, 'Withdrawn runs'),
       h('p', { class: 'muted' }, 'Taken out of the results by the maintainer. None of their games count anywhere on this site.'),
       h('ul', null, withdrawn.map((w) => h('li', null,
-        h('span', { class: 'mono' }, w.runId), ` · ${w.gameIds.length} game(s) · `, askedBy(w.origin),
+        h('span', { class: 'mono' }, w.runId), ` · ${gameCount(w.gameIds.length)} · `, askedBy(w.origin),
         ` · withdrawn ${fmt.date(w.at)}${w.reason ? `: ${w.reason}` : ''}`)))));
 };
 

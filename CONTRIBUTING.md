@@ -16,6 +16,17 @@ Thanks for taking an interest in Secret Agent Arena.
 - **A security problem**: see [SECURITY.md](SECURITY.md). Please report it
   privately.
 
+## Paying for runs
+
+Games cost real money in API fees. To help pay for a run, request it first,
+then [sponsor the arena](https://github.com/sponsors/funkmesh) with a one-time
+amount and say so on your issue. The page's estimate is a guide, not a price.
+
+- A donation pays for games. It buys no say over the rules, the ratings or what
+  is published, and the results are published whatever they show.
+- Money left over, or given for a run that turns out not to be possible, goes to
+  other requested runs.
+
 ## Pull requests
 
 Small, focused fixes are welcome: site bugs, broken links, typos,

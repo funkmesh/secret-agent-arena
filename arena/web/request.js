@@ -9,6 +9,7 @@
 (() => {
 const { h, money } = SAA;
 const REPO = 'https://github.com/funkmesh/secret-agent-arena';
+const SPONSOR = 'https://github.com/sponsors/funkmesh';
 const OPENROUTER_MODELS = 'https://openrouter.ai/api/v1/models';
 const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const MAX_OPPONENTS = 3;
@@ -496,7 +497,10 @@ SAA.views.request = async () => {
         h('p', { class: 'muted small' }, 'List prices for both teams’ tokens. How long a model thinks varies a lot, so a model that has never played can land anywhere in the range.'))].filter(Boolean));
     ask.replaceChildren(
       h('p', null, 'This opens a GitHub issue with the details filled in, for you to check and submit. You are told there if it is played, and how it went.'),
-      h('p', null, h('a', { class: 'button', href: issueUrl(plan, total), rel: 'noopener' }, 'Request this run on GitHub')));
+      h('p', null, h('a', { class: 'button', href: issueUrl(plan, total), rel: 'noopener' }, 'Request this run on GitHub')),
+      h('p', { class: 'small' }, 'Want to help pay for it? Submit the request first, then ',
+        h('a', { href: SPONSOR, rel: 'noopener' }, 'sponsor the arena on GitHub'),
+        text ? ` with a one-time amount (this run is ${text})` : ' with a one-time amount', ' and comment on your issue to say so.'));
     offline.replaceChildren(h('summary', null, 'Only want the results for yourself? Play it on your own computer'),
       h('p', { class: 'small' }, 'With a checkout of ', h('a', { href: REPO, rel: 'noopener' }, 'the repository'), ' and your own API keys in the environment, this plays the same games. Only games the arena runs itself appear on this site.'),
       h('pre', { class: 'mono small' }, command(plan, catalog.evalSet, cap)));

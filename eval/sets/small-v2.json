@@ -2,7 +2,7 @@
  "schema": "saa.evalset.v1",
  "id": "small-v2",
  "title": "Small",
- "description": "10 boards, each screened so that neither colour starts with a dominant opening clue. Every pairing plays each board twice, sides swapped.",
+ "description": "10 boards, screened to leave out those where one colour starts with a dominant opening clue. A board can still favour a colour, so every pairing plays each one twice, sides swapped.",
  "boardCount": 10,
  "boards": [
   {

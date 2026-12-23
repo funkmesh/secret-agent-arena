@@ -36,7 +36,7 @@ const List<ArenaVersion> kArenaVersions = [
     title: 'v2',
     summary: 'One card at a time: the operative sees each reveal before '
         'deciding whether to go on. Both roles see every earlier clue and '
-        'reveal, and boards are screened so neither colour starts ahead.',
+        'reveal.',
     harness: kHarnessV2,
     setIds: ['small-v2'],
   ),

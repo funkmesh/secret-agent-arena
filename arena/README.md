@@ -696,6 +696,8 @@ them to it. The page says so before they start.
 The code is
 `eval/bin/arena_server.dart` (rules in `eval/src/arena/byok.dart`) and
 `arena/web/own-keys.js`. While no server is named the page does not mention it.
+With one, the page's last step is a choice of one way or the other, asking the
+maintainer or own keys, and shows only the chosen way's details.
 
 A visitor signs in with GitHub (public profile only,
 `github_sign_in.dart`), pastes a key for each provider in the run,
@@ -831,7 +833,7 @@ back exactly as they were. A run id that matches nothing stops the publish.
 games, cost and cap. Click a person to see only their runs, tick runs, and copy
 the command that withdraws or restores them.
 
-It holds the email addresses of people who ran games on their own keys, so:
+It holds the GitHub usernames of people who ran games on their own keys, so:
 
 - the page and its data (`arena/admin`, `eval/bin/arena_admin.dart`) go only to
   the Static Web App, never to the public `$web` container;

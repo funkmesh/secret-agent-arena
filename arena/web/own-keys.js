@@ -74,11 +74,12 @@ function takeReply() {
   SAA.signInReply = null;
 }
 
-SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
+/** `onReady(signingIn)`: the server is on; is the visitor back from signing in? */
+SAA.ownKeysPanel = ({ measured, priceOf, evalSet, onReady }) => {
   const server = SAA.site.runServer;
   if (!server) return null;
   takeReply();
-  const el = h('section', { class: 'card', hidden: true });
+  const el = h('div', { hidden: true });
   const fields = new Map(); // provider id -> password input, kept across updates
   const status = h('p', { 'aria-live': 'polite' });
   const link = h('p'); // to the run's GitHub issue, once it has one
@@ -171,8 +172,8 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
 
   function draw() {
     if (!config) return;
-    const head = [h('h3', null, 'Run it now with your own keys'),
-      h('p', { class: 'small' }, 'You pay: the arena plays the games on your API keys, and your providers bill you directly. The games are checked, then published here for everyone, marked as a community run.')];
+    const head = [
+      h('p', null, 'The arena plays the games on your API keys, and your providers bill you directly. The games are checked, then published here for everyone, marked as a community run.')];
     if (!plan) return el.replaceChildren(...head, h('p', { class: 'muted' }, 'Pick the teams first.'), status, link);
     const full = serverPlan(plan, config.referenceTeam);
     const keys = keysFor(full), label = names();
@@ -180,7 +181,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
       return el.replaceChildren(...head,
         h('p', null, 'You will need an API key from ', h('strong', null, [...keys.keys()].map((id) => label.get(id) ?? id).join(', ')),
           keys.size > 1 ? ': one for every provider in the run, opponents included. To need fewer, change the opponents above.' : '.'),
-        h('p', null, h('button', { class: 'plain', type: 'button', onclick: signIn }, 'Sign in with GitHub')),
+        h('p', null, h('button', { class: 'button', type: 'button', onclick: signIn }, 'Sign in with GitHub')),
         h('p', { class: 'muted small' }, `It shares only your public profile, and is how each person is kept to ${config.runsPerDay} runs a day. Your choices above are kept.`), status, link);
     }
     const total = SAA.runCost(full, measured, priceOf);
@@ -195,7 +196,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     }
     const needed = [...keys.keys()];
     const agree = h('input', { type: 'checkbox' });
-    const go = h('button', { class: 'plain', type: 'button', disabled: true, onclick: () => start(full, needed, cap) }, 'Start the run');
+    const go = h('button', { class: 'button', type: 'button', disabled: true, onclick: () => start(full, needed, cap) }, 'Start the run');
     const ready = () => { go.disabled = busy || !agree.checked || needed.some((id) => !field(id).value.trim()); };
     agree.addEventListener('change', ready);
     const cost = SAA.costText(total);
@@ -217,7 +218,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
 
   fetch(`${server}/api/config`, { credentials: 'omit' })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-    .then((c) => { if (c.enabled) { config = c; el.hidden = false; draw(); if (reply) finishSignIn(); } })
+    .then((c) => { if (c.enabled) { config = c; onReady(Boolean(reply)); draw(); if (reply) finishSignIn(); } })
     .catch(() => {}); // no server, no offer: the GitHub route is still there
 
   return { el, update(next) { plan = next; draw(); } };

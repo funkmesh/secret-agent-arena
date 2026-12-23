@@ -7,7 +7,8 @@ name: Back up Secret Agent Arena
 #
 # The snapshot is checked before it is kept: the site is rebuilt from it with
 # arena_site, and the rebuilt index must equal the live one (bar the fields a
-# rebuild sets itself). A snapshot that does not reproduce the leaderboard
+# rebuild sets itself). The rebuild uses the commit the live site was built
+# from, not main, which may hold changes that are not published yet. A snapshot that does not reproduce the leaderboard
 # fails the run and is not uploaded.
 #
 # Releases are tagged backup-weekly-YYYY-MM-DD. The newest KEEP of them are
@@ -39,9 +40,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # to go back to the commit the live site was built from
 
       - name: Snapshot the published records from storage
         run: python3 -I arena/backup.py "$RUNNER_TEMP/snapshot"
+
+      - name: Go back to the code that built the live site
+        run: |
+          built=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("builtFrom") or "")' \
+            "$RUNNER_TEMP/snapshot/data/index.json")
+          # The id comes from the public site, so run nothing outside this
+          # branch's own history.
+          if [[ "$built" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$built" HEAD; then
+            git checkout -q --detach "$built"
+            echo "Rebuilding with $built, which built the live site."
+          else
+            echo "::notice::The live site does not name a commit of this branch; rebuilding with the current code."
+          fi
 
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
@@ -61,7 +77,7 @@ jobs:
           python3 -I - "$RUNNER_TEMP/snapshot/data/index.json" "$RUNNER_TEMP/rebuilt/data/index.json" <<'EOF'
           import json, sys
           # Set by the rebuild itself, or by deploy.sh flags, not by the records.
-          IGNORE = {'generatedAt', 'traceBase', 'notice', 'runServer'}
+          IGNORE = {'generatedAt', 'traceBase', 'notice', 'runServer', 'builtFrom'}
           def strip(x):
               if isinstance(x, dict):
                   return {k: strip(v) for k, v in x.items() if k not in IGNORE}

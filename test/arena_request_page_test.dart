@@ -272,6 +272,19 @@ void main() {
     });
   }, skip: hasNode ? false : 'node is not installed');
 
+  test('--commit is recorded in the index, and must be a full commit id', () {
+    final tmp = Directory.systemTemp.createTempSync('arena_commit_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    Directory('${tmp.path}/none').createSync();
+    ProcessResult build(String commit) => Process.runSync('dart', ['run', 'eval/bin/arena_site.dart',
+        '--records', '${tmp.path}/none', '--out', '${tmp.path}/out', '--commit', commit]);
+    final id = 'a1' * 20;
+    expect(build(id).exitCode, 0);
+    final index = jsonDecode(File('${tmp.path}/out/data/index.json').readAsStringSync()) as Map;
+    expect(index['builtFrom'], id);
+    expect(build('main').exitCode, 2);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   group('--run-server', () {
     ProcessResult build(Directory tmp, String server) {
       Directory('${tmp.path}/none').createSync();

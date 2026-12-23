@@ -284,9 +284,9 @@ Future<void> main(List<String> args) async {
   final set = EvalSet(
     id: setId,
     title: title,
-    description: '$count boards, each screened so that neither colour starts '
-        'with a dominant opening clue. Every pairing plays each board twice, '
-        'sides swapped.',
+    description: '$count boards, screened to leave out those where one colour '
+        'starts with a dominant opening clue. A board can still favour a '
+        'colour, so every pairing plays each one twice, sides swapped.',
     boards: [...inherited, ...accepted],
   );
   Directory(outDir).createSync(recursive: true);

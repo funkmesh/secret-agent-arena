@@ -68,24 +68,30 @@
     return FEATURED.filter((f) => games.has(f.id)).map((f) => ({ ...f, game: games.get(f.id) }));
   };
 
+  /** "Hydrogen med beat Astra high", each name in its team's colour. */
+  function result(g) {
+    const team = (side) => h('span', { class: `pill ${side}` }, SAA.shortLabel(SAA.teamLabel(g[side])));
+    if (!g.winner) return [team('red'), ' drew with ', team('blue')];
+    return [team(g.winner), ' beat ', team(g.winner === 'red' ? 'blue' : 'red')];
+  }
+
+  /** Two lines: the title opens the replay, the line under it the commentary. */
+  function item(f) {
+    const href = SAA.href(`/game/${encodeURIComponent(f.id)}`);
+    return h('li', null,
+      h('a', { href }, f.title),
+      h('details', null,
+        h('summary', { class: 'muted small' }, `${f.kind} · `, result(f.game), ` · ${f.game.turns} turns`),
+        f.text.map((t) => h('p', { class: 'small' }, t)),
+        h('p', { class: 'small' }, h('strong', null, 'Look at: '), f.look, ' Board ', SAA.boardLink(f.game.boardId), '. ',
+          h('a', { href }, 'Open the replay →'))));
+  }
+
   SAA.featuredSection = () => {
     const list = SAA.featuredGames();
     if (list.length === 0) return null;
     return h('section', { 'aria-labelledby': 'featured-h' },
       h('h2', { id: 'featured-h' }, 'Games worth reading'),
-      h('p', { class: 'muted small' },
-        'Picked by hand for what they show, not as a fair sample. In a replay, “Show full trace” under any move opens the prompts, the answer and whatever reasoning the provider returns.'),
-      h('div', { class: 'featured' }, list.map((f) => {
-        const href = SAA.href(`/game/${encodeURIComponent(f.id)}`);
-        return h('article', { class: 'card insight' },
-          h('div', { class: 'kind' }, f.kind),
-          h('h3', null, h('a', { href }, f.title)),
-          h('p', { class: 'small' },
-            h('span', { class: 'pill red' }, SAA.teamLabel(f.game.red)), ' vs ',
-            h('span', { class: 'pill blue' }, SAA.teamLabel(f.game.blue)), ' · ',
-            SAA.outcomeText(f.game), ` · ${f.game.turns} turns · board `, SAA.boardLink(f.game.boardId)),
-          f.text.map((t) => h('p', null, t)),
-          h('p', { class: 'small' }, h('strong', null, 'Look at: '), f.look, ' ', h('a', { href }, 'Open the replay and traces →')));
-      })));
+      h('ul', { class: 'featured' }, list.map(item)));
   };
 })();

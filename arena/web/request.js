@@ -185,10 +185,14 @@ function runCost({ models, opponents, boards }, measured, priceOf) {
 /** Dollars, to a precision an estimate deserves: "$0.13", "$10", "$1,234". */
 const about = (v) => (v < 10 ? `$${Math.max(v, 0.01).toFixed(2)}` : `$${Math.round(v).toLocaleString('en-US')}`);
 
-/** "about $12 (could be $4.10 to $30)", or null when nothing is priced. */
+/**
+ * "about $12 (could be $4.10 to $18)", or null when nothing is priced. The run
+ * stops at its cap, so the range does too.
+ */
 function costText(total) {
   if (total.unknown.length === total.rows.length) return null;
-  const range = total.high > total.low * 1.05 ? ` (could be ${about(total.low)} to ${about(total.high)})` : '';
+  const high = Math.min(total.high, costCap(total) ?? Infinity);
+  const range = high > total.low * 1.05 ? ` (could be ${about(total.low)} to ${about(high)})` : '';
   return `${total.unknown.length ? 'at least ' : ''}about ${about(total.cost)}${range}`;
 }
 
@@ -485,7 +489,7 @@ SAA.views.request = async () => {
         h('span', { class: 'mono' }, teamName(team)), h('strong', null, ' vs '), h('span', { class: 'mono' }, teamName(o)), h('span', { class: 'muted small' }, ` ${n * 2} games`)))),
       warning && h('p', { class: 'req-warn' }, warning),
       total.unknown.length > 0 && h('p', { class: 'failed' }, `No price is known for ${total.unknown.join(', ')}, so ${total.unknown.length > 1 ? 'their' : 'its'} side is not counted. Check the model id.`),
-      cap && h('p', null, `The run stops before it costs more than ${capText(cap)}: the list price is added up after every game, and only games already under way are finished.`),
+      cap && h('p', null, `The run stops before it costs more than ${capText(cap)}: the list price is added up after every game, and only games already under way are finished.${total.high > cap ? ' If these teams cost more than expected, that can mean fewer games.' : ''}`),
       h('details', null, h('summary', null, 'Cost by team'), h('div', { class: 'table-wrap' }, h('table', null,
         h('thead', null, h('tr', null, h('th', null, 'Team'), h('th', { class: 'num' }, 'Games'), h('th', { class: 'num' }, '$/game'), h('th', { class: 'num' }, 'Cost'), h('th', null, 'Based on'))),
         h('tbody', null, total.rows.map((r) => h('tr', null,

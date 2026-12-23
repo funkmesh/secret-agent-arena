@@ -82,6 +82,18 @@ void main() {
     '''), [15, 16, 3.7, 0.16, null, null, r'\$16', r'\$3.70'].map((v) => v is String ? v.replaceAll(r'\', '') : v));
   }, skip: hasNode ? false : 'node is not installed');
 
+  test('the range shown never passes the cap', () {
+    expect(_js('''
+      const text = (high, unknown = []) => SAA.costText({ rows: [1, 2], unknown, cost: 1.8, low: 1.46, high });
+      return [text(2.74), text(2.5), text(2.74, ['x'])];
+    '''), [
+      r'about $1.80 (could be $1.46 to $2.70)',
+      r'about $1.80 (could be $1.46 to $2.50)',
+      // No cap without a price for every team.
+      r'at least about $1.80 (could be $1.46 to $2.74)',
+    ]);
+  }, skip: hasNode ? false : 'node is not installed');
+
   group('expected cost', () {
     test('a team that has played costs what it has cost', () {
       expect(_js("$_measured return side('openai', 'a', 'medium');"),

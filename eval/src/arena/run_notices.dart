@@ -1,8 +1,8 @@
 // What a requested run says on its GitHub issue, from start to results.
 //
 // Every message is PUBLIC. It is built from numbers and cleaned model names
-// only: never from an error message (providers have echoed credentials in
-// those) and never from anything about a visitor.
+// only, never from an error message (providers have echoed credentials in
+// those). The one thing it says about a visitor is their GitHub username.
 
 import 'dart:convert';
 import 'dart:io';
@@ -74,9 +74,11 @@ String ownKeysTitle(String runId) => 'Community run $runId';
 
 /// The body of a run's own issue. It is rewritten as the games are played:
 /// GitHub sends no email for an edit, only for the comments that follow.
-String ownKeysBody(String runId, ByokPlan plan, {RunProgress? progress}) => [
-      'A visitor started this run on their own API keys. '
-          'Progress and results are posted here; subscribe to be told.',
+///
+/// The mention subscribes the visitor, so GitHub tells them about the comments.
+String ownKeysBody(String runId, ByokPlan plan, VerifiedUser user, {RunProgress? progress}) => [
+      '@${user.login} started this run on their own API keys. '
+          'Progress and results are posted here.',
       '',
       '- Run: ${code(runId)}',
       '- Teams: ${[
@@ -229,8 +231,9 @@ class RunIssue {
   final RunIssues _issues;
   final String _runId;
   final ByokPlan _plan;
+  final VerifiedUser _user;
   String? _last;
-  RunIssue._(this._issues, this.number, this._runId, this._plan);
+  RunIssue._(this._issues, this.number, this._runId, this._plan, this._user);
 
   String get url => 'https://github.com/${_issues.repository}/issues/$number';
 
@@ -238,7 +241,7 @@ class RunIssue {
     if (p.line == _last) return;
     _last = p.line;
     await _issues._send('PATCH', '/$number',
-        {'body': ownKeysBody(_runId, _plan, progress: p)});
+        {'body': ownKeysBody(_runId, _plan, _user, progress: p)});
   }
 
   Future<void> finished(RunProgress? p) async {
@@ -265,14 +268,14 @@ class RunIssues {
       : _client = client ?? http.Client();
 
   /// Null when GitHub could not be reached or said no.
-  Future<RunIssue?> open(String runId, ByokPlan plan) async {
+  Future<RunIssue?> open(String runId, ByokPlan plan, VerifiedUser user) async {
     final made = await _send('POST', '', {
       'title': ownKeysTitle(runId),
-      'body': ownKeysBody(runId, plan),
+      'body': ownKeysBody(runId, plan, user),
       'labels': ['community run'],
     });
     final number = made?['number'];
-    return number is int ? RunIssue._(this, number, runId, plan) : null;
+    return number is int ? RunIssue._(this, number, runId, plan, user) : null;
   }
 
   Future<Map<String, dynamic>?> _send(String method, String path, Object body) async {

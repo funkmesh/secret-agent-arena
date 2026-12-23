@@ -841,10 +841,11 @@ async function render() {
 }
 
 (async function start() {
-  // Back from Google sign-in (request.js): the token arrives after the "#".
-  // Take it out of the address bar and the history before anything else.
-  if (/^#(.*&)?(id_token|error)=/.test(location.hash)) {
-    SAA.signInReply = new URLSearchParams(location.hash.slice(1));
+  // Back from GitHub's sign-in page (own-keys.js) with a one-time code. Take it
+  // out of the address bar and the history before anything else.
+  const reply = new URLSearchParams(location.search);
+  if (location.pathname === '/' && reply.has('state') && (reply.has('code') || reply.has('error'))) {
+    SAA.signInReply = reply;
     history.replaceState(null, '', '/#/request');
   }
   // Pages live after the "#". An address typed without it (/about) is served

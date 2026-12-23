@@ -2,6 +2,9 @@
 // top of the Games page. The commentary was written from each game's record and
 // full trace. Teams and results are read from the index, never repeated here,
 // and a game the index no longer lists (a withdrawn run) is left out.
+//
+// After them come the games the site build found by itself (`notable` in the
+// index; eval/src/arena/notable_games.dart), which change as new runs arrive.
 'use strict';
 
 (function () {
@@ -68,6 +71,21 @@
     return FEATURED.filter((f) => games.has(f.id)).map((f) => ({ ...f, game: games.get(f.id) }));
   };
 
+  /** How many of the build's finds are shown before "more". */
+  const FOUND_SHOWN = 3;
+
+  /** What the site build found, in the same shape, without the games above. */
+  SAA.foundGames = () => {
+    const games = new Map(SAA.index.games.map((g) => [g.gameId, g]));
+    const byHand = new Set(FEATURED.map((f) => f.id));
+    return (SAA.index.notable ?? [])
+      .filter((n) => games.has(n.gameId) && !byHand.has(n.gameId))
+      .map((n) => ({
+        id: n.gameId, kind: n.kind, title: n.title, text: [n.text],
+        look: `Turn ${n.turn}.`, game: games.get(n.gameId),
+      }));
+  };
+
   /** "Hydrogen med beat Astra high", each name in its team's colour. */
   function result(g) {
     const team = (side) => h('span', { class: `pill ${side}` }, SAA.shortLabel(SAA.teamLabel(g[side])));
@@ -81,17 +99,22 @@
     return h('li', null,
       h('a', { href }, f.title),
       h('details', null,
-        h('summary', { class: 'muted small' }, `${f.kind} · `, result(f.game), ` · ${f.game.turns} turns`),
+        h('summary', { class: 'muted small' }, `${f.kind} · `, result(f.game), ` · ${f.game.turns} turn${f.game.turns === 1 ? '' : 's'}`),
         f.text.map((t) => h('p', { class: 'small' }, t)),
         h('p', { class: 'small' }, h('strong', null, 'Look at: '), f.look, ' Board ', SAA.boardLink(f.game.boardId), '. ',
           h('a', { href }, 'Open the replay →'))));
   }
 
   SAA.featuredSection = () => {
-    const list = SAA.featuredGames();
+    const found = SAA.foundGames();
+    const list = [...SAA.featuredGames(), ...found.slice(0, FOUND_SHOWN)];
+    const more = found.slice(FOUND_SHOWN);
     if (list.length === 0) return null;
     return h('section', { 'aria-labelledby': 'featured-h' },
       h('h2', { id: 'featured-h' }, 'Games worth reading'),
-      h('ul', { class: 'featured' }, list.map(item)));
+      h('ul', { class: 'featured' }, list.map(item)),
+      more.length > 0 && h('details', { class: 'featured-more' },
+        h('summary', null, `${more.length} more, found in the records each time the site is updated`),
+        h('ul', { class: 'featured' }, more.map(item))));
   };
 })();

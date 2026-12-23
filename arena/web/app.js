@@ -834,6 +834,17 @@ function paintChrome(name) {
     `${site.totals.games} games recorded · updated ${fmt.date(site.generatedAt)} · harness ${idx.harness.id}`;
 }
 
+/** "Insights · Secret Agent Arena"; a game is named by its two teams. */
+function pageTitle(name, parts, node) {
+  const idx = SAA.index, site = SAA.site;
+  const game = name === 'game' && idx.games.find((g) => g.gameId === parts[1]);
+  const page = game ? `${SAA.teamLabel(game.red)} vs ${SAA.teamLabel(game.blue)}, board ${game.boardId}`
+    // The heading's own words, without a badge that follows them.
+    : name === 'leaderboard' ? null : node.querySelector('h1')?.firstChild?.textContent;
+  const old = idx.id === (site.defaultVersion ?? idx.id) ? '' : ` ${idx.title}`;
+  return `${page ? `${page} · ` : ''}Secret Agent Arena${old}`;
+}
+
 async function render() {
   const app = document.getElementById('app');
   const [path, query = ''] = location.hash.replace(/^#/, '').split('?');
@@ -861,7 +872,9 @@ async function render() {
           h('p', null, 'There is no page at this address. ',
             h('a', { href: SAA.href('/') }, 'Go to the leaderboard →')));
     app.replaceChildren(node);
+    document.title = pageTitle(name, parts.map(decodeURIComponent), node);
   } catch (e) {
+    document.title = 'Secret Agent Arena';
     app.replaceChildren(h('p', { class: 'failed' }, `Could not show this page: ${e.message}`));
   }
   window.scrollTo(0, 0);

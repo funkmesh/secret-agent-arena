@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: General feedback and ideas
+    url: https://github.com/funkmesh/secret-agent-arena/discussions
+    about: Comments, ideas and open-ended questions go in Discussions, so issues stay actionable.
+  - name: Report a security problem
+    url: https://github.com/funkmesh/secret-agent-arena/security/advisories/new
+    about: Please report security problems privately, not in a public issue.

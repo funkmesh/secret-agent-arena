@@ -13,9 +13,13 @@
 import 'eval_sets.dart';
 import 'harness.dart';
 import 'insights.dart';
+import 'notable_games.dart';
 import 'prices.dart';
 import 'ratings.dart';
 import 'role_ratings.dart';
+import 'run_catalog.dart';
+import 'run_origin.dart';
+import 'spend.dart';
 import 'versions.dart';
 
 /// Schema of one version's index (leaderboards, insights, games, runs).
@@ -39,6 +43,23 @@ String _teamLabel(Map team, Map configs) {
   return spy == op ? label(spy) : '${label(spy)} (clues) + ${label(op)} (guesses)';
 }
 
+/// The label of the team on [side] of [record], from the record alone.
+String teamLabelOf(Map record, String side) =>
+    _teamLabel(record[side] as Map, (record['configs'] as Map?) ?? const {});
+
+/// The one version [record] belongs to (see [buildSite]). [versions] is newest
+/// first.
+ArenaVersion versionOfRecord(Map record, List<ArenaVersion> versions) {
+  final h = record['harness'] as Map?;
+  for (final v in versions) {
+    if (v.harness.fingerprint() == h?['fingerprint']) return v;
+  }
+  for (final v in versions) {
+    if (v.harness.id == h?['id']) return v;
+  }
+  return versions.last;
+}
+
 /// Builds the whole site: one index per arena version, newest first.
 ///
 /// Every record lands in exactly one version: the one whose harness
@@ -60,15 +81,9 @@ SiteIndex buildSite({
   /// on the tab of the version whose harness it was played under.
   List<Map<String, dynamic>> positionRuns = const [],
 }) {
-  final byFingerprint = {for (final v in versions) v.harness.fingerprint(): v};
-  final byHarnessId = {for (final v in versions) v.harness.id: v};
   final assigned = {for (final v in versions) v.id: <Map<String, dynamic>>[]};
   for (final r in records) {
-    final h = r['harness'] as Map?;
-    final v = byFingerprint[h?['fingerprint']] ??
-        byHarnessId[h?['id']] ??
-        versions.last;
-    assigned[v.id]!.add(r);
+    assigned[versionOfRecord(r, versions).id]!.add(r);
   }
   final built = [
     for (final v in versions)
@@ -102,8 +117,19 @@ SiteIndex buildSite({
         ? null
         : (withGames.isEmpty ? built.first : withGames.first)['id'],
     'versions': built,
+    // What the "Request a run" page offers, and at what price.
+    'catalog': buildRunCatalog(),
     'runs': allRuns,
-    'totals': {'games': records.length},
+    'totals': {
+      'games': records.length,
+      // Every version's list-price spend added up.
+      'spend': double.parse(built
+          .fold<double>(0, (a, b) => a + (((b['spend'] as Map?)?['total'] as num?) ?? 0))
+          .toStringAsFixed(4)),
+      'estimatedLocal': double.parse(built
+          .fold<double>(0, (a, b) => a + (((b['spend'] as Map?)?['estimatedLocal'] as num?) ?? 0))
+          .toStringAsFixed(4)),
+    },
   });
 }
 
@@ -230,6 +256,18 @@ SiteIndex buildSiteIndex({
   );
 
   // Clue-giving and guessing rated apart, over every rated in-scope game.
+  // Ratings from the widest set, and only for teams that have played enough of
+  // it: a provisional rating would make upsets out of noise.
+  final elo = <String, num>{
+    if (widest != null)
+      for (final t in ((leaderboards[widest.id] as Map)['teams'] as List).cast<Map>())
+        if (t['provisional'] != true) t['team'] as String: t['elo'] as num,
+  };
+  final notable = findNotableGames([
+    for (final r in scoped)
+      if (r['outcome'] != 'voided') r
+  ], elo);
+
   final roles = computeRoleRatings([
     for (final r in scoped)
       if (r['outcome'] != 'voided')
@@ -257,6 +295,8 @@ SiteIndex buildSiteIndex({
               'runId': id,
               'evalSet': r['evalSet'],
               'startedAt': r['startedAt'],
+              // Who asked for it. Absent = the maintainer.
+              'origin': ?r['origin'],
               'games': 0,
               'rated': 0,
               'voided': 0,
@@ -279,8 +319,17 @@ SiteIndex buildSiteIndex({
       ..add((r['red'] as Map)['teamId'] as String)
       ..add((r['blue'] as Map)['teamId'] as String);
   }
+  // List-price spend over EVERY game of this version, rated or not.
+  final spend = buildSpend(records, configs);
+  final runCost = spend.remove('runs') as Map<String, dynamic>;
+  final partialRuns = (spend.remove('partialRuns') as List).toSet();
   final runList = runs.values
-      .map((r) => {...r, 'teams': (r['teams'] as Set<String>).toList()..sort()})
+      .map((r) => {
+            ...r,
+            'teams': (r['teams'] as Set<String>).toList()..sort(),
+            if (runCost[r['runId']] != null) 'cost': runCost[r['runId']],
+            if (partialRuns.contains(r['runId'])) 'costPartial': true,
+          })
       .toList()
     ..sort((a, b) =>
         (b['startedAt'] as String).compareTo(a['startedAt'] as String));
@@ -304,6 +353,7 @@ SiteIndex buildSiteIndex({
         'otherHarness': !sameHarness(r),
         'unranked': !allRanked(r),
         if (anySelfHosted(r)) 'selfHosted': true,
+        if ((r['origin'] as Map?)?['kind'] == RunOrigin.ownKeys) 'community': true,
       }
   ]..sort((a, b) =>
       (b['startedAt'] as String).compareTo(a['startedAt'] as String));
@@ -329,7 +379,9 @@ SiteIndex buildSiteIndex({
     'leaderboards': leaderboards,
     'insights': insights,
     'overall': overall.json,
+    'notable': notable,
     'roles': roles,
+    'spend': spend,
     'runs': runList,
     'games': gameList,
     'totals': {

@@ -4,8 +4,10 @@ name: Publish Secret Agent Arena
 # given one, a new run's records, and publishes it to the Static Web App and to
 # the storage account that is the arena's database of record.
 #
-# Two ways in:
+# Ways in:
 #   * chained  — eval.yml calls this after an arena run finishes (publish: true)
+#   * withdraw — dispatch it with `withdraw` (or `restore`) and run ids to take
+#                runs out of the results, or put them back
 #   * manual   — dispatch it with a run id to publish an older run's artifact,
 #                or with no run id at all to rebuild the site from what is
 #                already published (safe: additive, de-duplicated by game id)
@@ -29,6 +31,18 @@ on:
         description: "Run id whose eval-results artifact to publish (blank = rebuild only)"
         default: ""
         type: string
+      withdraw:
+        description: "Arena run ids to take out of the results, comma-separated (reversible; nothing is deleted)"
+        default: ""
+        type: string
+      restore:
+        description: "Withdrawn arena run ids to put back, comma-separated"
+        default: ""
+        type: string
+      reason:
+        description: "Why they are withdrawn. PUBLIC: shown on the site."
+        default: ""
+        type: string
       notice:
         description: "Site banner. Blank keeps whatever is live."
         default: ""
@@ -41,6 +55,8 @@ env:
   ARENA_STORAGE_ACCOUNT: saarenad6a00ca417
   ARENA_SWA_NAME: saarena-site
   ARENA_RG: secret-agent-arena-rg
+  # Repository variable. Unset: the site does not offer runs on visitors' keys.
+  ARENA_RUN_SERVER: ${{ vars.ARENA_RUN_SERVER }}
   SITE_URL: https://agreeable-field-0bf6c800f.2.azurestaticapps.net
 
 jobs:
@@ -50,10 +66,18 @@ jobs:
     # so publishing works from the arena stack today and from main after it
     # merges without touching Entra.
     environment: arena-production
+    # A publish downloads everything, rebuilds the index and uploads it. Two at
+    # once would each drop the other's games from the index, so they queue.
+    # GitHub keeps only ONE waiting: a third cancels the second, visibly. Then
+    # dispatch the cancelled one again.
+    concurrency:
+      group: arena-publish
+      cancel-in-progress: false
     permissions:
       id-token: write   # required to request the OIDC token for azure/login
       contents: read
       actions: read     # required to read another run's artifact
+      issues: write     # to post results on the issue that asked for a run
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -145,7 +169,24 @@ jobs:
           # site, and `${{ }}` in a `run:` is substituted before bash sees it.
           RECORDS: ${{ steps.plan.outputs.records }}
           NOTICE: ${{ steps.plan.outputs.notice }}
+          ARENA_WITHDRAW: ${{ inputs.withdraw }}
+          ARENA_RESTORE: ${{ inputs.restore }}
+          ARENA_WITHDRAW_REASON: ${{ inputs.reason }}
         run: arena/deploy.sh "$RECORDS" "$NOTICE"
+
+      # Never fails the publish: what is live is live.
+      - name: Tell whoever asked for these runs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECORDS: ${{ steps.plan.outputs.records }}
+          WITHDRAW: ${{ inputs.withdraw }}
+          RESTORE: ${{ inputs.restore }}
+        run: |
+          set -euo pipefail
+          dart run eval/bin/run_notices.dart published --index build/arena/data/index.json \
+            --records "$RECORDS" --withdraw "$WITHDRAW" --restore "$RESTORE" --out "$RUNNER_TEMP/notices"
+          arena/notify.sh "$RUNNER_TEMP/notices"
 
       - name: Report what is live
         if: always()

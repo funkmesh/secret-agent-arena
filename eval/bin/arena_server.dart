@@ -3,8 +3,13 @@
 // Configuration, all from the environment:
 //   PORT                   listen port (default 8080)
 //   ARENA_SITE_ORIGIN      the static site's origin — the only allowed caller
-//   GOOGLE_CLIENT_ID       Google Sign-In client id; unset = runs switched off
-//   ARENA_STORAGE_ACCOUNT  where deploy.sh publishes
+//   GITHUB_CLIENT_ID       the OAuth app visitors sign in with, and its secret;
+//   GITHUB_CLIENT_SECRET   either unset = runs switched off
+//   ARENA_STORAGE_ACCOUNT  where submit.sh leaves finished runs for review
+//   ARENA_GITHUB_TOKEN     opens and updates each run's public issue; needs write
+//                          access to this repository's issues ONLY. Unset: runs
+//                          have no issue
+//   ARENA_GITHUB_REPO      default funkmesh/secret-agent-arena
 //   ARENA_RUN_CMD          how to invoke arena_run   (default: dart run …)
 //   ARENA_WORK_DIR         scratch space for run output (default: system temp)
 
@@ -12,13 +17,10 @@ import 'dart:io';
 
 import '../src/arena/byok.dart';
 import '../src/arena/eval_sets.dart';
+import '../src/arena/github_sign_in.dart';
+import '../src/arena/key_check.dart';
+import '../src/arena/run_notices.dart';
 import '../src/arena/server.dart';
-
-class _Disabled implements IdTokenVerifier {
-  @override
-  Future<VerifiedUser> verify(String idToken) async =>
-      throw const ByokRejection('Sign-in is not configured.');
-}
 
 Future<void> main() async {
   final env = Platform.environment;
@@ -29,7 +31,9 @@ Future<void> main() async {
     stderr.writeln('ARENA_SITE_ORIGIN must be set.');
     exit(2);
   }
-  final clientId = env['GOOGLE_CLIENT_ID'];
+  final clientId = env['GITHUB_CLIENT_ID'] ?? '';
+  final clientSecret = env['GITHUB_CLIENT_SECRET'] ?? '';
+  final githubToken = env['ARENA_GITHUB_TOKEN'] ?? '';
   final runCmd = (env['ARENA_RUN_CMD'] ?? 'dart run eval/bin/arena_run.dart')
       .split(' ')
       .where((s) => s.isNotEmpty)
@@ -38,27 +42,35 @@ Future<void> main() async {
       Directory.systemTemp.createTempSync('arena-runs').path;
 
   final server = ArenaServer(
-    verifier: clientId == null || clientId.isEmpty
-        ? _Disabled()
-        : GoogleIdTokenVerifier(clientId),
-    googleClientId: clientId,
+    signIn: clientId.isEmpty || clientSecret.isEmpty
+        ? null
+        : GitHubSignIn(
+            clientId: clientId, clientSecret: clientSecret, redirectUri: '$origin/'),
+    githubClientId: clientId,
+    checkKeys: httpKeyChecker(),
+    issues: githubToken.isEmpty
+        ? null
+        : RunIssues(
+            repository: env['ARENA_GITHUB_REPO'] ?? 'funkmesh/secret-agent-arena',
+            token: githubToken),
     allowedOrigin: origin,
-    boardsInSet: loadEvalSet('small-v1').boards.length,
+    boardsInSet: loadEvalSet(const ByokPolicy().allowedEvalSets.single).boards.length,
     launch: processLauncher(
       workDir: workDir,
       runCommand: [
         ...runCmd,
         '--set', '{set}', '--max-boards', '{boards}', '--teams', '{teams}',
+        '--versus', '{versus}', '--max-cost', '{maxCost}', '--origin', '{origin}',
         '--concurrency', '4', '--run-id', '{runId}', '--out', '{out}',
       ],
-      publishCommand: ['bash', 'arena/deploy.sh', '{out}'],
+      publishCommand: ['bash', 'arena/submit.sh', '{out}', '{runId}'],
     ),
   );
 
   final http = await HttpServer.bind(
       InternetAddress.anyIPv4, int.parse(env['PORT'] ?? '8080'));
   stdout.writeln('Arena server on :${http.port} for $origin — community runs '
-      '${server.enabled ? 'ON' : 'OFF (no GOOGLE_CLIENT_ID)'}');
+      '${server.enabled ? 'ON' : 'OFF (no GitHub OAuth app)'}');
   await for (final req in http) {
     server.handle(req); // each request handles its own errors
   }

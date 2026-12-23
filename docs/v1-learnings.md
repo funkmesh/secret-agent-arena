@@ -1,6 +1,7 @@
 # What arena v1 taught us
 
-*Written 2026-12-11. Everything here is as of that date.*
+*Written 2026-12-11, and as of that date except sections 5 and 6, which were
+brought up to date on 2026-12-22, after v2 was published.*
 
 This is the record of what building and running the first version of Secret
 Agent Arena taught us, written so that someone starting on v2 does not repeat
@@ -659,17 +660,17 @@ boards and said "not significant" plainly.
 
 ## 5. What v2 changed in response
 
-| v1 lesson | v2 change | State on 2026-12-11 | Source |
+| v1 lesson | v2 change | State on 2026-12-22 | Source |
 |---|---|---|---|
-| Guesses committed at once (1.1) | One card per call; the operative sees each reveal | Built. Played in 12 unpublished smoke games | `funkmesh/codenames-ai#76` |
-| Extra guess had nothing to act on (1.2) | Both roles see the full public history | Built | `funkmesh/codenames-ai#76` |
-| Advice in the prompts (1.2) | Rules-only prompts for both roles | Built and re-pinned (`ea0799a3…`: the rule statements of 2026-12-11, the clue-word table, the engine's clue-shape check in the hash, and the fixes from Gemini Neon's review). Signed off 2026-12-12; frozen when the first rated v2 game is published | `funkmesh/secret-agent-arena#3` |
-| Intended words parsed from free text | Spymaster declares its targets with each clue | Built | `funkmesh/codenames-ai#69`, `#76` |
-| Colour-decided boards (1.3) | Boards screened before freezing `small-v2` | Frozen. Screened under the earlier wording only | `funkmesh/codenames-ai#77`, `#80` |
+| Guesses committed at once (1.1) | One card per call; the operative sees each reveal | Live. Over 1,100 rated games | `funkmesh/codenames-ai#76` |
+| Extra guess had nothing to act on (1.2) | Both roles see the full public history | Live | `funkmesh/codenames-ai#76` |
+| Advice in the prompts (1.2) | Rules-only prompts for both roles | Live and frozen (`ea0799a3…`: the rule statements of 2026-12-11, the clue-word table, the engine's clue-shape check in the hash, and the fixes from Gemini Neon's review). Signed off 2026-12-12; frozen since the first rated games were published on 2026-12-15 | `funkmesh/secret-agent-arena#3` |
+| Intended words parsed from free text | Spymaster declares its targets with each clue | Live | `funkmesh/codenames-ai#69`, `#76` |
+| Colour-decided boards (1.3) | Boards screened before freezing `small-v2` | Frozen. Screened under the earlier wording only. Two of the ten still favour a colour in play, which playing both sides cancels | `funkmesh/codenames-ai#77`, `#80` |
 | Copied leaderboards (1.5) | One set only | Done for v2. v1's three tables unchanged | `funkmesh/codenames-ai#71` |
-| Roles not separated (1.6) | Role ratings, a role-grid option, a bank of 200 frozen positions | Built. No real run beyond a smoke test | `funkmesh/codenames-ai#79`, `#81` |
-| Cost invisible (2.4) | Cost per game and a cost frontier on the leaderboard | Live on the v1 tab | `funkmesh/codenames-ai#78` |
-| Versions not separable | One tab per arena version; a version ties a harness to its sets | Live. The v2 tab is empty | `funkmesh/codenames-ai#75`; [`versions.dart`](../eval/src/arena/versions.dart) |
+| Roles not separated (1.6) | Role ratings, a role-grid option, a bank of 200 frozen positions | Built. No v2 run beyond a smoke test | `funkmesh/codenames-ai#79`, `#81` |
+| Cost invisible (2.4) | Cost per game and a cost frontier on the leaderboard | Live | `funkmesh/codenames-ai#78` |
+| Versions not separable | One tab per arena version; a version ties a harness to its sets | Live. Visitors land on v2 | `funkmesh/codenames-ai#75`; [`versions.dart`](../eval/src/arena/versions.dart) |
 
 The full description of v2 is in [`arena/README.md`](../arena/README.md).
 
@@ -677,10 +678,10 @@ The full description of v2 is in [`arena/README.md`](../arena/README.md).
 
 For the owner to decide or do:
 
-- [ ] **Sign off the v2 prompt wording.** It can change freely until the first
-  rated v2 game is published, and never after.
-- [ ] **The first rated v2 run.** Not started. It costs real money and freezes
-  the wording.
+- [x] **Sign off the v2 prompt wording.** Done 2026-12-12. It can no longer
+  change: any new wording is a v3.
+- [x] **The first rated v2 run.** Published 2026-12-15
+  ([report](../eval/reports/arena-v2-rated-small-v2-2026-12-14.md)).
 - [x] **Create the Claude API federation rule** in the Claude Console and set
   the repository variables ([`.github/AUTOMATION.md`](../.github/AUTOMATION.md)).
   Done 2026-12-11; a two-game run signed in and played
@@ -693,9 +694,9 @@ Known gaps in the work:
 
 - [ ] The `small-v2` board screen has not been repeated under the current
   wording. The boards are frozen either way.
-- [ ] No weak model has played v2, and no v2 reply has been rejected by a real
-  model, so the repair wording is untested outside unit tests.
-- [ ] The position bank and the role grid have never had a full run.
+- [x] Weak models have now played v2, and the repair wording has been used in
+  real games: by 2026-12-21, 70 of 1,546 v2 games held a rejected reply.
+- [ ] The position bank and the role grid have never had a full v2 run.
 - [ ] Four Haiku and mixed teams have played only five of `small-v1`'s ten
   boards. Twenty-seven rated games towards finishing them exist only as CI
   artifacts of `funkmesh/codenames-ai` (runs 45916237459 and 45916240755),
@@ -703,13 +704,12 @@ Known gaps in the work:
 - [ ] The first v2 smoke games exist only as CI artifacts of
   `funkmesh/codenames-ai`, expiring 2027-02-27.
 - [ ] A run with voided games still exits 0 (3.1).
-- [ ] The site notice cannot be cleared (4.4), and the path-form routes are
-  broken.
+- [x] Addresses typed without the `#` (4.4) now open the page they name.
 - [ ] `medium-v1` and `large-v1` have no games of their own (1.5).
 - [ ] Prices and model ids for OpenAI and Google models were never checked
   against the providers' own pages (3.3).
-- [ ] Community runs with a user's own API keys: the planner and server are
-  built, nothing is deployed, and it waits on a sign-in client id.
+- [x] Community runs with a visitor's own API keys: live since 2026-12-22
+  ([how they work](../arena/README.md#runs-on-a-visitors-own-keys)).
 
 ## Where to look next
 

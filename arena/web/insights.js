@@ -2,7 +2,7 @@
 'use strict';
 
 (function () {
-  const { h } = window.SAA;
+  const { h, boardLink, linkIds } = window.SAA;
   const num = (v, d = 2) => (v == null ? '—' : Number(v).toFixed(d));
   const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
   const signed = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`;
@@ -19,7 +19,6 @@
     guessing: 'Guessing',
     game: 'How games are won',
     teamwork: 'Same model vs a different partner',
-    thinking: 'What more thinking buys',
     boards: 'Boards',
     caution: 'How much to trust this',
   };
@@ -47,6 +46,86 @@
               h('td', { class: 'num' }, span(c.clue, c.clueLow, c.clueHigh)),
               h('td', { class: 'num' }, span(c.guess, c.guessLow, c.guessHigh)),
               h('td', { class: 'num' }, c.mixedGames)))),
+    ];
+  };
+
+  // What the declared targets and the reveals themselves show. Only records
+  // that carry each clue's targets (v2 onward) feed these, so on an older
+  // version every list is empty and nothing is drawn.
+  const frac = (a, b) => (b ? `${a} of ${b}` : '—');
+  const per100 = (a, b) => (b ? (100 * a / b).toFixed(1) : '—');
+  const traceSections = (o) => {
+    const reading = (o.reading || []).filter((m) => m.turns >= 40);
+    const openings = (o.openings || []).filter((b) => b.clues.length > 0);
+    const thinking = o.thinkingLength || [];
+    return [
+      reading.length > 0 && [
+        h('h2', null, 'Reading the clue'),
+        h('p', { class: 'muted small' },
+          'Each spymaster declares the words its clue is meant for, so every wrong reveal can be sorted. A ',
+          h('strong', null, 'misread'), ' is a wrong reveal made while a meant word was still hidden; an ',
+          h('strong', null, 'over-reach'), ' is one made after all of them were found. Both are per 100 guessing turns. ',
+          '“Catch-ups taken” counts turns where the clue was delivered in full and a word from an earlier clue was still hidden: how often the operative used its extra reveal on such a word. ',
+          '“Other extra reveals” are the ones aimed anywhere else. ',
+          '“Last turn” is the model as spymaster with the opponent one agent from winning and 2 or 3 of its own left: how often it asked for all of them. ',
+          'Models with at least 40 guessing turns.'),
+        table(
+          [['Model'], ['Guessing turns', 1], ['Misreads / 100', 1], ['Over-reaches / 100', 1], ['Assassin: misread', 1], ['Assassin: over-reach', 1],
+           ['Catch-ups taken', 1], ['Other extra reveals right', 1], ['Last turn: asked for all', 1]],
+          reading.map((m) => h('tr', null,
+            h('td', { class: 'team' }, m.label),
+            h('td', { class: 'num' }, m.turns),
+            h('td', { class: 'num' }, per100(m.misreads, m.turns)),
+            h('td', { class: 'num' }, per100(m.overreaches, m.turns)),
+            h('td', { class: 'num' }, m.assassinMisreads),
+            h('td', { class: 'num' }, m.assassinOverreaches),
+            h('td', { class: 'num' }, frac(m.catchUps, m.catchUpChances)),
+            h('td', { class: 'num' }, frac(m.gamblesRight, m.gambles)),
+            h('td', { class: 'num' }, frac(m.askedAll, m.lastChance))))),
+      ],
+      (o.gameState || []).length > 0 && [
+        h('h2', null, 'Behind, level, ahead'),
+        h('p', { class: 'muted small' },
+          'Clues from the third turn on, by how many agents the team giving the clue was behind or ahead when it gave it. ',
+          '“Wrong card” is the share of those turns in which the operative revealed a card that was not its team’s.'),
+        table(
+          [['Team giving the clue is'], ['Clues', 1], ['Asks for', 1], ['Agents found', 1], ['Turn hit a wrong card', 1]],
+          o.gameState.map((s) => h('tr', null,
+            h('td', null, s.state),
+            h('td', { class: 'num' }, s.clues),
+            h('td', { class: 'num' }, num(s.asked)),
+            h('td', { class: 'num' }, num(s.found)),
+            h('td', { class: 'num' }, pct(s.wrongTurnRate))))),
+      ],
+      openings.length > 0 && [
+        h('h2', null, 'Opening clues'),
+        h('p', { class: 'muted small' },
+          'Every game on a board starts from the same position, so the first clue is a like-for-like comparison across models. ',
+          'The three most common openings on each board: how many times each was given, by how many different models, and how often the operative found every word it was meant for. ',
+          'When many operatives take the same wrong word, the clue is at fault rather than the guesser.'),
+        table(
+          [['Board'], ['Opening clue'], ['Given', 1], ['Models', 1], ['Delivered in full', 1], ['Taken instead']],
+          openings.flatMap((b) => b.clues.map((c, i) => h('tr', null,
+            h('td', { class: 'mono' }, i === 0 && boardLink(b.board)),
+            h('td', { class: 'mono' }, c.word),
+            h('td', { class: 'num' }, `${c.clues} of ${b.openings}`),
+            h('td', { class: 'num' }, c.models),
+            h('td', { class: 'num' }, pct(c.deliveredInFull / c.clues)),
+            h('td', { class: 'mono' }, c.takenInstead.map((w) => `${w.word} ×${w.times}`).join(', ') || h('span', { class: 'muted' }, '—')))))),
+      ],
+      thinking.length > 0 && [
+        h('h2', null, 'Thinking before a reveal'),
+        h('p', { class: 'muted small' },
+          'Each model’s second and later reveals of a turn, split into thirds by how many tokens it wrote (reasoning included) before the reveal. ',
+          'A long think marks a reveal the model is unsure of; it makes the reveal anyway. First reveals are left out: they are almost never wrong.'),
+        table(
+          [['Model'], ['Reveals', 1], ['Wrong when it thought least', 1], ['Wrong when it thought most', 1]],
+          thinking.map((t) => h('tr', null,
+            h('td', { class: 'team' }, t.label),
+            h('td', { class: 'num' }, t.guesses),
+            h('td', { class: 'num', title: `Up to ${t.shortTokens} output tokens` }, pct(t.shortWrong)),
+            h('td', { class: 'num', title: `Over ${t.longTokens} output tokens` }, pct(t.longWrong))))),
+      ],
     ];
   };
 
@@ -93,6 +172,38 @@
     ];
   };
 
+  // One model at two settings, as one table. Whether a gap is settled is a
+  // property of the two intervals, so it is said once above the table.
+  const thinkingSection = (effort) => {
+    const rows = (effort || []).filter((e) => e.higher && e.lower);
+    if (rows.length === 0) return null;
+    const settled = rows.filter((e) => e.settled).length;
+    const setting = (s) => [
+      h('td', { class: 'team' }, s.label),
+      h('td', { class: 'num', title: `95% interval ${Math.round(s.ciLow)} to ${Math.round(s.ciHigh)}` }, Math.round(s.elo)),
+      h('td', { class: 'num' }, s.games, s.games < 20 && h('span', { class: 'badge warn' }, 'early')),
+    ];
+    return [
+      h('h2', null, 'What more thinking buys'),
+      h('p', { class: 'muted small' },
+        'The same model at two settings, the higher-rated one first. “Output tokens” is how many times more the higher-rated setting writes per game, reasoning included. ',
+        'A gap is settled only when the two settings’ 95% intervals do not overlap: ',
+        h('strong', null, settled === 0 ? `none of these ${rows.length} are` : settled === rows.length ? `all ${rows.length} are` : `${settled} of these ${rows.length} are`),
+        settled < rows.length ? ', so more games could shrink or reverse the others.' : '.'),
+      h('div', { class: 'table-wrap' },
+        h('table', null,
+          h('thead', null, h('tr', null,
+            [['Higher-rated setting'], ['Elo', 1], ['Games', 1], ['Lower-rated setting'], ['Elo', 1], ['Games', 1],
+             ['Elo gap', 1], ['Output tokens', 1], ['Settled']].map(([t, n]) => h('th', { class: n ? 'num' : null }, t)))),
+          h('tbody', null, rows.map((e) => h('tr', null,
+            setting(e.higher),
+            setting(e.lower),
+            h('td', { class: 'num elo' }, signed(e.gap)),
+            h('td', { class: 'num' }, e.tokenRatio == null ? '—' : `${num(e.tokenRatio, 1)}×`),
+            h('td', null, e.settled ? 'yes' : h('span', { class: 'muted' }, 'no'))))))),
+    ];
+  };
+
   window.SAA.views.insights = () => {
     const o = window.SAA.index.overall;
     if (!o || o.ratedGames === 0) {
@@ -110,8 +221,10 @@
 
       groups.map(([kind, list]) => [
         h('h2', null, KINDS[kind]),
-        h('div', { class: 'insights' }, list.map((f) => h('div', { class: 'card insight' }, f.text))),
+        h('div', { class: 'insights' }, list.map((f) => h('div', { class: 'card insight' }, linkIds(f.text)))),
       ]),
+
+      thinkingSection(o.effort),
 
       h('h2', null, 'By role'),
       h('p', { class: 'muted small' },
@@ -151,6 +264,8 @@
             h('td', { class: 'num' }, pct(c.endedOnMiss))))),
       ],
 
+      traceSections(o),
+
       rolesSection(window.SAA.index.roles),
       positionsSection(window.SAA.index.positions),
 
@@ -182,7 +297,7 @@
       table(
         [['Board'], ['Games', 1], ['Ended on the assassin', 1], ['Avg turns', 1], ['Colour skew', 1], ['First mover won', 1]],
         o.boards.map((b) => h('tr', null,
-          h('td', { class: 'mono' }, b.board),
+          h('td', null, boardLink(b.board)),
           h('td', { class: 'num' }, b.games),
           h('td', { class: 'num' }, pct(b.assassinRate)),
           h('td', { class: 'num' }, num(b.avgTurns, 1)),

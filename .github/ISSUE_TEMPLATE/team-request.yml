@@ -1,0 +1,66 @@
+name: Request a run
+description: Ask for a model to be added to the arena, or for more games between teams.
+title: "[run]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The [Request a run](https://secretagentarena.com/#/request) page shows what the games would cost and fills in this form for you.
+
+        Only the maintainer runs games; this is a request, not a promise. Please never put an API key in an issue.
+  # The ids below are filled in from the site's link (arena/web/request.js).
+  - type: textarea
+    id: models
+    attributes:
+      label: Models
+      description: One team per line, with where each model is served and its reasoning effort. For a team of two models, put the one giving clues first, then +, then the one guessing.
+      placeholder: openrouter:example/example-model-2@high
+    validations:
+      required: true
+  - type: textarea
+    id: opponents
+    attributes:
+      label: Opponents
+      description: One team per line. Each is played in a separate match. Leave blank to let the maintainer choose.
+    validations:
+      required: false
+  - type: input
+    id: boards
+    attributes:
+      label: Boards
+      description: Each board is played twice, sides swapped. 10 is the full set.
+    validations:
+      required: false
+  - type: input
+    id: estimate
+    attributes:
+      label: Expected cost
+      description: From the Request a run page. The maintainer checks it before anything is played.
+    validations:
+      required: false
+  - type: input
+    id: cap
+    attributes:
+      label: Cost cap
+      description: The run stops starting games before it passes this, at list price. The page sets it half as much again above the expected cost.
+    validations:
+      required: false
+  - type: dropdown
+    id: funding
+    attributes:
+      label: Could you help pay for it?
+      description: Not required. It helps decide what gets played first.
+      options:
+        - "No, this is a suggestion"
+        - "Yes, part of it"
+        - "Yes, all of it"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it would be interesting
+      description: For example, a new release, a cheap model that might punch above its price, or a comparison the board is missing.
+    validations:
+      required: true

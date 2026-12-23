@@ -29,8 +29,15 @@
 # ($web/data/traces, and $web/data/positions for position-bank runs) are the
 # arena's database of record: they are downloaded first and rebuilt together
 # with the new ones, so any machine — or CI — can publish a run without holding
-# every earlier game. Nothing is ever deleted; to retire a game, delete its
-# blobs by hand.
+# every earlier game. Nothing is ever deleted.
+#
+# To take runs back out of the results, withdraw them; to undo that, restore
+# them (see eval/src/arena/withdrawn.dart). Both work with no new records:
+#
+#   ARENA_WITHDRAW=<run id>[,<run id>] ARENA_WITHDRAW_REASON="..." \
+#   ARENA_RESTORE=<run id>[,<run id>]  arena/deploy.sh EMPTY_DIR
+#
+# The list, with the reasons, is public: $web/data/withdrawn.json.
 set -euo pipefail
 
 # Ambient storage credentials OUTRANK --account-name in the az CLI: with
@@ -103,6 +110,43 @@ if [ "$FETCHED_RUNS" -ne "$POSITION_RUNS" ]; then
 fi
 echo "Already published: $POSITION_RUNS position-bank run(s)"
 
+# Withdrawn runs. Fail-closed too: building without the list would quietly put
+# every withdrawn run back on the leaderboard.
+WITHDRAWN="$EXISTING/data/withdrawn.json"
+HAS_WITHDRAWN=$(az storage blob list --account-name "$ACCOUNT" --auth-mode "$AUTH_MODE" \
+  --container-name '$web' --prefix 'data/withdrawn.json' --num-results '*' \
+  --query 'length(@)' --output tsv) \
+  || { echo "deploy: could not look for the withdrawn-runs list — aborting, nothing changed." >&2; exit 1; }
+if [ "$HAS_WITHDRAWN" -gt 0 ]; then
+  az storage blob download-batch \
+    --account-name "$ACCOUNT" --auth-mode "$AUTH_MODE" \
+    --source '$web' --destination "$EXISTING" --pattern 'data/withdrawn.json' \
+    --output none && [ -f "$WITHDRAWN" ] \
+    || { echo "deploy: downloading the withdrawn-runs list failed — aborting, nothing changed." >&2; exit 1; }
+fi
+
+# Who asked for each community run: request.json and state.json files in a
+# PRIVATE container, for the admin page only. Never print what is in them (CI
+# logs are public), and never put them in $OUT before the upload to $web.
+COMMUNITY="$EXISTING-community"
+rm -rf "$COMMUNITY"
+if [ -n "${ARENA_SWA_NAME:-}" ]; then
+  mkdir -p "$COMMUNITY"
+  CONTAINER="${ARENA_PENDING_CONTAINER:-community-pending}"
+  HAS_COMMUNITY=$(az storage container exists --account-name "$ACCOUNT" \
+    --auth-mode "$AUTH_MODE" --name "$CONTAINER" --query exists --output tsv) \
+    || { echo "deploy: could not look for the community container — aborting, nothing changed." >&2; exit 1; }
+  if [ "$HAS_COMMUNITY" = "true" ]; then
+    for name in request state; do
+      az storage blob download-batch \
+        --account-name "$ACCOUNT" --auth-mode "$AUTH_MODE" \
+        --source "$CONTAINER" --destination "$COMMUNITY" --pattern "*/$name.json" \
+        --output none \
+        || { echo "deploy: downloading who asked for the community runs failed — aborting, nothing changed." >&2; exit 1; }
+    done
+  fi
+fi
+
 WEB_ENDPOINT=$(az storage account show -n "$ACCOUNT" \
   --query primaryEndpoints.web -o tsv 2>/dev/null) \
   || WEB_ENDPOINT="https://${ACCOUNT}.z13.web.core.windows.net/"
@@ -120,6 +164,12 @@ fi
 SITE_ARGS=(--records "$EXISTING,$RECORDS" --out "$OUT")
 [ -n "$NOTICE" ] && SITE_ARGS+=(--notice "$NOTICE")
 [ -n "$TRACE_BASE" ] && SITE_ARGS+=(--trace-base "$TRACE_BASE")
+[ -f "$WITHDRAWN" ] && SITE_ARGS+=(--withdrawn "$WITHDRAWN")
+[ -n "${ARENA_WITHDRAW:-}" ] && SITE_ARGS+=(--withdraw "$ARENA_WITHDRAW")
+[ -n "${ARENA_RESTORE:-}" ] && SITE_ARGS+=(--restore "$ARENA_RESTORE")
+[ -n "${ARENA_WITHDRAW_REASON:-}" ] && SITE_ARGS+=(--reason "$ARENA_WITHDRAW_REASON")
+# The community-runs server's origin, once there is one (arena/README.md).
+[ -n "${ARENA_RUN_SERVER:-}" ] && SITE_ARGS+=(--run-server "$ARENA_RUN_SERVER")
 
 # arena_site de-duplicates by game id, so re-publishing a run is harmless.
 dart run eval/bin/arena_site.dart "${SITE_ARGS[@]}"
@@ -144,7 +194,7 @@ az storage blob upload-batch \
 echo "Published: $WEB_ENDPOINT"
 
 # The public face of the arena is an Azure Static Web App, because Azure
-# Storage serves a custom domain over plain HTTP only and Google sign-in needs
+# Storage serves a custom domain over plain HTTP only and sign-in needs
 # HTTPS. It is deployed LAST, after storage holds every trace, because its
 # pages load traces from storage: deploying it first could list a game whose
 # trace is not there yet. A Static Web App deployment replaces the whole app,
@@ -155,16 +205,50 @@ echo "Published: $WEB_ENDPOINT"
 # nothing is: the next deploy rebuilds it from the records in $web.
 if [ -n "${ARENA_SWA_NAME:-}" ]; then
   rm -rf "$OUT/data/traces"
+  # The admin page (arena/admin) goes to the app ONLY, and only now that the
+  # upload to the public container is done. The app keeps it private through
+  # the "/admin*" rule in its config; without the rule, it is left out.
+  if jq -e '.routes[0] == {route: "/admin*", allowedRoles: ["owner"], headers: {"Cache-Control": "no-store"}}' \
+      "$OUT/staticwebapp.config.json" >/dev/null; then
+    cp -R arena/admin "$OUT/admin"
+    dart run eval/bin/arena_admin.dart --index "$OUT/data/index.json" \
+      --community "$COMMUNITY" --out "$OUT/admin/runs.json"
+  else
+    echo "deploy: staticwebapp.config.json does not protect /admin* — admin page left out." >&2
+  fi
+  rm -rf "$COMMUNITY"
   SWA_TOKEN=$(az staticwebapp secrets list --name "$ARENA_SWA_NAME" \
     --resource-group "${ARENA_RG:-secret-agent-arena-rg}" \
     --query properties.apiKey --output tsv) \
     || { echo "deploy: could not read the Static Web App deployment token." >&2; exit 1; }
   # The token must not reach the log: swa echoes its arguments on failure.
-  npx -y @azure/static-web-apps-cli@latest deploy "$OUT" \
-    --deployment-token "$SWA_TOKEN" --env production >/dev/null 2>&1 \
-    || { echo "deploy: publishing to the Static Web App failed." >&2; exit 1; }
-  echo "Published: https://$(az staticwebapp show --name "$ARENA_SWA_NAME" \
+  deploy_app() {
+    npx -y @azure/static-web-apps-cli@latest deploy "$OUT" \
+      --deployment-token "$SWA_TOKEN" --env production >/dev/null 2>&1 \
+      || { echo "deploy: publishing to the Static Web App failed." >&2; exit 1; }
+  }
+  # Before the deploy: without it the check below could not be made.
+  SWA_HOST=$(az staticwebapp show --name "$ARENA_SWA_NAME" \
     --resource-group "${ARENA_RG:-secret-agent-arena-rg}" \
-    --query defaultHostname --output tsv)"
+    --query defaultHostname --output tsv)
+  deploy_app
+  echo "Published: https://$SWA_HOST"
+
+  # Trust nothing: ask for the private list as a stranger would, in spellings
+  # the docs do not say the rule covers. If it is readable, or that cannot be
+  # checked, take it down.
+  if [ -d "$OUT/admin" ]; then
+    for path in admin/runs.json 'admin/runs.json?x=1' Admin/runs.json ADMIN/runs.json \
+        /admin/runs.json admin//runs.json admin%2Fruns.json %61dmin/runs.json ./admin/runs.json; do
+      if ! BODY=$(curl -s --path-as-is --retry 3 --max-time 30 "https://$SWA_HOST/$path") \
+          || [[ "$BODY" == *saa.admin.v1* ]]; then
+        echo "deploy: the admin list is, or may be, readable without signing in (/$path). Taking it down." >&2
+        rm -rf "$OUT/admin"
+        deploy_app
+        exit 1
+      fi
+    done
+    echo "Admin page: https://$SWA_HOST/admin/ (checked: closed to strangers)"
+  fi
 fi
 

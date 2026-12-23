@@ -163,6 +163,7 @@
       h('p', { class: 'small' }, h('a', { href: window.SAA.href('/games') }, '← All games')),
       h('h1', null, `Board ${game.boardId}`),
       h('p', { class: 'muted' }, window.SAA.outcomeText(game), ` · ${game.turns} turns · ${game.endReason}`),
+      game.origin && h('p', { class: 'muted small' }, 'Asked for by: ', window.SAA.askedBy(game.origin)),
       h('div', { class: 'game-head' }, sideCard('red'), sideCard('blue')),
       h('div', { class: 'scrub' }, slider, caption),
       boardBox,

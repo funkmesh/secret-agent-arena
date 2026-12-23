@@ -1,0 +1,14 @@
+#admin { max-width: 1240px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+#admin input[type="search"], #admin input[type="text"] {
+  font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: .35rem .5rem; min-width: 0;
+}
+#admin input[type="search"] { flex: 1 1 14rem; max-width: 24rem; }
+#admin td { vertical-align: top; }
+#admin td.teams { white-space: normal; min-width: 16rem; }
+#admin button.link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-align: left; }
+#admin button.link:hover { text-decoration: underline; }
+.admin-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; align-items: baseline; }
+.admin-act { margin: 1rem 0; }
+.admin-act pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-2); border-radius: 6px; padding: .6rem; margin: .5rem 0; }
+.admin-act input[type="text"] { width: 100%; max-width: 34rem; display: block; margin-top: .25rem; }

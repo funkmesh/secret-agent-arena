@@ -38,6 +38,7 @@ const svg = (tag, attrs) => {
   return el;
 };
 SAA.h = h;
+const REPO = 'https://github.com/funkmesh/secret-agent-arena';
 
 const fmt = {
   elo: (v) => Math.round(v).toString(),
@@ -65,10 +66,23 @@ async function getJson(path) {
 }
 SAA.getJson = getJson;
 
+/** A board's id, linked to the games played on it. */
+SAA.boardLink = (id) => h('a', { class: 'mono', href: SAA.href(`/games?board=${encodeURIComponent(id)}`) }, id);
+
+/** `text` with every board and game id of this version in it made a link. */
+SAA.linkIds = (text) => {
+  const boards = new Set(SAA.index.games.map((g) => g.boardId));
+  const games = new Set(SAA.index.games.map((g) => g.gameId));
+  return String(text).split(/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-\d+)/).map((part) =>
+    boards.has(part) ? SAA.boardLink(part)
+      : games.has(part) ? h('a', { class: 'mono', href: SAA.href(`/game/${encodeURIComponent(part)}`) }, part)
+      : part);
+};
+
 // ---------------------------------------------------------------- leaderboard
 
 function ciBar(team, lo, hi) {
-  const W = 170, H = 18, pad = 6;
+  const W = 108, H = 18, pad = 6;
   const x = (v) => pad + ((v - lo) / Math.max(1, hi - lo)) * (W - 2 * pad);
   const el = svg('svg', { class: 'ci', viewBox: `0 0 ${W} ${H}`, role: 'img' });
   // An SVG <title> must live in the SVG namespace or the tooltip never shows.
@@ -90,33 +104,116 @@ function untested(teamId) {
   return [t.spymaster, t.operative].some((fp) => SAA.index.configs?.[fp]?.verifiedProvider === false);
 }
 
+/**
+ * Leaderboard columns. `short` is the header as shown; `title` spells it out
+ * on hover, so a header can be as narrow as the values under it.
+ */
+const LB_COLUMNS = [
+  { key: 'rank', short: '#', title: 'Rank by Elo', sort: (t) => t.rank, asc: true },
+  { key: 'team', short: 'Team', sort: (t) => t.label.toLowerCase(), asc: true },
+  { key: 'elo', short: 'Elo', num: true, sort: (t) => t.elo },
+  { key: 'ci', short: '95% interval', title: 'The range the Elo is 95% likely to lie in, on one scale for every team. Sorts by how wide the range is.', sort: (t) => t.ciHigh - t.ciLow, asc: true },
+  { key: 'games', short: 'Games', num: true, title: 'Rated games', sort: (t) => t.games },
+  { key: 'wld', short: 'W–L–D', title: 'Wins, losses and draws. Sorts by wins.', sort: (t) => t.wins },
+  { key: 'win', short: 'Win', num: true, title: 'Share of rated games won', sort: (t) => t.winRate },
+  { key: 'assassin', short: 'Assn.', num: true, title: 'Assassin losses: games lost by revealing the assassin', sort: (t) => t.assassinLosses },
+  { key: 'forfeit', short: 'Forf.', num: true, title: 'Forfeits: games lost by failing to make a legal move 3 turns running', sort: (t) => t.forfeitLosses },
+  { key: 'turns', short: 'Turns', num: true, title: 'Average turns per game', sort: (t) => t.avgTurns },
+  { key: 'tokens', short: 'Tok/game', num: true, title: 'Output tokens per game, in thousands, reasoning included. — means the provider did not report usage.', sort: (t) => t.outputTokensPerGame },
+  { key: 'cost', short: '$/game', num: true, sort: (t) => t.costPerGame },
+  { key: 'boards', short: 'Boards', num: true, title: 'Boards of this set the team has played', sort: (t) => t.boardsPlayed },
+];
+
+/** 54652 -> "54.7k", 715 -> "0.7k". */
+const kilo = (n) => (n == null ? '—' : `${(n / 1000).toFixed(1)}k`);
+
+/**
+ * Rows in the order a click on [column] asks for. A missing value (a team
+ * with no price, say) goes last whichever way the column is sorted, and ties
+ * fall back to Elo rank.
+ */
+function sortTeams(teams, column, descending) {
+  const missing = (v) => v == null || (typeof v === 'number' && Number.isNaN(v));
+  return [...teams].sort((a, b) => {
+    const x = column.sort(a), y = column.sort(b);
+    if (missing(x) || missing(y)) return missing(x) - missing(y) || a.rank - b.rank;
+    const d = typeof x === 'string' ? x.localeCompare(y) : x - y;
+    return (descending ? -d : d) || a.rank - b.rank;
+  });
+}
+SAA.sortTeams = sortTeams;
+
+// The sort survives a re-render (a tab change, say) but not a reload.
+const lbSort = { key: 'rank', descending: false };
+
 function leaderboardTable(board) {
-  const teams = board.teams;
+  // `rank` is always the Elo rank, so it still means something when the
+  // table is sorted another way.
+  const teams = board.teams.map((t, i) => ({ ...t, rank: i + 1 }));
   const lo = Math.min(...teams.map((t) => t.ciLow)), hi = Math.max(...teams.map((t) => t.ciHigh));
-  const head = ['#', 'Team', 'Elo', '95% interval', 'Games', 'W–L–D', 'Win %', 'Assassin losses', 'Forfeits', 'Avg turns', 'Output tokens / game', '$ / game', 'Boards'];
-  const numeric = new Set([2, 4, 6, 7, 8, 9, 10, 11, 12]);
-  return h('div', { class: 'table-wrap' },
-    h('table', null,
-      h('thead', null, h('tr', null, head.map((t, i) => h('th', { class: numeric.has(i) ? 'num' : null }, t)))),
-      h('tbody', null, teams.map((t, i) =>
-        h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?team=${encodeURIComponent(t.team)}`) },
-          h('td', { class: 'rank' }, i + 1),
-          h('td', { class: 'team' }, t.label,
-            SAA.index.teams[t.team]?.mixed && h('span', { class: 'badge' }, 'mixed team'),
-            SAA.index.teams[t.team]?.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted'),
-            untested(t.team) && h('span', { class: 'badge warn', title: 'This provider’s settings come from its documentation and have not been checked against a real game yet' }, 'untested provider'),
-            t.provisional && h('span', { class: 'badge warn', title: 'Has played under half of this set’s boards' }, 'provisional')),
-          h('td', { class: 'num elo' }, fmt.elo(t.elo)),
-          h('td', null, ciBar(t, lo, hi)),
-          h('td', { class: 'num' }, t.games),
-          h('td', null, fmt.wld(t)),
-          h('td', { class: 'num' }, fmt.pct(t.winRate)),
-          h('td', { class: 'num' }, t.assassinLosses),
-          h('td', { class: 'num' }, t.forfeitLosses),
-          h('td', { class: 'num' }, t.avgTurns.toFixed(1)),
-          h('td', { class: 'num', title: 'Includes reasoning tokens. — means the provider did not report usage.' }, t.outputTokensPerGame == null ? '—' : t.outputTokensPerGame.toLocaleString()),
-          h('td', { class: 'num', title: COST_TITLE }, fmt.cost(t)),
-          h('td', { class: 'num' }, `${t.boardsPlayed}/${board.boards}`))))));
+  const row = (t) =>
+    h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?team=${encodeURIComponent(t.team)}`) },
+      h('td', { class: 'rank' }, t.rank),
+      // The inner block is what a phone-width rule narrows: a table cell
+      // itself cannot be held to a maximum width.
+      h('td', { class: 'team' }, h('div', { class: 'team-name' }, t.label,
+        SAA.index.teams[t.team]?.mixed && h('span', { class: 'badge' }, 'mixed team'),
+        SAA.index.teams[t.team]?.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted'),
+        untested(t.team) && h('span', { class: 'badge warn', title: 'This provider’s settings come from its documentation and have not been checked against a real game yet' }, 'untested provider'),
+        t.provisional && h('span', { class: 'badge warn', title: 'Has played under half of this set’s boards' }, 'provisional'))),
+      h('td', { class: 'num elo' }, fmt.elo(t.elo)),
+      h('td', null, ciBar(t, lo, hi)),
+      h('td', { class: 'num' }, t.games),
+      h('td', null, fmt.wld(t)),
+      h('td', { class: 'num' }, fmt.pct(t.winRate)),
+      h('td', { class: 'num' }, t.assassinLosses),
+      h('td', { class: 'num' }, t.forfeitLosses),
+      h('td', { class: 'num' }, t.avgTurns.toFixed(1)),
+      h('td', { class: 'num', title: t.outputTokensPerGame == null ? 'The provider did not report usage' : `${t.outputTokensPerGame.toLocaleString()} output tokens per game` }, kilo(t.outputTokensPerGame)),
+      h('td', { class: 'num', title: COST_TITLE }, fmt.cost(t)),
+      h('td', { class: 'num' }, `${t.boardsPlayed}/${board.boards}`));
+
+  const tbody = h('tbody');
+  const headers = new Map();
+  const draw = () => {
+    const column = LB_COLUMNS.find((c) => c.key === lbSort.key) || LB_COLUMNS[0];
+    tbody.replaceChildren(...sortTeams(teams, column, lbSort.descending).map(row));
+    for (const [key, th] of headers) {
+      const on = key === column.key;
+      th.setAttribute('aria-sort', on ? (lbSort.descending ? 'descending' : 'ascending') : 'none');
+      th.querySelector('.arrow').textContent = on ? (lbSort.descending ? '▼' : '▲') : '';
+    }
+  };
+  const sortBy = (c) => {
+    // A first click sorts the way that puts the interesting end on top
+    // (highest for a count, A to Z for a name); a second click reverses.
+    lbSort.descending = lbSort.key === c.key ? !lbSort.descending : !c.asc;
+    lbSort.key = c.key;
+    draw();
+  };
+  const head = h('tr', null, LB_COLUMNS.map((c) => {
+    const title = c.key === 'cost' ? COST_TITLE : c.title;
+    const th = h('th', { class: c.num ? 'num' : null, 'aria-sort': 'none' },
+      h('button', { class: 'sort', type: 'button', title: `${title ? `${title}. ` : ''}Click to sort.`, onclick: () => sortBy(c) },
+        c.short, h('span', { class: 'arrow', 'aria-hidden': 'true' })));
+    headers.set(c.key, th);
+    return th;
+  }));
+  draw();
+  const table = h('table', { class: 'lb pinned' }, h('thead', null, head), tbody);
+  const wrap = h('div', { class: 'table-wrap' }, table);
+  // Rank, team and Elo stay at the left edge while the rest scrolls under
+  // them. Each pinned column sits where the ones before it end, and those
+  // widths depend on the names, so they are measured rather than assumed.
+  const pin = () => {
+    const cells = head.children;
+    if (!cells[0].offsetWidth) return; // not laid out yet
+    table.style.setProperty('--pin-team', `${cells[0].offsetWidth}px`);
+    table.style.setProperty('--pin-elo', `${cells[0].offsetWidth + cells[1].offsetWidth}px`);
+    wrap.classList.toggle('scrolls', wrap.scrollWidth > wrap.clientWidth + 1);
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(pin).observe(wrap);
+  return wrap;
 }
 
 const COST_TITLE = 'Both roles, input and output tokens, at list prices. ~ marks a price taken from a third-party page; open models run locally are priced as an estimate at their OpenRouter price. — means a price or a token count is missing.';
@@ -180,6 +277,30 @@ function valueTable(board) {
       h('tbody', null,
         block('Most strength for the price', fit.ranked.slice(0, n)),
         block('Least strength for the price', fit.ranked.slice(-n).reverse()))));
+}
+
+/** "$1,234" above a hundred dollars, "$12.30" below, "$0.004" for cents. */
+const money = (v) => (v == null ? '—'
+  : v >= 100 ? '$' + Math.round(v).toLocaleString('en-US')
+  : v >= 0.1 ? '$' + v.toFixed(2) : '$' + v.toFixed(3));
+SAA.money = money;
+
+/** What the games of this version have cost at list price, in total. */
+function spendSection(spend) {
+  if (!spend || !spend.games) return null;
+  const all = SAA.site.totals?.spend;
+  const floor = spend.unpricedEvents > 0;
+  return h('section', { 'aria-labelledby': 'spend-h' },
+    h('h2', { id: 'spend-h' }, 'What it has cost'),
+    h('p', null,
+      h('strong', null, (floor ? 'At least ' : '') + money(spend.total)),
+      ' at list price for all ' + spend.games.toLocaleString('en-US') + ' games of arena ' + SAA.index.title,
+      SAA.site.versions.length > 1 && all != null ? '; ' + money(all) + ' across every version.' : '.'),
+    h('p', { class: 'muted small' },
+      'Voided and unrated games are counted too. ',
+      'This is list price as of ' + spend.pricesAsOf + ', not the bill: games sent on a discounted tier and cached input cost less. ',
+      spend.estimatedLocal > 0 && 'Models run locally are left out; they would have cost about ' + money(spend.estimatedLocal) + ' at hosted rates. ',
+      floor && spend.unpricedEvents.toLocaleString('en-US') + ' turns reported no token counts (mostly failed calls) and are not in the total.'));
 }
 
 /** Elo against list-price cost per game (log scale), with the cost frontier. */
@@ -306,18 +427,51 @@ function costChart(board) {
   return el;
 }
 
+/**
+ * The grid holds only teams that have met at least two opponents: a team with
+ * one opponent would add a whole row and column to show a single result. Those
+ * teams are listed under the grid instead, one line per pairing. Rank numbers
+ * are the leaderboard's, so they skip where a team is listed below.
+ */
 function headToHead(board) {
   const ids = board.teams.map((t) => t.team);
+  const rank = new Map(ids.map((id, i) => [id, i + 1]));
+  const rec = (a, b) => board.headToHead?.[a]?.[b];
+  const text = (c) => `${c.w}–${c.l}${c.d ? `–${c.d}` : ''}`;
+  const met = (a, among) => among.filter((b) => b !== a && rec(a, b));
+  let grid = ids.filter((a) => met(a, ids).length >= 2);
+  // Dropping a team can leave another with nobody left in the grid.
+  for (let before = -1; before !== grid.length;) {
+    before = grid.length;
+    grid = grid.filter((a) => met(a, grid).length > 0);
+  }
+  const inGrid = new Set(grid);
+  const name = (id) => `#${rank.get(id)} ${SAA.teamLabel(id)}`;
   const cell = (a, b) => {
     if (a === b) return h('td', { class: 'self' }, '—');
-    const c = board.headToHead?.[a]?.[b];
-    return h('td', { title: `${SAA.teamLabel(a)} vs ${SAA.teamLabel(b)}` }, c ? `${c.w}–${c.l}${c.d ? `–${c.d}` : ''}` : '·');
+    const c = rec(a, b);
+    return h('td', { title: `${SAA.teamLabel(a)} vs ${SAA.teamLabel(b)}` }, c ? text(c) : '·');
   };
-  return h('div', { class: 'table-wrap' },
-    h('table', { class: 'h2h' },
-      h('thead', null, h('tr', null, h('th', null, 'Row’s record vs column'), ids.map((_, i) => h('th', null, `#${i + 1}`)))),
-      h('tbody', null, ids.map((a, i) =>
-        h('tr', null, h('th', { class: 'rowhead' }, `#${i + 1} ${SAA.teamLabel(a)}`), ids.map((b) => cell(a, b)))))));
+  const rest = ids.filter((a) => !inGrid.has(a))
+    .flatMap((a) => met(a, ids).map((b) => [a, b]));
+  return [
+    grid.length > 0 && h('div', { class: 'table-wrap' },
+      h('table', { class: 'h2h' },
+        h('thead', null, h('tr', null, h('th', null, 'Row’s record vs column'),
+          grid.map((b) => h('th', { title: SAA.teamLabel(b) }, `#${rank.get(b)}`)))),
+        h('tbody', null, grid.map((a) =>
+          h('tr', null, h('th', { class: 'rowhead' }, name(a)), grid.map((b) => cell(a, b))))))),
+    rest.length > 0 && [
+      h('p', { class: 'muted small' }, grid.length > 0
+        ? 'Teams that have met only one opponent are listed here rather than in the grid.'
+        : 'No team has met two opponents yet, so each pairing is listed.'),
+      h('div', { class: 'table-wrap h2h-rest' },
+        h('table', null,
+          h('thead', null, h('tr', null, h('th', null, 'Team'), h('th', { class: 'num' }, 'Record'), h('th', null, 'Against'))),
+          h('tbody', null, rest.map(([a, b]) =>
+            h('tr', null, h('td', null, name(a)), h('td', { class: 'num' }, text(rec(a, b))), h('td', null, name(b))))))),
+    ],
+  ];
 }
 
 SAA.views.leaderboard = (params) => {
@@ -342,7 +496,8 @@ SAA.views.leaderboard = (params) => {
         leaderboardTable(board),
         h('p', { class: 'muted small' },
           `${board.games} rated games. Elo from a Bradley–Terry fit over every game in scope; 400 points ≈ 10:1 odds. `,
-          `Intervals are bootstrap 95%. Click a team to see its games.`),
+          `Intervals are bootstrap 95%. Click a team to see its games. `,
+          'Assn. is games lost by revealing the assassin, Forf. games lost by forfeit, Tok/game output tokens per game in thousands. Click a header to sort by it; # is always the rank by Elo.'),
         insights.length > 0 && h('section', { class: 'set-insights', 'aria-labelledby': 'set-insights-h' },
           h('h2', { id: 'set-insights-h' }, 'Insights'),
           h('p', { class: 'muted small' }, `From the rated games on this set. `,
@@ -356,16 +511,20 @@ SAA.views.leaderboard = (params) => {
             'Each point is a team; hover a point for its full name, rank, rating and cost. Filled points are on the cost frontier: no other team is rated at least as high for less. ',
             'The grey line is the trend of Elo against log cost across these teams; the table ranks teams by how far above or below it they sit (Elo has no true zero, so Elo per dollar would mislead). * marks a provisional team. ',
             `Cost is both roles’ tokens at list prices as of ${idx.pricesAsOf}; ~ in the table marks a price taken from a third-party page; open models run locally are estimated at their OpenRouter price.`)),
+        spendSection(idx.spend),
         h('h2', null, 'Head to head'),
         headToHead(board),
       ];
 
   return h('div', null,
+    h('section', { class: 'intro', 'aria-label': 'About this site' },
+      h('p', { class: 'intro-lede' }, 'AI models play a word-guessing spy game against each other. This is the scoreboard.'),
+      h('p', null,
+        'On each team a spymaster gives a one-word clue for the team’s own words, one that must also steer clear of the other team’s words and a hidden “assassin” that loses the game outright. An operative then guesses which words it means. ',
+        'Teams meet head to head, so every game has a winner and no human judges are needed. ',
+        h('a', { href: SAA.href('/about') }, 'How it works →'),
+        SAA.featuredGames().length > 0 && [' · ', h('a', { href: SAA.href('/games') }, 'Games worth reading →')])),
     h('h1', null, 'Leaderboard'),
-    h('p', { class: 'muted' },
-      'Language models play a word-association spy game in teams of two: a spymaster gives one-word clues, and an operative guesses which words on the board they point to. ',
-      'Teams play each other head to head, so there are no human raters: every game has a winner. ',
-      h('a', { href: SAA.href('/about') }, 'How it works →')),
     SAA.site.versions.length > 1 && h('p', { class: 'muted small' }, `Arena ${idx.title}. ${idx.summary} Ratings are never compared across versions.`),
     idx.evalSets.length > 1 && tabs,
     h('p', { class: 'muted small' }, set.description),
@@ -380,10 +539,28 @@ function outcomeText(g) {
   return h('span', { class: `pill ${g.winner}` }, `${g.winner} wins`, h('span', { class: 'muted' }, ` · ${g.endKind}`));
 }
 
+const COMMUNITY_TITLE = 'A visitor started this run and paid for it with their own API keys. The arena played the games.';
+SAA.communityBadge = () => h('span', { class: 'badge', title: COMMUNITY_TITLE }, 'community run');
+
+/** Who asked for a run: someone on GitHub, a visitor, or the maintainer. */
+function askedBy(origin) {
+  const issue = (label) => h('a', { href: `${REPO}/issues/${origin.issue}`, onclick: (e) => e.stopPropagation() }, label);
+  if (origin?.kind === 'own-keys') {
+    return origin.issue ? h('span', null, SAA.communityBadge(), ' ', issue(`issue #${origin.issue}`)) : SAA.communityBadge();
+  }
+  if (origin?.kind === 'request') {
+    return h('span', null, `${origin.by}, `, issue(`request #${origin.issue}`));
+  }
+  return h('span', { class: 'muted' }, 'maintainer');
+}
+SAA.askedBy = askedBy;
+
 SAA.views.games = (params) => {
   const idx = SAA.index;
-  const team = params.get('team') || '', run = params.get('run') || '';
-  const rows = idx.games.filter((g) => (!team || g.red === team || g.blue === team) && (!run || g.runId === run));
+  const team = params.get('team') || '', run = params.get('run') || '', onBoard = params.get('board') || '';
+  const boards = [...new Set(idx.games.map((g) => g.boardId))].sort();
+  const rows = idx.games.filter((g) => (!team || g.red === team || g.blue === team) && (!run || g.runId === run) &&
+    (!onBoard || g.boardId === onBoard));
   const go = (k, v) => {
     const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k);
     SAA.go(`/games${p.toString() ? `?${p}` : ''}`);
@@ -396,9 +573,12 @@ SAA.views.games = (params) => {
   const shown = rows.slice(0, 300);
   return h('div', null,
     h('h1', null, 'Games'),
+    // Only on the whole list: someone who has filtered is looking for something else.
+    !team && !run && !onBoard && SAA.featuredGames().length + SAA.foundGames().length > 0 && [SAA.featuredSection(), h('h2', null, 'All games')],
     h('div', { class: 'filters' },
       select('team', team, Object.values(idx.teams).map((t) => [t.id, t.label]), 'All teams'),
-      select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs')),
+      select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs'),
+      select('board', onBoard, boards.map((b) => [b, b]), 'All boards')),
     h('p', { class: 'muted small' }, `${rows.length} game(s)${rows.length > shown.length ? ` — showing the latest ${shown.length}` : ''}.`),
     h('div', { class: 'table-wrap' },
       h('table', null,
@@ -408,9 +588,10 @@ SAA.views.games = (params) => {
             h('td', { class: 'mono' }, g.boardId, g.replay > 0 && h('span', { class: 'badge' }, `replay ${g.replay}`),
               g.otherHarness && h('span', { class: 'badge warn', title: 'Played under a different harness; not rated here' }, 'other harness'),
               g.unranked && h('span', { class: 'badge warn', title: 'Involves a test bot or a local endpoint with no declared build; listed but never rated' }, 'unranked'),
-              g.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted')),
-            h('td', null, h('span', { class: 'pill red' }, SAA.teamLabel(g.red)), g.startingTeam === 'red' && h('span', { class: 'badge' }, 'moved first')),
-            h('td', null, h('span', { class: 'pill blue' }, SAA.teamLabel(g.blue)), g.startingTeam === 'blue' && h('span', { class: 'badge' }, 'moved first')),
+              g.selfHosted && h('span', { class: 'badge', title: SELF_HOSTED_TITLE }, 'self-hosted'),
+              g.community && SAA.communityBadge()),
+            h('td', { class: 'wrap' }, h('span', { class: 'pill red' }, SAA.teamLabel(g.red)), g.startingTeam === 'red' && h('span', { class: 'badge' }, 'moved first')),
+            h('td', { class: 'wrap' }, h('span', { class: 'pill blue' }, SAA.teamLabel(g.blue)), g.startingTeam === 'blue' && h('span', { class: 'badge' }, 'moved first')),
             h('td', null, outcomeText(g)),
             h('td', { class: 'num' }, g.turns),
             h('td', { class: 'muted small' }, fmt.date(g.startedAt))))))));
@@ -421,31 +602,150 @@ SAA.outcomeText = outcomeText;
 
 SAA.views.runs = () => {
   const runs = SAA.index.runs;
+  const withdrawn = (SAA.site.withdrawn || []).filter((w) => w.version === SAA.index.id);
   return h('div', null,
     h('h1', null, 'Runs'),
     h('p', { class: 'muted' }, 'Each run is one batch of games. Boards are replayed across runs — models are not deterministic, so every replay is another rated game.'),
+    SAA.site.totals?.spend != null && h('p', { class: 'muted small' }, 'List cost is what a run’s hosted models cost at list price, both teams together. Arena ' + SAA.index.title + ': ' + money(SAA.index.spend?.total) + ' so far; every version: ' + money(SAA.site.totals.spend) + '.'),
     runs.length === 0 ? h('p', { class: 'muted' }, 'No runs yet.') :
     h('div', { class: 'table-wrap' },
       h('table', null,
-        h('thead', null, h('tr', null, ['Run', 'Started', 'Eval set', 'Games', 'Rated', 'Voided', 'Teams'].map((t) => h('th', null, t)))),
+        h('thead', null, h('tr', null, ['Run', 'Started', 'Asked for by', 'Eval set', 'Games', 'Rated', 'Voided', 'List cost', 'Teams'].map((t) => h('th', { class: ['Games', 'Rated', 'Voided', 'List cost'].includes(t) ? 'num' : null }, t)))),
         h('tbody', null, runs.map((r) =>
           h('tr', { class: 'clickable', onclick: () => SAA.go(`/games?run=${encodeURIComponent(r.runId)}`) },
             h('td', { class: 'mono' }, r.runId, !r.inScope && h('span', { class: 'badge warn' }, 'other harness')),
             h('td', { class: 'muted small' }, fmt.date(r.startedAt)),
+            h('td', null, askedBy(r.origin)),
             h('td', null, r.evalSet),
             h('td', { class: 'num' }, r.games), h('td', { class: 'num' }, r.rated), h('td', { class: 'num' }, r.voided),
-            h('td', { class: 'team' }, r.teams.map(SAA.teamLabel).join(' · '))))))));
+            h('td', { class: 'num', title: r.costPartial ? 'At least this much: some turns reported no token counts' : 'Hosted models at list price' }, r.cost == null ? '—' : (r.costPartial ? '≥ ' : '') + money(r.cost)),
+            h('td', { class: 'team' }, r.teams.map(SAA.teamLabel).join(' · '))))))),
+    withdrawn.length > 0 && h('div', null,
+      h('h2', null, 'Withdrawn runs'),
+      h('p', { class: 'muted' }, 'Taken out of the results by the maintainer. None of their games count anywhere on this site.'),
+      h('ul', null, withdrawn.map((w) => h('li', null,
+        h('span', { class: 'mono' }, w.runId), ` · ${w.gameIds.length} game(s) · `, askedBy(w.origin),
+        ` · withdrawn ${fmt.date(w.at)}${w.reason ? `: ${w.reason}` : ''}`)))));
 };
 
 // ---------------------------------------------------------------------- about
+
+// A made-up board for the worked example. r/b = Red's/Blue's agents,
+// n = bystander, a = the assassin.
+const DEMO_BOARD = [
+  ['APPLE', 'r'], ['FISH', 'b'], ['BOAT', 'r'], ['KNIGHT', 'n'], ['CLOCK', 'b'],
+  ['SHEET', 'n'], ['MOON', 'r'], ['BANK', 'b'], ['STORM', 'a'], ['PIANO', 'r'],
+  ['CROWN', 'b'], ['GARDEN', 'n'], ['WIND', 'r'], ['TRAIN', 'r'], ['HONEY', 'b'],
+  ['TOWER', 'n'], ['LION', 'r'], ['PAPER', 'b'], ['GLASS', 'r'], ['DOCTOR', 'n'],
+  ['SNOW', 'b'], ['CASTLE', 'r'], ['RING', 'n'], ['BRIDGE', 'b'], ['PEN', 'n'],
+];
+const DEMO_KIND = { r: 'redAgent', b: 'blueAgent', n: 'bystander', a: 'assassin' };
+const DEMO_STEPS = [
+  { view: 'key', who: 'Spymaster',
+    text: 'The spymaster sees the secret key: Red’s 9 agents, Blue’s 8, 7 bystanders (beige) and 1 assassin (black).' },
+  { view: 'key', who: 'Spymaster', target: ['BOAT', 'WIND'], avoid: ['STORM', 'FISH', 'SHEET'],
+    text: 'Red wants BOAT and WIND (green). The clue has to point at those and away from everything else, above all the dashed ones: STORM, the assassin; FISH, one of Blue’s; and SHEET, a bystander with a sailing ring to it.' },
+  { view: 'words', who: 'Spymaster', clue: true,
+    text: 'Clue: SAIL, for 2 words. Now the operative takes over. It sees only the words, never the key.' },
+  { view: 'words', who: 'Operative', clue: true, revealed: ['BOAT'],
+    text: 'It reveals BOAT: one of Red’s agents. A correct guess earns another.' },
+  { view: 'words', who: 'Operative', clue: true, revealed: ['BOAT', 'WIND'],
+    text: 'WIND: another of Red’s. Both words found. It may stop now, or try one more (up to the number plus one).' },
+  { view: 'words', who: 'Operative', clue: true, revealed: ['BOAT', 'WIND', 'SHEET'],
+    text: 'It pushes its luck with SHEET: a bystander. No points lost, but Red’s turn is over and Blue plays.' },
+  { view: 'words', who: 'What if…', clue: true, revealed: ['BOAT', 'WIND', 'STORM'],
+    text: 'Had it guessed STORM instead, it would have revealed the assassin, and Red would lose on the spot.' },
+];
+
+/** The worked example: one turn, stepped through on a timer, with controls. */
+function turnDemo() {
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  let step = 0, playing = !reduce, timer = null;
+  const cells = new Map(DEMO_BOARD.map(([w]) => [w, h('div', { class: 'cell' }, w)]));
+  const board = h('div', { class: 'board demo-board', role: 'img', 'aria-label': 'Example board' }, [...cells.values()]);
+  const view = h('span', { class: 'badge' }), clue = h('div', { class: 'demo-clue' });
+  const caption = h('p', { class: 'demo-caption', 'aria-live': 'polite' });
+  const count = h('span', { class: 'muted small' });
+  const playBtn = h('button', { class: 'plain', onclick: () => { playing = !playing; schedule(); paint(); } });
+  const go = (d) => { step = (step + d + DEMO_STEPS.length) % DEMO_STEPS.length; schedule(); paint(); };
+
+  function paint() {
+    const s = DEMO_STEPS[step], revealed = s.revealed || [];
+    for (const [w, k] of DEMO_BOARD) {
+      const shown = s.view === 'key' || revealed.includes(w);
+      const cls = ['cell'];
+      if (shown) cls.push(DEMO_KIND[k]);
+      if (s.view === 'key' && !s.target?.includes(w) && !s.avoid?.includes(w) && s.target) cls.push('dim');
+      if (s.target?.includes(w)) cls.push('mark-target');
+      if (s.avoid?.includes(w)) cls.push('mark-avoid');
+      if (revealed.at(-1) === w) cls.push('just', 'flip');
+      cells.get(w).className = cls.join(' ');
+    }
+    view.textContent = s.view === 'key' ? 'Spymaster’s view' : 'Operative’s view';
+    clue.replaceChildren(s.clue
+      ? h('span', null, 'Red’s clue ', h('span', { class: 'clue-word' }, 'SAIL'), h('span', { class: 'clue-num' }, '2'))
+      : h('span', { class: 'muted' }, 'Red’s spymaster is thinking…'));
+    caption.replaceChildren(h('strong', null, s.who.endsWith('…') ? `${s.who} ` : `${s.who}. `), s.text);
+    count.textContent = `Step ${step + 1} of ${DEMO_STEPS.length}`;
+    playBtn.textContent = playing ? 'Pause' : 'Play';
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (!playing) return;
+    timer = setTimeout(() => {
+      // The page was navigated away from: stop for good.
+      if (!root.isConnected) return;
+      go(1);
+    }, step === DEMO_STEPS.length - 1 ? 6000 : 4200);
+  }
+  const root = h('figure', { class: 'demo card' },
+    h('div', { class: 'demo-top' }, view, clue),
+    board,
+    caption,
+    h('div', { class: 'demo-controls' },
+      h('button', { class: 'plain', 'aria-label': 'Previous step', onclick: () => go(-1) }, '←'),
+      playBtn,
+      h('button', { class: 'plain', 'aria-label': 'Next step', onclick: () => go(1) }, '→'),
+      count));
+  paint();
+  // Start once it is on the page.
+  setTimeout(schedule, 0);
+  return root;
+}
+
+/** The ways a game can end, as a row of small cards. */
+function endingsDiagram(hz) {
+  const end = (tile, tileText, title, text) => h('div', { class: 'ending card' },
+    h('div', { class: `cell ${tile}` }, tileText), h('div', null, h('strong', null, title), h('div', { class: 'small muted' }, text)));
+  return h('div', { class: 'endings' },
+    end('redAgent', 'LAST AGENT', 'Rated win', 'A team’s last agent is revealed.'),
+    end('assassin', 'ASSASSIN', 'Rated loss', 'A team reveals the assassin, and loses on the spot.'),
+    end('forfeit', '✕ ✕ ✕', 'Loss by forfeit', `A team cannot produce a legal move ${hz.forfeitLossStreak} turns in a row. Running out of output tokens counts: the budget is part of the team’s settings.`),
+    end('bystander', `${hz.maxTurns} TURNS`, 'Rated draw', `${hz.maxTurns} turns pass with no winner.`),
+    end('voided', 'OUTAGE', 'Voided', 'A provider fails (outage, rate limit, quota). The game is never rated: it says nothing about either team.'));
+}
+
+/** Every pairing plays each board twice, sides swapped. */
+function swapDiagram() {
+  const game = (n, red, blue) => h('div', { class: 'swap-game card' },
+    h('div', { class: 'small muted' }, `Game ${n} · board 17`),
+    h('div', null, h('span', { class: 'pill red' }, red), h('span', { class: 'badge' }, 'moves first')),
+    h('div', null, h('span', { class: 'pill blue' }, blue)));
+  return h('div', { class: 'swap', role: 'img', 'aria-label': 'Team A and Team B play board 17 twice, swapping colours' },
+    game(1, 'Team A', 'Team B'), h('div', { class: 'swap-arrow', 'aria-hidden': 'true' }, '⇄', h('div', { class: 'small muted' }, 'sides swapped')),
+    game(2, 'Team B', 'Team A'));
+}
 
 SAA.views.about = () => {
   const hz = SAA.index.harness;
   const li = (...c) => h('li', null, ...c);
   return h('div', { class: 'prose' },
     h('h1', null, 'How it works'),
-    h('p', null, 'Two teams race to find their own agents on a 5×5 grid of words. Each team is a pair of models: a ', h('strong', null, 'spymaster'), ', who sees the hidden key and gives a one-word clue with a number, and an ', h('strong', null, 'operative'), ', who sees only the words and decides which cards to reveal. Reveal the assassin and you lose on the spot.'),
+    h('p', null, 'Two teams race to find their own agents on a 5×5 grid of words. Each team is a pair of models: a ', h('strong', null, 'spymaster'), ', who sees the hidden key and gives a one-word clue with a number, and an ', h('strong', null, 'operative'), ', who sees only the words and decides which cards to reveal. A good clue points at the team’s own words and away from the rest: the other team’s agents, the bystanders, and the assassin. Reveal the assassin and you lose on the spot.'),
     h('p', { class: 'muted small' }, 'The game is based on ', h('em', null, 'Codenames'), ' by Vlaada Chvátil. The arena is an independent project, not affiliated with or endorsed by its publisher.'),
+    h('h2', null, 'An example turn'),
+    turnDemo(),
+    hz.guessing !== 'oneAtATime' && h('p', { class: 'muted small' }, 'The example shows later versions, where the operative reveals one card at a time. In this version it commits its whole list of guesses at once.'),
     hz.guessing === 'oneAtATime'
       ? [h('h2', null, `How a turn is played (arena ${SAA.index.title})`),
          h('ul', null,
@@ -456,11 +756,7 @@ SAA.views.about = () => {
       : SAA.site.versions.length > 1 && [h('h2', null, `How a turn is played (arena ${SAA.index.title})`),
          h('p', null, 'The operative commits its whole list of guesses in one move, in the order it wants them revealed, and sees only the current clue. Later versions play one card at a time.')],
     h('h2', null, 'How a game ends'),
-    h('ul', null,
-      li('A team’s last agent is revealed, or a team reveals the assassin — a rated win.'),
-      li(`A team cannot produce a legal move ${hz.forfeitLossStreak} turns in a row — a rated loss by forfeit. Running out of output tokens counts: the budget is part of the team’s settings.`),
-      li(`${hz.maxTurns} turns pass with no winner — a rated draw.`),
-      li('A provider fails (outage, rate limit, quota) — the game is voided and never rated, because it says nothing about either team.')),
+    endingsDiagram(hz),
     h('h2', null, 'Why it is a hard test'),
     h('p', null, 'The rules fit on a page, and the words are ordinary. What makes the game hard is that every move is a judgement about another mind, made through a channel one word wide.'),
     h('ul', null,
@@ -477,10 +773,17 @@ SAA.views.about = () => {
       li(h('strong', null, 'The same request for every provider. '), 'No server-side schema and no temperature, because no such feature behaves the same everywhere. Models answer in JSON; replies are validated, and a rejected reply gets a repair turn.'),
       li(h('strong', null, 'Hosted, or self-hosted with a published build. '), 'Most teams play through a provider’s own API. A team marked ', h('strong', null, 'self-hosted'), ' is an open-weight model the arena operator ran on their own hardware: its weights hash, quantization, runtime, context length and sampling settings are part of the team’s identity and shown on each of its games, so anyone with the same build can re-run it. For now only the operator can add self-hosted teams.'),
       li(h('strong', null, 'Both sides of every board. '), 'Each pairing plays each board twice with the sides swapped, which cancels the first-move edge and any board that favours a colour.')),
+    swapDiagram(),
     h('h2', null, 'Ratings'),
     h('p', null, 'Elo comes from a Bradley–Terry fit over every game in scope, so the leaderboard does not depend on the order games were played. 400 points is roughly 10:1 odds. Intervals are 95% bootstrap intervals. Teams that have played under half of a set’s boards are marked provisional.'),
     h('h2', null, 'Traces'),
     h('p', null, 'Every game records each actor’s move and every model call behind it — the exact messages sent and the answer. Reasoning is shown when the provider returns it, and labelled honestly: some providers return the model’s full reasoning, some only a summary, some nothing.'),
+    h('h2', null, 'Feedback'),
+    h('p', null, 'Want a model added? ', h('a', { href: SAA.href('/request') }, 'Request a run'), ' and see what it would cost. ',
+      'Spotted a bug, or have a question about a result? ',
+      h('a', { href: `${REPO}/issues/new/choose`, rel: 'noopener' }, 'Open an issue'),
+      ' or ', h('a', { href: `${REPO}/discussions`, rel: 'noopener' }, 'start a discussion'),
+      ' on GitHub. Security problems: please ', h('a', { href: `${REPO}/security/advisories/new`, rel: 'noopener' }, 'report them privately'), '.'),
     h('p', { class: 'muted small mono' }, `harness ${hz.id} · ${hz.fingerprint}`));
 };
 
@@ -538,6 +841,13 @@ async function render() {
 }
 
 (async function start() {
+  // Back from GitHub's sign-in page (own-keys.js) with a one-time code. Take it
+  // out of the address bar and the history before anything else.
+  const reply = new URLSearchParams(location.search);
+  if (location.pathname === '/' && reply.has('state') && (reply.has('code') || reply.has('error'))) {
+    SAA.signInReply = reply;
+    history.replaceState(null, '', '/#/request');
+  }
   // Pages live after the "#". An address typed without it (/about) is served
   // this same page by the host's fallback, so send it to the page it names.
   if (!location.hash && !/^\/(index\.html)?$/.test(location.pathname)) {

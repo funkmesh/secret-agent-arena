@@ -252,29 +252,35 @@ void main() {
       'lo': {'id': 'lo', 'label': 'M · low', 'spymaster': 'lo', 'operative': 'lo', 'mixed': false},
       'hi': {'id': 'hi', 'label': 'M · high', 'spymaster': 'hi', 'operative': 'hi', 'mixed': false},
     };
-    String thinking(List<Map<String, dynamic>> rated) => (buildOverallInsights(
+    Map<String, dynamic> build(List<Map<String, dynamic>> rated) => buildOverallInsights(
           games: [_game('g', 'b', 'red', [])],
           ratedTeams: rated,
           teams: t,
           configs: cfg,
-        ).json['findings'] as List)
-            .cast<Map>()
-            .firstWhere((f) => f['kind'] == 'thinking')['text'] as String;
+        ).json;
+    Map thinking(List<Map<String, dynamic>> rated) => (build(rated)['effort'] as List).single as Map;
 
-    final settled = thinking([
+    final rated = [
       {..._rated('hi', 1700, 80, lo: 1650, hi: 1750, tokens: 9000), 'label': 'M · high'},
       {..._rated('lo', 1500, 80, lo: 1450, hi: 1550, tokens: 3000), 'label': 'M · low'},
-    ]);
-    expect(settled, contains('M · high rates 200 Elo above M · low'));
-    expect(settled, contains('3.0× the output tokens'));
-    expect(settled, isNot(contains('not settled')));
+    ];
+    final settled = thinking(rated);
+    expect(settled['model'], 'm');
+    expect(settled['higher']['label'], 'M · high');
+    expect(settled['lower']['label'], 'M · low');
+    expect(settled['higher']['ciLow'], 1650);
+    expect(settled['gap'], 200);
+    expect(settled['tokenRatio'], 3.0);
+    expect(settled['settled'], isTrue);
+    // The table replaces the per-model sentences.
+    expect((build(rated)['findings'] as List).where((f) => f['kind'] == 'thinking'), isEmpty);
 
     final open = thinking([
       {..._rated('hi', 1560, 8, lo: 1400, hi: 1700), 'label': 'M · high'},
       {..._rated('lo', 1500, 8, lo: 1350, hi: 1650), 'label': 'M · low'},
     ]);
-    expect(open, contains('not settled'));
-    expect(open, isNot(contains('output tokens'))); // none reported
+    expect(open['settled'], isFalse);
+    expect(open['tokenRatio'], isNull); // none reported
   });
 
   test('boards: colour skew and the deadliest board', () {

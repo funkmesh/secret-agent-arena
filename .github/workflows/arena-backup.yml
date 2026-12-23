@@ -89,8 +89,10 @@ jobs:
             echo "Release $tag already exists (run twice today); leaving it as it is."
             exit 0
           fi
+          # A pre-release, so that GitHub never shows a backup as the "Latest"
+          # release. With --latest=false it still does when there is no other.
           gh release create "$tag" "$RUNNER_TEMP/$name.tar.gz" \
-            --target "$GITHUB_SHA" --latest=false \
+            --target "$GITHUB_SHA" --prerelease \
             --title "Weekly arena backup $day ($games games)" \
             --notes "Every published game record ($games games), snapshot from the storage account on $day by arena-backup.yml run $GITHUB_RUN_ID. Verified: rebuilding the site from it reproduces the live index. tar.gz sha256 $sum."
           echo "Kept $tag: $games games, sha256 $sum"

@@ -103,7 +103,8 @@ String finishedMessage(RunProgress? p, {required bool ownKeys}) {
     '**The games are finished.** ${p.line}.',
     if (p.atCap) 'It stopped early because another game could have passed the cost cap.',
     if (!p.complete) 'It was stopped before the end.',
-    if (p.failed > 0) '${p.failed} game(s) failed and do not count.',
+    if (p.failed > 0)
+      p.failed == 1 ? '1 game failed and does not count.' : '${p.failed} games failed and do not count.',
     ownKeys
         ? 'They are checked next, then published, usually within a few hours.'
         : 'The results are posted here when they are published.',
@@ -198,7 +199,7 @@ String _results(Map<String, dynamic> version, Map<String, dynamic> run,
     again
         ? '**The results of run ${code(id)} are back on the site.**'
         : '**The results of run ${code(id)} are published.** '
-            '${run['rated']} rated game(s)'
+            '${run['rated']} rated ${run['rated'] == 1 ? 'game' : 'games'}'
             '${run['cost'] == null ? '' : ', ${run['costPartial'] == true ? 'at least ' : ''}'
                 '${_usd(run['cost'] as num)} at list price'}.',
     '',

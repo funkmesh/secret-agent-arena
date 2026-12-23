@@ -624,11 +624,16 @@ List<Map<String, String>> _insights(List<Map<String, dynamic>> games,
       ranked.fold<int>(0, (s, t) => s + (t['forfeitLosses'] as int));
   final voided = games.length - ratedGames.length;
   if (forfeits > 0 || voided > 0) {
+    String were(int n) => n == 1 ? '1 game was' : '$n games were';
     add(
         'reliability',
-        '$forfeits game(s) were lost by forfeit (a team could not produce a '
-            'legal move $forfeitStreak turns running) and $voided were voided by '
-            'provider failures and left unrated.');
+        [
+          if (forfeits > 0)
+            '${were(forfeits)} lost by forfeit (a team could not produce a '
+                'legal move $forfeitStreak turns running).',
+          if (voided > 0)
+            '${were(voided)} voided by provider failures and left unrated.',
+        ].join(' '));
   }
 
   final provisional = ranked.where((t) => t['provisional'] == true).length;

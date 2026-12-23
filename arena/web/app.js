@@ -230,6 +230,9 @@ function shortLabel(label) {
   else if ((r = m.match(/^gpt-([\d.]+)-(astra|sol|luna)$/))) m = r[1].includes('.') ? `${cap(r[2])} ${r[1]}` : cap(r[2]);
   else if ((r = m.match(/^gemma-(\d+)-(\w+?)(?:-it)?(?:-mlx|-qat)?$/))) m = `Gemma ${r[1]} ${r[2].toUpperCase()}`;
   else if ((r = m.match(/^qwen([\d.]+)-(\w+)$/))) m = `Qwen${r[1]} ${r[2].toUpperCase()}`;
+  else if ((r = m.match(/^qwen(\d+)-(\d+b)-a\d+b$/))) m = `Qwen${r[1]} ${r[2].toUpperCase()}`;
+  else if ((r = m.match(/^deepseek-v([\d.]+)-(\w+?)(?:-\d{4})?$/))) m = `DeepSeek ${r[1]} ${cap(r[2])}`;
+  else if ((r = m.match(/^(nemotron|kimi|minimax)-(\w[\d.]*)-(\w+)(?:-\d+b-a\d+b)?$/))) m = `${cap(r[1])} ${cap(r[2])} ${cap(r[3])}`;
   else if ((r = m.match(/^glm-([\d.]+)(?:-(\w+))?$/))) m = `GLM ${r[1]}${r[2] ? ' ' + cap(r[2]) : ''}`;
   const effort = parts.slice(1).map((q) => EFFORT_SHORT[q.trim()]).find(Boolean);
   // Present only where the token limit is what tells two teams apart.
@@ -309,7 +312,11 @@ function spendSection(spend) {
 function costChart(board) {
   const pts = board.teams.map((t, i) => ({ ...t, rank: i + 1 })).filter((t) => t.costPerGame > 0);
   if (pts.length < 2) return null;
-  const W = 640, H = 340, L = 52, R = 16, T = 14, B = 40;
+  // A phone gets a chart drawn for its width: a wide one shrunk to fit would
+  // shrink its labels too. The extra height makes room to place them.
+  const narrow = window.matchMedia?.('(max-width: 600px)').matches;
+  const [W, H] = narrow ? [360, 520] : [640, 340];
+  const L = narrow ? 36 : 52, R = narrow ? 6 : 16, T = 14, B = 40;
   const lx = (v) => Math.log10(v);
   const x0 = Math.floor(lx(Math.min(...pts.map((p) => p.costPerGame))) * 2) / 2;
   const x1 = Math.ceil(lx(Math.max(...pts.map((p) => p.costPerGame))) * 2) / 2;
@@ -349,44 +356,44 @@ function costChart(board) {
   // Labels: try spots right next to each point first (right, left, above,
   // below, then the diagonals), then the same directions farther out with a
   // thin leader line back to the point. Take the first spot that stays inside
-  // the plot and clears every point, the frontier line and every placed label.
+  // the plot and clears every point, the lines and every placed label; failing
+  // that, one that crosses a line but no point or label.
   // Text width is estimated for 11px type, which is close enough.
   const boxes = pts.map((p) => ({ x0: x(p.costPerGame) - 6, x1: x(p.costPerGame) + 6,
     y0: y(p.elo) - 6, y1: y(p.elo) + 6 }));
-  for (let i = 1; i < frontier.length; i++) {
-    const ax = x(frontier[i - 1].costPerGame), ay = y(frontier[i - 1].elo);
-    const bx = x(frontier[i].costPerGame), by = y(frontier[i].elo);
+  const lines = [];
+  const along = (ax, ay, bx, by, r) => {
     const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 4);
     for (let k = 0; k <= n; k++) {
       const cx = ax + ((bx - ax) * k) / n, cy = ay + ((by - ay) * k) / n;
-      boxes.push({ x0: cx - 1.5, x1: cx + 1.5, y0: cy - 1.5, y1: cy + 1.5 });
+      lines.push({ x0: cx - r, x1: cx + r, y0: cy - r, y1: cy + r });
     }
+  };
+  for (let i = 1; i < frontier.length; i++) {
+    const ax = x(frontier[i - 1].costPerGame), ay = y(frontier[i - 1].elo);
+    along(ax, ay, x(frontier[i].costPerGame), y(frontier[i].elo), 1.5);
   }
   if (fit) {
     const c0 = 10 ** x0, c1 = 10 ** Math.max(x1, x0 + 0.5);
-    const ax = x(c0), ay = y(fit.at(c0)), bx = x(c1), by = y(fit.at(c1));
-    const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 4);
-    for (let k = 0; k <= n; k++) {
-      const cx = ax + ((bx - ax) * k) / n, cy = ay + ((by - ay) * k) / n;
-      boxes.push({ x0: cx - 1, x1: cx + 1, y0: cy - 1, y1: cy + 1 });
-    }
+    along(x(c0), y(fit.at(c0)), x(c1), y(fit.at(c1)), 1);
   }
-  const hits = (b) => boxes.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
+  const meets = (b, list) => list.some((o) => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
+  const hits = (b) => meets(b, boxes) || meets(b, lines);
   const inside = (b) => b.x0 >= L && b.x1 <= W - R && b.y0 >= 0 && b.y1 <= H - B;
   // A label right next to its point must sit closer to that point than to
   // any other, or a reader pairs it with the wrong one.
   const gap = (b, qx, qy) => Math.hypot(Math.max(b.x0 - qx, 0, qx - b.x1), Math.max(b.y0 - qy, 0, qy - b.y1));
   const nearestIsOwn = (b, p) => pts.every((q) => q === p ||
     gap(b, x(q.costPerGame), y(q.elo)) > gap(b, x(p.costPerGame), y(p.elo)) + 4);
-  const DIRS = [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 1], [-1, -1], [-1, 1]];
+  const DIRS = [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 1], [-1, -1], [-1, 1],
+    [1, -0.5], [1, 0.5], [-1, -0.5], [-1, 0.5]];
   const leaders = [], labels = [];
-  // Place the highest-rated first, so the top of the board reads cleanly.
-  for (const p of [...pts].sort((a, b) => b.elo - a.elo)) {
+  const place = (p, near) => {
     const px = x(p.costPerGame), py = y(p.elo);
     const s = shortLabel(p.label);
     const w = s.length * 6.2, hgt = 12;
     const spots = [];
-    for (const d of [0, 16, 30, 46, 64, 84]) {
+    for (const d of [0, 16, 30, 46, 64, 84, 108]) {
       for (const [dx, dy] of DIRS) {
         const ox = px + dx * (8 + d), oy = py + dy * (d ? d * 0.7 + 8 : 9);
         const anchor = dx > 0 ? 'start' : dx < 0 ? 'end' : 'middle';
@@ -407,17 +414,26 @@ function costChart(board) {
       segGap(px, py, sp.ox, sp.oy, x(q.costPerGame), y(q.elo)) > 8);
     const clear = (sp) => inside(box(sp)) && !hits(box(sp)) &&
       (sp.far ? leaderClear(sp) : nearestIsOwn(box(sp), p));
-    const spot = spots.find(clear) || spots.find((sp) => inside(box(sp)) && !hits(box(sp))) ||
+    const spot = near ? spots.find((sp) => !sp.far && clear(sp)) : spots.find(clear) || spots.find((sp) => inside(box(sp)) && !hits(box(sp))) ||
+      spots.find((sp) => inside(box(sp)) && !meets(box(sp), boxes)) ||
       spots.find((sp) => inside(box(sp))) || spots[0];
+    if (!spot) return false;
     boxes.push(box(spot));
     if (spot.far) {
       // The leader runs from the dot's edge to the label's near side.
+      along(px, py, spot.ox, spot.oy, 1);
       const ang = Math.atan2(spot.oy - py, spot.ox - px);
       leaders.push(svg('line', { class: 'leader', x1: px + 6 * Math.cos(ang), y1: py + 6 * Math.sin(ang),
         x2: spot.ox - 2 * Math.cos(ang), y2: spot.oy - 2 * Math.sin(ang) }));
     }
     labels.push(text('pt-label', spot.tx, spot.ty, s, spot.anchor));
-  }
+    return true;
+  };
+  // Labels that fit right next to their point go first, so that none loses its
+  // place to one that needs a leader anyway. The highest-rated are placed first,
+  // so the top of the board reads cleanly.
+  [...pts].sort((a, b) => b.elo - a.elo)
+    .filter((p) => !place(p, true)).forEach((p) => place(p, false));
   el.append(...leaders, ...labels);
   for (const p of pts) {
     const dot = svg('circle', { class: p.costFrontier ? 'pt on' : 'pt', cx: x(p.costPerGame), cy: y(p.elo), r: 5 });

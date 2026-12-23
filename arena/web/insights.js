@@ -2,7 +2,7 @@
 'use strict';
 
 (function () {
-  const { h } = window.SAA;
+  const { h, boardLink, linkIds } = window.SAA;
   const num = (v, d = 2) => (v == null ? '—' : Number(v).toFixed(d));
   const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
   const signed = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}`;
@@ -106,7 +106,7 @@
         table(
           [['Board'], ['Opening clue'], ['Given', 1], ['Models', 1], ['Delivered in full', 1], ['Taken instead']],
           openings.flatMap((b) => b.clues.map((c, i) => h('tr', null,
-            h('td', { class: 'mono' }, i === 0 ? b.board : ''),
+            h('td', { class: 'mono' }, i === 0 && boardLink(b.board)),
             h('td', { class: 'mono' }, c.word),
             h('td', { class: 'num' }, `${c.clues} of ${b.openings}`),
             h('td', { class: 'num' }, c.models),
@@ -221,7 +221,7 @@
 
       groups.map(([kind, list]) => [
         h('h2', null, KINDS[kind]),
-        h('div', { class: 'insights' }, list.map((f) => h('div', { class: 'card insight' }, f.text))),
+        h('div', { class: 'insights' }, list.map((f) => h('div', { class: 'card insight' }, linkIds(f.text)))),
       ]),
 
       thinkingSection(o.effort),
@@ -297,7 +297,7 @@
       table(
         [['Board'], ['Games', 1], ['Ended on the assassin', 1], ['Avg turns', 1], ['Colour skew', 1], ['First mover won', 1]],
         o.boards.map((b) => h('tr', null,
-          h('td', { class: 'mono' }, b.board),
+          h('td', null, boardLink(b.board)),
           h('td', { class: 'num' }, b.games),
           h('td', { class: 'num' }, pct(b.assassinRate)),
           h('td', { class: 'num' }, num(b.avgTurns, 1)),

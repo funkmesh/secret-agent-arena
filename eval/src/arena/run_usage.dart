@@ -82,6 +82,15 @@ class RunUsage {
   final _total = _Tally();
   int _voided = 0;
 
+  /// How a call's model is priced; the arena's own table unless told otherwise.
+  final ModelPrice? Function(String? provider, String? model) priceOf;
+  RunUsage({this.priceOf = priceFor});
+
+  /// List cost of everything added; null when any call is unpriced or
+  /// unreported. [listCostFloor] is then the part that is known.
+  double? get listCost => _total.cost;
+  double get listCostFloor => _total.listCost;
+
   /// Adds one played game, given as its record's JSON. Its `configs` name
   /// each config's provider and model, which is how calls are priced.
   ///
@@ -107,7 +116,7 @@ class RunUsage {
       final fp = e['configId'] as String;
       final c = configs[fp] as Map?;
       final price =
-          priceFor(c?['provider'] as String?, c?['model'] as String?);
+          priceOf(c?['provider'] as String?, c?['model'] as String?);
       final team = voided ? null : _byTeam[ids[e['team']]]!;
       final config = _byConfig.putIfAbsent(fp, _Tally.new);
       for (final call in (e['calls'] as List? ?? const [])) {

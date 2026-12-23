@@ -17,6 +17,16 @@
 //            and the page's Content-Security-Policy allows that origin. Used by
 //            deploy.sh so the Static Web App need not hold the traces. Default:
 //            traces load from the same site, as before.
+// --withdrawn  The published list of withdrawn runs (data/withdrawn.json; see
+//            ../src/arena/withdrawn.dart). Their games keep their traces and
+//            are left out of everything else.
+// --withdraw / --restore  Comma-separated run ids to add to, or take off, that
+//            list in this build. --reason says why, publicly. A run id that
+//            matches no record stops the build.
+// --run-server  https origin of the community-runs server (arena_server.dart),
+//            e.g. `https://runs.example.com`. The page then offers runs on a
+//            visitor's own API keys, and its CSP allows that origin. Default:
+//            not offered.
 // --include-unranked  Also RATE games involving unranked configs (test bots,
 //            `local:` endpoints with no declared build). Demos and
 //            development only.
@@ -33,6 +43,7 @@ import '../src/arena/position_bank.dart';
 import '../src/arena/record_validation.dart';
 import '../src/arena/site_builder.dart';
 import '../src/arena/versions.dart';
+import '../src/arena/withdrawn.dart';
 
 void main(List<String> args) {
   final opts = <String, String>{};
@@ -63,6 +74,39 @@ void main(List<String> args) {
     traceOrigin = Uri(scheme: u.scheme, host: u.host, port: u.hasPort ? u.port : null);
   }
 
+  List<String> ids(String flag) => [
+        for (final s in (opts[flag] ?? '').split(','))
+          if (s.trim().isNotEmpty) s.trim(),
+      ];
+  final withdrawNow = ids('withdraw');
+  final WithdrawnRuns withdrawn;
+  try {
+    final list = opts['withdrawn'];
+    withdrawn = (list == null
+            ? const WithdrawnRuns({})
+            : WithdrawnRuns.fromJson(jsonDecode(File(list).readAsStringSync())))
+        .edited(
+            withdraw: withdrawNow,
+            restore: ids('restore'),
+            reason: opts['reason'] ?? '',
+            now: DateTime.now());
+  } on Exception catch (e) {
+    // Building without the list would put every withdrawn run back.
+    stderr.writeln('Withdrawn runs: $e');
+    exit(2);
+  }
+
+  final runServer = opts['run-server'];
+  if (runServer != null) {
+    final u = Uri.tryParse(runServer);
+    // Visitors' API keys are sent here, so nothing but a bare https origin.
+    if (u == null || u.scheme != 'https' || u.host.isEmpty || u.origin != runServer) {
+      stderr.writeln('--run-server must be an https origin with no path: $runServer');
+      exit(2);
+    }
+  }
+  final extraOrigins = [?traceOrigin?.toString(), ?runServer];
+
   final out = Directory(outDir);
   if (webDir.existsSync()) {
     for (final f in webDir.listSync(recursive: true).whereType<File>()) {
@@ -72,17 +116,18 @@ void main(List<String> args) {
       f.copySync(target.path);
     }
     // The page's CSP names every origin it may fetch from. Traces served from
-    // elsewhere need that one origin added for fetch() (connect-src), nothing more.
-    if (traceOrigin != null) {
+    // elsewhere and the community-runs server are added for fetch()
+    // (connect-src), nothing more.
+    if (extraOrigins.isNotEmpty) {
       final page = File('${out.path}/index.html');
       const anchor = "connect-src 'self'";
       final html = page.existsSync() ? page.readAsStringSync() : '';
       if (!html.contains(anchor)) {
-        stderr.writeln('--trace-base: index.html has no "$anchor" CSP to extend');
+        stderr.writeln('index.html has no "$anchor" CSP to extend');
         exit(2);
       }
       page.writeAsStringSync(html.replaceFirst(
-          anchor, '$anchor $traceOrigin'));
+          anchor, '$anchor ${extraOrigins.join(' ')}'));
     }
   } else {
     stderr.writeln('warning: no web UI found at ${webDir.path}; writing data only');
@@ -110,6 +155,30 @@ void main(List<String> args) {
   final summaries = <Map<String, dynamic>>[];
   final positionRuns = <Map<String, dynamic>>[];
   final seenRuns = <String>{};
+  // What was left out, by run, for the index's `withdrawn` list. The game ids
+  // are there so a backup can fetch games no leaderboard mentions.
+  final leftOut = <String, Map<String, dynamic>>{};
+  Map<String, dynamic>? withdrawnEntry(Map<String, dynamic> r) {
+    final id = r['runId'] as String? ?? '';
+    final why = withdrawn.runs[id];
+    if (why == null) return null;
+    final entry = leftOut.putIfAbsent(
+        id,
+        () => {
+              'runId': id,
+              'at': why.at,
+              'reason': why.reason,
+              'version': versionOfRecord(r, kArenaVersions).id,
+              'startedAt': r['startedAt'],
+              'origin': ?r['origin'],
+              'gameIds': <String>[],
+              'teams': <String>{},
+            });
+    if ((r['startedAt'] as String).compareTo(entry['startedAt'] as String) < 0) {
+      entry['startedAt'] = r['startedAt'];
+    }
+    return entry;
+  }
   final seen = <String>{};
   final rejected = <String>[];
   var duplicates = 0;
@@ -136,7 +205,13 @@ void main(List<String> args) {
         if (problem != null) {
           rejected.add('${f.path}: $problem');
         } else if (seenRuns.add(decoded['runId'] as String)) {
-          positionRuns.add({...decoded}..remove('results'));
+          final entry = withdrawnEntry(decoded);
+          if (entry == null) {
+            positionRuns.add({...decoded}..remove('results'));
+          } else {
+            entry['positions'] = true;
+            (entry['teams'] as Set).add((decoded['config'] as Map)['label']);
+          }
           File('${out.path}/data/positions/${decoded['runId']}.json')
               .writeAsStringSync(jsonEncode(decoded));
         } else {
@@ -159,6 +234,16 @@ void main(List<String> args) {
         duplicates++;
         continue;
       }
+      final entry = withdrawnEntry(decoded);
+      if (entry != null) {
+        (entry['gameIds'] as List).add(id);
+        (entry['teams'] as Set)
+          ..add(teamLabelOf(decoded, 'red'))
+          ..add(teamLabelOf(decoded, 'blue'));
+        // The trace is the record: withdrawing must never lose it.
+        File('${out.path}/data/traces/$id.json').writeAsStringSync(jsonEncode(decoded));
+        continue;
+      }
       final summary = summarize(decoded);
       summaries.add(summary);
       // Safe as file names: validateGameRecord pinned the id to [A-Za-z0-9_-].
@@ -166,6 +251,24 @@ void main(List<String> args) {
       File('${out.path}/data/traces/$id.json').writeAsStringSync(jsonEncode(decoded));
     }
   }
+
+  final unknown = withdrawNow.where((id) => !leftOut.containsKey(id));
+  if (unknown.isNotEmpty) {
+    stderr.writeln('No published run is called ${unknown.join(', ')}.');
+    exit(2);
+  }
+  if (withdrawn.runs.isNotEmpty || opts['withdrawn'] != null) {
+    File('${out.path}/data/withdrawn.json')
+        .writeAsStringSync(jsonEncode(withdrawn.toJson()));
+  }
+  final withdrawnList = [
+    for (final e in leftOut.values)
+      {
+        ...e,
+        'gameIds': (e['gameIds'] as List<String>)..sort(),
+        'teams': (e['teams'] as Set).toList()..sort(),
+      }
+  ]..sort((a, b) => (a['runId'] as String).compareTo(b['runId'] as String));
 
   final sets = {
     for (final v in kArenaVersions) v.id: [for (final id in v.setIds) loadEvalSet(id)]
@@ -180,8 +283,17 @@ void main(List<String> args) {
     positionRuns: positionRuns,
   );
   File('${out.path}/data/index.json').writeAsStringSync(
-      jsonEncode({...index.json, 'traceBase': ?traceBase}));
+      jsonEncode({
+    ...index.json,
+    if (withdrawnList.isNotEmpty) 'withdrawn': withdrawnList,
+    'traceBase': ?traceBase,
+    'runServer': ?runServer,
+  }));
 
+  if (withdrawnList.isNotEmpty) {
+    stdout.writeln('Withdrawn and left out: '
+        '${withdrawnList.map((e) => e['runId']).join(', ')}.');
+  }
   if (duplicates > 0) {
     stderr.writeln('warning: $duplicates record(s) reused a game id that was '
         'already present and were IGNORED (the first one wins).');

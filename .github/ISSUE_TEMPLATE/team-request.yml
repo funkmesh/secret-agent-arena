@@ -14,7 +14,7 @@ body:
     id: models
     attributes:
       label: Models
-      description: One per line, with where each is served and its reasoning effort.
+      description: One team per line, with where each model is served and its reasoning effort. For a team of two models, put the one giving clues first, then +, then the one guessing.
       placeholder: openrouter:example/example-model-2@high
     validations:
       required: true
@@ -22,7 +22,7 @@ body:
     id: opponents
     attributes:
       label: Opponents
-      description: Teams on the leaderboard it should play. Leave blank to let the maintainer choose.
+      description: One team per line. Each is played in a separate match. Leave blank to let the maintainer choose.
     validations:
       required: false
   - type: input
@@ -37,6 +37,13 @@ body:
     attributes:
       label: Expected cost
       description: From the Request a run page. The maintainer checks it before anything is played.
+    validations:
+      required: false
+  - type: input
+    id: cap
+    attributes:
+      label: Cost cap
+      description: The run stops starting games before it passes this, at list price. The page sets it half as much again above the expected cost.
     validations:
       required: false
   - type: dropdown

@@ -6,6 +6,7 @@
 // OpenRouter's live model list to these; the arena's own prices win where both
 // know a model, so an estimate agrees with the leaderboard's "$ / game".
 
+import 'byok.dart';
 import 'prices.dart';
 import 'providers.dart';
 import 'versions.dart';
@@ -15,7 +16,7 @@ import 'versions.dart';
 /// most teams have already met. It is noisy on its own (issue #55), so a
 /// stronger team that is still cheap goes with it.
 const List<String> kSuggestedOpponents = [
-  'anthropic:claude-haiku-5-5@medium',
+  kDefaultReferenceTeam,
   'openai:gpt-6.2-astra@medium',
 ];
 

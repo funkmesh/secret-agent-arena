@@ -14,6 +14,7 @@
 
 import '../self_hosted_build.dart';
 import 'game_record.dart';
+import 'run_origin.dart';
 
 /// Ids become file names and URL segments. No dots, no slashes, no surprises.
 final RegExp kSafeId = RegExp(r'^[A-Za-z0-9_-]{1,80}$');
@@ -39,6 +40,11 @@ String? validateGameRecord(Object? r) {
   for (final key in ['boardId', 'evalSet']) {
     final v = r[key];
     if (v is! String || !kSafeId.hasMatch(v)) return '$key is missing or unsafe';
+  }
+
+  if (r.containsKey('origin')) {
+    final problem = RunOrigin.problem(r['origin']);
+    if (problem != null) return problem;
   }
 
   final harness = r['harness'];

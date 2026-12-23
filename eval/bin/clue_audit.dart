@@ -32,7 +32,10 @@ Future<void> main(List<String> args) async {
         '[--model <config id>]');
     exit(64);
   }
-  final games = Directory('${args[1]}/games');
+  // An unpacked weekly backup (its data/ folder) works too: how the ledger
+  // catches up on runs that published themselves.
+  final own = Directory('${args[1]}/games');
+  final games = own.existsSync() ? own : Directory('${args[1]}/traces');
   if (!games.existsSync()) {
     stderr.writeln('No games directory in ${args[1]}.');
     exit(66);

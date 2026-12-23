@@ -12,7 +12,7 @@ The game engine, agents and runner it measures live in `lib/` and `eval/`.
 
 **https://secretagentarena.com** — an Azure Static Web App (Free tier), which
 is what gives the domain a certificate: Azure Storage serves a custom domain
-over plain HTTP only, and Google sign-in needs HTTPS.
+over plain HTTP only, and sign-in needs HTTPS.
 
 The storage account behind it stays the **database of record**: `arena/deploy.sh`
 downloads every published record from `$web/data/traces`, rebuilds the site from
@@ -53,7 +53,8 @@ other tags (e.g. `backup-site-data-2026-12-15`) are never pruned.
 
 To restore, download an asset, untar it, rebuild with
 `dart run eval/bin/arena_site.dart --records <dir> --out build/arena`, and
-upload `data/traces` (and `data/positions`) back to `$web` before publishing.
+upload `data/traces` (and `data/positions`, and `data/withdrawn.json` if there
+is one) back to `$web` before publishing.
 
 The domain is registered through Azure (auto-renewing, WHOIS privacy on) and
 its DNS is an Azure DNS zone in the same resource group. Azure App Service
@@ -633,8 +634,9 @@ gh workflow run eval.yml --ref main \
 ## Requests for runs
 
 The site's **Request a run** page (`arena/web/request.js`) lets anyone pick
-models, opponents and boards, shows the expected cost, and opens a filled-in
-`team-request.yml` issue. Nothing runs until the maintainer dispatches it.
+a team, up to three opponents and how many games, shows the expected cost, and
+opens a filled-in `team-request.yml` issue. Each opponent is a separate match, and
+both roles of every team can be any model, played before or not. Nothing runs until the maintainer dispatches it.
 
 - **What it offers** comes from the index's `catalog`
   (`eval/src/arena/run_catalog.dart`): the verified providers and every price in
@@ -645,10 +647,115 @@ models, opponents and boards, shows the expected cost, and opens a filled-in
   effort step up (v2 pairs ran 1.3x to 2.9x from medium to high). A new model:
   the median of its provider's teams, or of all teams if the provider has fewer
   than two, with the range they span. An unknown price is never guessed.
+- **Mixed teams.** A team can have one model for the clues and another for the
+  guesses, written `cluegiver+guesser` as `--teams` takes it. Until that team
+  has played, it is priced as each model's cost for its own role: the index's
+  `clueShare` (`spend.dart`) says how much of a model's cost is clue-giving. A
+  run on a visitor's own keys then needs a key for each provider involved.
 - **It is list price** at the standard tier. A run of 20 games or more plays at
   flex, so OpenAI and Gemini sides usually bill less.
-- The estimate in an issue is text its author can edit. Check it before
-  dispatching.
+- **Every requested run has a cost cap.** The page sets it at 1.5 times the
+  expected cost of the games asked for, rounded up, and puts it in the issue.
+  Pass it on with `--max-cost`; the eval workflow refuses a `request` without
+  one. `arena_run` adds up the list cost after every game and stops starting
+  games when another, at the run's average so far, could pass the cap. Games
+  under way finish, so a run can go slightly over if its last games are its
+  dearest. A run that stops lists what was not played in `run.json`, and
+  `--skip-games` picks it up under a new cap. A team with no known list price
+  cannot be capped, so it cannot be a requested run until it has one.
+- The estimate and cap in an issue are text its author can edit. Check them
+  before dispatching.
+
+```
+gh workflow run eval.yml --ref main -f request=<issue number> \
+    -f arena="--set small-v2 --teams <models> --versus <opponents> --max-boards 10 --max-cost <cap>"
+```
+
+### What the person who asked is told
+
+Everything is posted on one GitHub issue, so GitHub's own emails do the
+notifying. The wording is in `eval/src/arena/run_notices.dart`, and
+`arena/notify.sh` posts it. A message that cannot be posted never stops a run
+or a publish.
+
+| | Request in an issue | Own keys |
+|---|---|---|
+| Which issue | theirs | one the server opens; the page links to it |
+| Started | comment, with a link to the workflow run | the issue itself |
+| While it plays | on the workflow run's page | the issue's text is updated: games, cost, cap |
+| Finished, or failed | comment | comment |
+| Held for review | (you decide) | comment |
+| Published | comment with results and links; the issue is closed | the same |
+| Withdrawn, restored | comment, with your public reason | the same |
+
+An own-keys issue mentions the visitor by their GitHub username, which subscribes
+them to it. The page says so before they start.
+
+### Runs on a visitor's own keys
+
+The code is
+`eval/bin/arena_server.dart` (rules in `eval/src/arena/byok.dart`) and
+`arena/web/own-keys.js`. While no server is named the page does not mention it.
+
+A visitor signs in with GitHub (public profile only,
+`github_sign_in.dart`), pastes a key for each provider in the run,
+confirms the expected cost and starts it. The server plays the games on those
+keys only, and every run includes Haiku 5.5 at medium as a common opponent.
+Limits: 60 games a run, 3 runs a person a day, 2 runs at a time.
+
+The visitor also agrees to a cost cap (1.5 times the expected cost), which the
+server passes to `arena_run --max-cost`; it refuses a run without one.
+
+**A finished run publishes itself if it needs no judgement.** `arena/submit.sh`
+leaves its games, and who asked for it, in a private container. Every two hours
+`community-publish.yml` publishes the runs in which every record is valid,
+belongs to that run, is marked as a community game, was played under the current
+rules and has only hosted, ranked teams; at most 6 a day (repository variable
+`COMMUNITY_DAILY_LIMIT`), and the rest wait their turn. A run with a clue
+refused as a form or compound of a board word is held, and its issue says which
+words. Publish it with
+`gh workflow run community-publish.yml --ref main -f release=<run id>`, or leave
+it. To take a published run back out, see "Taking a run back out".
+
+These runs are not added to the clue ledger as they publish. Before changing the
+clue-word table, catch up from the newest weekly backup:
+`dart run eval/bin/clue_audit.dart ledger <unpacked backup>/data`.
+
+Every team needs a key: one for each provider in the run, opponents and the
+reference team included. The page names what each key pays for, and the server
+asks each provider whether its key is valid (`key_check.dart`) before anything
+is played.
+
+**Where it runs.** Azure Container Apps, one small instance that is always on
+(app `arena-runs`, about $10 a month) with its image in a private registry
+($5). `arena/host.sh` creates and updates all of it; `arena/server/Dockerfile`
+is the image. Its identity can pull that image and write to the
+`community-pending` container, and has no access to the published results. None
+of the arena's own provider keys are on it.
+
+Runs live in the instance's memory. An update or a restart loses the ones in
+progress, and their issues stay at the last count: close those by hand.
+`arena/host.sh` refuses to update while a run is in progress.
+
+To switch it on:
+
+1. **Server.** `arena/host.sh`. It prints the address.
+2. **Sign-in.** On GitHub, make an OAuth app with the callback URL
+   `https://secretagentarena.com/`, and give its client id and a client secret
+   to `arena/host.sh` as `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+3. **Run issues.** A fine-grained GitHub token limited to this repository, with
+   *Issues: read and write* and nothing else, given as `ARENA_GITHUB_TOKEN` to
+   `arena/host.sh`. The issues are opened in its owner's name. Create the label
+   once: `gh label create "community run"`. Without a token, or once it expires,
+   runs still play and publish but have no issue.
+4. **Site.** Set the repository variable `ARENA_RUN_SERVER` to the server's
+   address and dispatch `arena-publish.yml`.
+5. **Check** with a one-board run on keys that have a small spending limit.
+
+To switch it off at once, remove the client id:
+`az containerapp update -n arena-runs -g secret-agent-arena-rg --remove-env-vars GITHUB_CLIENT_ID`.
+To stop paying for it: `az containerapp delete -n arena-runs -g secret-agent-arena-rg`
+and `az acr delete -n saarenaregistry -g secret-agent-arena-rg`.
 
 ## Publishing
 
@@ -673,6 +780,65 @@ gh workflow run arena-publish.yml --ref main -f run_id=<eval run id>
 Dispatching `arena-publish` with no `run_id` rebuilds the site from the records
 already published and changes no games — the safe way to test the pipeline, or
 to re-render the site after a builder change.
+
+### How runs are stored and added up
+
+- **One file per game.** A game record (`data/traces/<game id>.json` in the
+  storage account's `$web` container) holds the whole game: teams, settings,
+  board, every prompt and answer, tokens, result, the id of its run, and who
+  asked for it (`origin`). These files are the database. There is no other.
+- **A run is a label.** It is every game carrying the same `runId`. Nothing is
+  stored per run.
+- **Everything else is recomputed on every publish.** `arena_site` reads all
+  the records and rebuilds the leaderboards, insights, costs and lists into
+  `data/index.json`. All rated games of a version count equally, whichever run
+  they came from: the ratings are refitted from scratch, not adjusted. So
+  taking a run out gives exactly the leaderboard there would have been
+  without it.
+
+### Who asked for a run
+
+A record with no `origin` is the maintainer's. For a run that someone asked for
+in an issue, dispatch the eval with `-f request=<issue number>` (and the cost cap, see
+"Requests for runs"); the workflow looks up the author. Runs on a visitor's own keys are marked `own-keys` and
+shown as "community run". Records are public, so no email address goes in one.
+
+### Taking a run back out
+
+```
+gh workflow run arena-publish.yml --ref main \
+    -f withdraw=<run id>[,<run id>] -f reason="Why (public)"
+```
+
+The runs leave every leaderboard, list and insight, and are named under
+"Withdrawn runs" on the Runs page with the reason. Nothing is deleted: the
+records stay in storage and in the backups, and `-f restore=<run id>` puts them
+back exactly as they were. A run id that matches nothing stops the publish.
+
+### The admin page
+
+`/admin/` on the site lists every run with who requested it, its source, state,
+games, cost and cap. Click a person to see only their runs, tick runs, and copy
+the command that withdraws or restores them.
+
+It holds the email addresses of people who ran games on their own keys, so:
+
+- the page and its data (`arena/admin`, `eval/bin/arena_admin.dart`) go only to
+  the Static Web App, never to the public `$web` container;
+- Azure opens `/admin*` only to the `owner` role, after a GitHub sign-in (the
+  rule is in `staticwebapp.config.json`);
+- every deploy then asks for the list as a stranger would, and removes the page
+  and fails if it can be read.
+
+Signing in is not enough: without the role the page answers "this account has no
+access" (`arena/web/no-access.html`). Give yourself the role once. This prints a link; open it within a day and sign
+in with GitHub:
+
+```
+az staticwebapp users invite -n saarena-site -g secret-agent-arena-rg \
+    --authentication-provider GitHub --user-details <GitHub login> \
+    --roles owner --domain secretagentarena.com --invitation-expiration-in-hours 24
+```
 
 **From a laptop.** `arena/deploy.sh` still works unchanged; it defaults to
 `ARENA_AUTH_MODE=key`, which an interactive `az login` can always use.
@@ -743,7 +909,7 @@ which should leave the game count unchanged and update `generatedAt`.
 6. API server + storage + web UI (leaderboard, runs, game viewer with traces)
 7. Azure deployment + CI publishing
 8. Insights generated after each run
-9. Bring-your-own-key runs behind Google sign-in
+9. Bring-your-own-key runs behind GitHub sign-in
 
 ### How a rated game ends
 

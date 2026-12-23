@@ -49,6 +49,20 @@ void main() {
     expect(s['unpricedEvents'], 0);
   });
 
+  test('the clue-giving share is per game played in that role', () {
+    Map<String, dynamic> as(String role, int input) =>
+        {..._event('red', 'A', input: input, output: 0), 'role': role};
+    final s = buildSpend([
+      _game('g1', 'r1', [as('spymaster', 1000000), as('operative', 3000000)]),
+      // A mixed team: A only guesses here, which must not dilute its clues.
+      _game('g2', 'r1', [as('operative', 3000000)]),
+    ], configs);
+    expect(((s['configs'] as List).single as Map)['clueShare'], 0.25);
+    // Known only once both roles have been played.
+    final one = buildSpend([_game('g1', 'r1', [as('spymaster', 1000000)])], configs);
+    expect((one['configs'] as List).single as Map, isNot(contains('clueShare')));
+  });
+
   test('voided games count: they were paid for', () {
     final s = buildSpend([
       _game('g1', 'r1', [_event('red', 'A', input: 1000000, output: 0)], outcome: 'voided'),

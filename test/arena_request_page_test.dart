@@ -182,6 +182,17 @@ void main() {
       expect(got, [2000, null, null, null, null]);
     });
 
+    test('there is a key for every team, opponents and reference included', () {
+      final got = _js('''
+        const t = (provider, model) => ({ provider, model, effort: 'medium' });
+        const plan = SAA.serverPlan({ models: [t('openai', 'x')], opponents: [t('openrouter', 'a/b'), t('openai', 'y')], boards: 1 }, '$kDefaultReferenceTeam');
+        return [...SAA.keysFor(plan)].map(([id, teams]) => [id, teams.map((x) => x.model)]);
+      ''');
+      expect(got, [
+        ['openai', ['x', 'y']], ['openrouter', ['a/b']], ['anthropic', ['claude-haiku-5-5']],
+      ]);
+    });
+
     test('the reference opponent is priced in, once', () {
       final got = _js('''
         const x = { provider: 'openai', model: 'x', effort: 'low' }, ref = '$kDefaultReferenceTeam';

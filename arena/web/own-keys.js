@@ -51,9 +51,18 @@ function serverPlan(plan, reference) {
   return { ...plan, opponents: [...plan.opponents, { provider, model, effort: effort || null }] };
 }
 
-const providersOf = (plan) => [...new Set([...plan.models, ...plan.opponents].flatMap(SAA.rolesOf).map((m) => m.provider))];
+/** Every key a run needs: provider id -> the teams it pays for. */
+function keysFor(plan) {
+  const keys = new Map();
+  for (const t of [...plan.models, ...plan.opponents]) {
+    // A mixed team can need two keys; one whose models share a provider, one.
+    for (const id of new Set(SAA.rolesOf(t).map((m) => m.provider))) keys.set(id, [...(keys.get(id) || []), t]);
+  }
+  return keys;
+}
+const teamName = (t) => t.label || [...new Set(SAA.rolesOf(t))].map((m) => [m.model, m.effort].filter(Boolean).join(' · ')).join(' + ');
 
-Object.assign(SAA, { acceptSignIn, signInUrl, serverPlan });
+Object.assign(SAA, { acceptSignIn, signInUrl, serverPlan, keysFor });
 
 const KEPT = 'saa.signin';
 function takeReply() {
@@ -144,12 +153,15 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
     const head = [h('h2', null, 'Run it now with your own keys'),
       h('p', { class: 'small' }, 'The arena plays the games on your API keys, and your providers bill you directly. The games are checked, then published here for everyone, marked as a community run.')];
     if (!plan) return el.replaceChildren(...head, h('p', { class: 'muted' }, 'Pick a model first.'), status, link);
+    const full = serverPlan(plan, config.referenceTeam);
+    const keys = keysFor(full), label = names();
     if (!signedIn || signedIn.expires < Date.now()) {
       return el.replaceChildren(...head,
+        h('p', null, 'You will need an API key from ', h('strong', null, [...keys.keys()].map((id) => label.get(id) ?? id).join(', ')),
+          keys.size > 1 ? ': one for every provider in the run, opponents included. To need fewer, change the opponents above.' : '.'),
         h('p', null, h('button', { class: 'plain', type: 'button', onclick: signIn }, 'Sign in with Google')),
         h('p', { class: 'muted small' }, `Signing in limits each person to ${config.runsPerDay} runs a day. Your choices above are kept.`), status, link);
     }
-    const full = serverPlan(plan, config.referenceTeam);
     const total = SAA.runCost(full, measured, priceOf);
     const problem = total.games > config.maxGames
       ? `That is ${total.games} games; a run may have at most ${config.maxGames}. Pick fewer opponents or boards.` : null;
@@ -160,7 +172,7 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
       return el.replaceChildren(...head, h('p', { class: 'failed' },
         `No price is known for ${total.unknown.join(', ')}, so the cost cannot be capped. Check the model id.`), status, link);
     }
-    const needed = providersOf(full), label = names();
+    const needed = [...keys.keys()];
     const agree = h('input', { type: 'checkbox' });
     const go = h('button', { class: 'plain', type: 'button', disabled: true, onclick: () => start(full, needed, cap) }, 'Start the run');
     const ready = () => { go.disabled = busy || !agree.checked || needed.some((id) => !field(id).value.trim()); };
@@ -171,9 +183,10 @@ SAA.ownKeysPanel = ({ measured, priceOf, evalSet }) => {
       h('div', { class: 'req-row' }, needed.map((id) => {
         const input = field(id);
         input.oninput = ready;
-        return h('label', { class: 'grow' }, `${label.get(id) ?? id} API key`, input);
+        return h('label', { class: 'grow' }, `${label.get(id) ?? id} API key`, input,
+          h('span', { class: 'small' }, `Pays for ${keys.get(id).map(teamName).join(', ')}`));
       })),
-      h('p', { class: 'muted small' }, 'Make a new key with a spending limit, and delete it when the run is done. Your keys go to the arena’s server over HTTPS, are held in memory while the games are played, and are not stored. Your email address is kept with the run, where only the maintainer can see it. A public GitHub issue follows the run; it does not name you.'),
+      h('p', { class: 'muted small' }, 'Every key is checked with its provider before anything is played. Make a new key with a spending limit, and delete it when the run is done. Your keys go to the arena’s server over HTTPS, are held in memory while the games are played, and are not stored. Your email address is kept with the run, where only the maintainer can see it. A public GitHub issue follows the run; it does not name you.'),
       h('p', null, h('label', null, agree, ` I expect to pay ${cost} for ${total.games} games, capped at ${SAA.capText(cap)} at list price. Games under way when the cap is reached still finish.`)),
       h('p', null, go), status, link);
     ready();

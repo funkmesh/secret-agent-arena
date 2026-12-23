@@ -25,6 +25,7 @@ import 'package:http/http.dart' as http;
 
 import 'admin_runs.dart';
 import 'byok.dart';
+import 'key_check.dart';
 import 'run_notices.dart';
 import 'run_origin.dart';
 import 'providers.dart';
@@ -43,6 +44,9 @@ class ArenaServer {
 
   /// Opens the public issue that follows each run. Null: runs have none.
   final RunIssues? issues;
+
+  /// Null: keys are not checked before a run.
+  final KeyChecker? checkKeys;
   final RunRateLimiter limiter;
 
   /// The static site's origin — the only origin allowed to call this API.
@@ -65,6 +69,7 @@ class ArenaServer {
     required this.verifier,
     required this.launch,
     this.issues,
+    this.checkKeys,
     required this.allowedOrigin,
     required this.boardsInSet,
     this.policy = const ByokPolicy(),
@@ -94,6 +99,8 @@ class ArenaServer {
       if (req.method == 'GET' && path == '/api/config') {
         return _send(res, 200, {
           'enabled': enabled,
+          'activeRuns': _active,
+          'runIssues': issues != null,
           'googleClientId': googleClientId,
           'evalSets': policy.allowedEvalSets.toList(),
           'boardsInSet': boardsInSet,
@@ -170,6 +177,22 @@ class ArenaServer {
           {'error': 'The arena is busy with other runs. Try again shortly.'});
     }
     limiter.admit(user.subject);
+    // Before anything is awaited, so that two requests cannot share a place.
+    _active++;
+    final List<String> refused;
+    try {
+      refused = await checkKeys?.call(plan.credentials) ?? const [];
+    } catch (_) {
+      _active--;
+      rethrow;
+    }
+    if (refused.isNotEmpty) {
+      _active--;
+      limiter.forgive(user.subject);
+      final names = [for (final id in refused) providerById(id)?.name ?? id];
+      throw ByokRejection('${names.join(' and ')} said the key is not valid. '
+          'Nothing was played. Check it and start again.');
+    }
 
     // The random part makes ids unguessable: run status needs no sign-in.
     final runId = 'c${DateTime.now().toUtc().millisecondsSinceEpoch.toRadixString(36)}'
@@ -182,8 +205,6 @@ class ArenaServer {
       'startedAt': DateTime.now().toUtc().toIso8601String(),
       ...plan.describe(), // never contains a credential
     };
-    // Before anything is awaited, so that two requests cannot share a place.
-    _active++;
     final issue = await issues?.open(runId, plan);
     if (issue != null) _runs[runId]!['issueUrl'] = issue.url;
     // Not awaited: the caller polls /api/runs/<id>.

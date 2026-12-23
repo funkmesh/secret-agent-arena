@@ -143,6 +143,11 @@ class ByokPlan {
       .join(',');
 
   /// Everything about the plan that is safe to store, log or show.
+  /// The caller's keys, by provider id: one for every provider in play.
+  Map<String, String> get credentials => {
+        for (final p in kProviders) p.id: ?jobEnvironment[p.keyEnv],
+      };
+
   Map<String, dynamic> describe() => {
         'evalSet': evalSet,
         'boards': boards,
@@ -349,5 +354,11 @@ class RunRateLimiter {
           'hours. Try again after ${next.toUtc().toIso8601String()}.');
     }
     _starts[subject] = [...recent, now];
+  }
+
+  /// Takes back the last run admitted for [subject]: it never started.
+  void forgive(String subject) {
+    final starts = _starts[subject];
+    if (starts != null && starts.isNotEmpty) starts.removeLast();
   }
 }

@@ -16,6 +16,7 @@ import 'dart:io';
 
 import '../src/arena/byok.dart';
 import '../src/arena/eval_sets.dart';
+import '../src/arena/key_check.dart';
 import '../src/arena/run_notices.dart';
 import '../src/arena/server.dart';
 
@@ -48,6 +49,7 @@ Future<void> main() async {
         ? _Disabled()
         : GoogleIdTokenVerifier(clientId),
     googleClientId: clientId,
+    checkKeys: httpKeyChecker(),
     issues: githubToken.isEmpty
         ? null
         : RunIssues(

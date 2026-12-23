@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
 import '../eval/src/arena/byok.dart';
+import '../eval/src/arena/key_check.dart';
 import '../eval/src/arena/server.dart';
 
 const _origin = 'https://arena.example';
@@ -34,7 +35,8 @@ void main() {
   late Completer<void> finish;
   late Uri base;
 
-  Future<void> start({String? clientId = 'client-id', int maxRuns = 2}) async {
+  Future<void> start(
+      {String? clientId = 'client-id', int maxRuns = 2, KeyChecker? checkKeys}) async {
     launched = [];
     askers = [];
     finish = Completer<void>();
@@ -42,6 +44,7 @@ void main() {
       verifier: _Verifier(),
       allowedOrigin: _origin,
       googleClientId: clientId,
+      checkKeys: checkKeys,
       boardsInSet: 10,
       maxConcurrentRuns: maxRuns,
       launch: (id, plan, user, issue) {
@@ -171,6 +174,25 @@ void main() {
         expect(r.statusCode, 400, reason: '$cap');
       }
       expect(launched, isEmpty);
+    });
+
+    test('a key its provider refuses: named, not quoted, nothing used up', () async {
+      Map<String, String>? asked;
+      var bad = ['anthropic'];
+      await start(checkKeys: (keys) async {
+        asked = keys;
+        return bad;
+      });
+      for (var i = 0; i < 5; i++) {
+        final r = await post(body());
+        expect(r.statusCode, 400);
+        expect(r.body, allOf(contains('Anthropic said the key is not valid'), isNot(contains(_credH))));
+      }
+      // One key for every team, the reference opponent included.
+      expect(asked, {'deepseek': _credA, 'anthropic': _credH});
+      expect(launched, isEmpty);
+      bad = [];
+      expect((await post(body())).statusCode, 202);
     });
 
     test('bad or missing sign-in', () async {

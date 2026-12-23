@@ -118,7 +118,9 @@
     const state = { upto: game.events.length, trace: null };
     const label = (side) => {
       const t = game[side], c = game.configs || {};
-      const name = (fp) => c[fp]?.label ?? fp;
+      // The index names teams the same way on every page; the game's own copy
+      // is the label its config had when it was played.
+      const name = (fp) => window.SAA.index.configs?.[fp]?.label ?? c[fp]?.label ?? fp;
       return t.spymaster === t.operative ? name(t.spymaster)
         : `${name(t.spymaster)} (clues) + ${name(t.operative)} (guesses)`;
     };

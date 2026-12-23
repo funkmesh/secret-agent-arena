@@ -280,15 +280,8 @@ OverallInsights buildOverallInsights({
     final hi = sorted.first, lo = sorted.last;
     final overlap = (hi['ciLow'] as num) <= (lo['ciHigh'] as num);
     final hiTok = hi['outputTokensPerGame'] as num?, loTok = lo['outputTokensPerGame'] as num?;
-    // Labels leave out the token limit, so two settings can share one.
-    String name(Map t) {
-      if (hi['label'] != lo['label']) return t['label'] as String;
-      final limit = (configs[teams[t['team']]?['spymaster']] as Map?)?['maxTokens'];
-      return '${t['label']} (${limit ?? '?'} max tokens)';
-    }
-
     Map<String, dynamic> setting(Map t) => {
-          'label': name(t), 'elo': t['elo'], 'ciLow': t['ciLow'], 'ciHigh': t['ciHigh'],
+          'label': t['label'], 'elo': t['elo'], 'ciLow': t['ciLow'], 'ciHigh': t['ciHigh'],
           'games': t['games'], 'outputTokensPerGame': t['outputTokensPerGame'],
         };
     // One row per model: its highest- and lowest-rated settings. The page

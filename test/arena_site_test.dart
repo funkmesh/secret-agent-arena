@@ -199,6 +199,38 @@ void main() {
     expect(runs.first['teams'], ['A', 'B']);
   });
 
+  test('Claude teams are named by model id, whatever label they were played under', () {
+    final g = _game('g1', board: 'sa-001');
+    g['configs'] = {
+      'A': {'label': 'Opus 5.5 · high', 'provider': 'anthropic', 'model': 'claude-opus-5-5'},
+      'B': {'label': 'claude-opus-5-5 · medium', 'provider': 'anthropic', 'model': 'claude-opus-5-5'},
+    };
+    final idx = build([g]);
+    final teams = idx['teams'] as Map;
+    expect((teams['A'] as Map)['label'], 'claude-opus-5-5 · high');
+    expect((teams['B'] as Map)['label'], 'claude-opus-5-5 · medium');
+    expect(((idx['configs'] as Map)['A'] as Map)['label'], 'claude-opus-5-5 · high');
+    // The record itself is left as it was.
+    expect(((g['configs'] as Map)['A'] as Map)['label'], 'Opus 5.5 · high');
+  });
+
+  test('two teams never share a name', () {
+    Map<String, dynamic> game(Object? limitA, Object? limitB) {
+      final g = _game('g1', board: 'sa-001');
+      g['configs'] = {
+        'A': {'label': 'Qwen', 'maxTokens': limitA},
+        'B': {'label': 'Qwen', 'maxTokens': limitB},
+      };
+      return g;
+    }
+
+    List<Object?> names(Map<String, dynamic> g) =>
+        [for (final t in ['A', 'B']) (((build([g])['teams'] as Map)[t]) as Map)['label']];
+    expect(names(game(32000, 64000)), ['Qwen · 32k tokens', 'Qwen · 64k tokens']);
+    // Nothing readable tells these apart, so the config id does.
+    expect(names(game(32000, 32000)), ['Qwen · A', 'Qwen · B']);
+  });
+
   test('role ratings ride along, labelled, and claim nothing without mixed teams', () {
     final idx = build([
       _game('g1', board: 'sa-001'),

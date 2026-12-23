@@ -13,6 +13,7 @@
 import 'eval_sets.dart';
 import 'harness.dart';
 import 'insights.dart';
+import 'labels.dart';
 import 'notable_games.dart';
 import 'prices.dart';
 import 'ratings.dart';
@@ -38,7 +39,10 @@ class SiteIndex {
 }
 
 String _teamLabel(Map team, Map configs) {
-  String label(String fp) => ((configs[fp] as Map?)?['label'] ?? fp).toString();
+  String label(String fp) {
+    final c = configs[fp] as Map?;
+    return (c == null ? null : siteLabel(c)) ?? fp;
+  }
   final spy = team['spymaster'] as String, op = team['operative'] as String;
   return spy == op ? label(spy) : '${label(spy)} (clues) + ${label(op)} (guesses)';
 }
@@ -153,8 +157,8 @@ List<Map<String, dynamic>> _positionRuns(
       'runId': r['runId'],
       'startedAt': r['startedAt'],
       'bank': {'id': bank['id'], 'positions': bank['positions'], 'of': bank['of']},
-      'config': {'id': config['id'], 'label': config['label']},
-      'panel': [for (final p in panel) {'id': p['id'], 'label': p['label']}],
+      'config': {'id': config['id'], 'label': siteLabel(config)},
+      'panel': [for (final p in panel) {'id': p['id'], 'label': siteLabel(p)}],
       'group': '${bank['sha256']}|${bank['positions']}|'
           '${panel.map((p) => p['id']).join('+')}',
       'summary': r['summary'],
@@ -182,21 +186,23 @@ SiteIndex buildSiteIndex({
   bool includeUnranked = false,
 }) {
   final fingerprint = harness.fingerprint();
-  final configs = <String, dynamic>{};
+  final configs = withSiteLabels({
+    for (final r in records)
+      ...((r['configs'] as Map?) ?? const {}).cast<String, dynamic>(),
+  });
   final teams = <String, Map<String, dynamic>>{};
   // Self-hosted: the operator served the model themselves and declared its
   // build. Rated, but always shown with a badge.
   bool selfHosted(Map c, Object? fp) => (c[fp] as Map?)?['selfHosted'] == true;
   for (final r in records) {
     final c = (r['configs'] as Map?) ?? const {};
-    configs.addAll(c.cast<String, dynamic>());
     for (final side in ['red', 'blue']) {
       final t = r[side] as Map;
       teams.putIfAbsent(
           t['teamId'] as String,
           () => {
                 'id': t['teamId'],
-                'label': _teamLabel(t, c),
+                'label': _teamLabel(t, configs),
                 'spymaster': t['spymaster'],
                 'operative': t['operative'],
                 'mixed': t['spymaster'] != t['operative'],

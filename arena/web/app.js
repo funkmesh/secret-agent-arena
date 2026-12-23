@@ -66,6 +66,19 @@ async function getJson(path) {
 }
 SAA.getJson = getJson;
 
+/** A board's id, linked to the games played on it. */
+SAA.boardLink = (id) => h('a', { class: 'mono', href: SAA.href(`/games?board=${encodeURIComponent(id)}`) }, id);
+
+/** `text` with every board and game id of this version in it made a link. */
+SAA.linkIds = (text) => {
+  const boards = new Set(SAA.index.games.map((g) => g.boardId));
+  const games = new Set(SAA.index.games.map((g) => g.gameId));
+  return String(text).split(/([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-\d+)/).map((part) =>
+    boards.has(part) ? SAA.boardLink(part)
+      : games.has(part) ? h('a', { class: 'mono', href: SAA.href(`/game/${encodeURIComponent(part)}`) }, part)
+      : part);
+};
+
 // ---------------------------------------------------------------- leaderboard
 
 function ciBar(team, lo, hi) {
@@ -566,8 +579,10 @@ SAA.askedBy = askedBy;
 
 SAA.views.games = (params) => {
   const idx = SAA.index;
-  const team = params.get('team') || '', run = params.get('run') || '';
-  const rows = idx.games.filter((g) => (!team || g.red === team || g.blue === team) && (!run || g.runId === run));
+  const team = params.get('team') || '', run = params.get('run') || '', onBoard = params.get('board') || '';
+  const boards = [...new Set(idx.games.map((g) => g.boardId))].sort();
+  const rows = idx.games.filter((g) => (!team || g.red === team || g.blue === team) && (!run || g.runId === run) &&
+    (!onBoard || g.boardId === onBoard));
   const go = (k, v) => {
     const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k);
     SAA.go(`/games${p.toString() ? `?${p}` : ''}`);
@@ -582,7 +597,8 @@ SAA.views.games = (params) => {
     h('h1', null, 'Games'),
     h('div', { class: 'filters' },
       select('team', team, Object.values(idx.teams).map((t) => [t.id, t.label]), 'All teams'),
-      select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs')),
+      select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs'),
+      select('board', onBoard, boards.map((b) => [b, b]), 'All boards')),
     h('p', { class: 'muted small' }, `${rows.length} game(s)${rows.length > shown.length ? ` — showing the latest ${shown.length}` : ''}.`),
     h('div', { class: 'table-wrap' },
       h('table', null,

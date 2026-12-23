@@ -1,4 +1,4 @@
-// "Request a run": pick models and opponents, see the expected cost, then ask
+// "Request a run": pick a team and who it plays, see the expected cost, then ask
 // for it on GitHub or play it yourself.
 //
 // The cost arithmetic (SAA.runCost and what it uses) is pure and is tested by
@@ -11,7 +11,7 @@ const { h, money } = SAA;
 const REPO = 'https://github.com/funkmesh/secret-agent-arena';
 const OPENROUTER_MODELS = 'https://openrouter.ai/api/v1/models';
 const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
-const MAX_MODELS = 3;
+const MAX_OPPONENTS = 3;
 
 // ----------------------------------------------------------------- estimates
 
@@ -39,6 +39,29 @@ const teamOf = (clues, guesses) =>
 
 /** As arena_run names it: `config`, or `cluegiver+guesser`. */
 const specOf = (t) => [...new Set(rolesOf(t).map(configSpec))].join('+');
+
+/** For people: "x · high", or "x · high (clues) + y · low (guesses)". */
+const modelName = (m) => [m.model, effortOf(m)].filter(Boolean).join(' · ');
+const teamName = (t) => (t.operative ? `${modelName(t.spymaster)} (clues) + ${modelName(t.operative)} (guesses)` : modelName(t));
+
+/**
+ * What is wrong with the teams as picked. `problem` stops a run, `warning`
+ * does not. Null teams are not complete yet; `isRated` says who is on the board.
+ */
+function checkTeams(team, opponents, isRated) {
+  if (!team) return { problem: 'Pick a spymaster and an operative for your team.' };
+  const names = opponents.map((_, i) => (opponents.length > 1 ? `Opponent ${i + 1}` : 'The opponent'));
+  const missing = opponents.indexOf(null);
+  if (missing >= 0) return { problem: `${names[missing]} needs a spymaster and an operative.` };
+  const specs = opponents.map(specOf);
+  if (specs.includes(specOf(team))) return { problem: `${names[specs.indexOf(specOf(team))]} is the same as your team. Change one of them.` };
+  const twice = specs.findIndex((s, i) => specs.indexOf(s) !== i);
+  if (twice >= 0) return { problem: `${names[twice]} is the same as ${names[specs.indexOf(specs[twice])]}. Change or remove one.` };
+  if (![team, ...opponents].some(isRated)) {
+    return { warning: 'None of these teams is on the leaderboard yet, so these games cannot place them on it. Add an opponent that has a rating.' };
+  }
+  return {};
+}
 
 /** Hosted teams of `version` whose tokens and cost are known. */
 function measuredTeams(version) {
@@ -216,7 +239,7 @@ function mergeModels(own, listed) {
   return all;
 }
 
-Object.assign(SAA, { measuredTeams, sideCost, teamCost, teamOf, rolesOf, runCost, costText, costCap, capText, fromOpenRouter, mergeModels, specOf });
+Object.assign(SAA, { measuredTeams, sideCost, teamCost, teamOf, rolesOf, runCost, costText, costCap, capText, fromOpenRouter, mergeModels, specOf, teamName, checkTeams });
 
 let listed = null; // OpenRouter's list, fetched once and only for this page
 async function openRouterModels() {
@@ -242,7 +265,7 @@ function remember(choices) {
 function recall() {
   try {
     const c = JSON.parse(sessionStorage.getItem(CHOICES));
-    return Array.isArray(c.models) && Array.isArray(c.opponents) ? c : null;
+    return c.team && Array.isArray(c.opponents) && c.opponents.length ? c : null;
   } catch { return null; }
 }
 
@@ -285,183 +308,198 @@ SAA.views.request = async () => {
   let models = mergeModels(catalog.models, []);
   const priceOf = (t) => models.get(`${t.provider}|${t.model}`);
 
-  // Opponents: hosted teams already on the board, best first.
-  const suggested = new Set(catalog.suggestedOpponents);
-  const opponents = [...measured].sort((a, b) => b.elo - a.elo)
-    // A team with a token limit of its own cannot be named by effort alone.
-    .filter((m) => m.maxTokens === 128000);
-  const kept = recall();
-  const chosen = new Set(opponents.map(specOf).filter((s) => (kept ? kept.opponents.includes(s) : suggested.has(s))));
-  if (!kept && !chosen.size && opponents.length) chosen.add(specOf(opponents[0]));
+  // Rated teams, best first. One with a token limit of its own is another team
+  // than the same model and effort picked here, so it is left out.
+  const board = [...measured].sort((a, b) => b.elo - a.elo).filter((m) => m.maxTokens === 128000);
+  const ratedTeam = (t) => board.find((m) => specOf(m) === specOf(t));
+  const ratedModel = (m) => board.filter((o) => !o.operative && o.provider === m.provider && o.model === m.model);
+  const providerName = (id) => catalog.providers.find((p) => p.id === id)?.name ?? id;
 
-  const rows = [];
-  const modelBox = h('div', { class: 'req-models' });
-  const addBtn = h('button', { class: 'plain', type: 'button', onclick: () => { addModel(); update(); rows.at(-1).focus(); } }, 'Add another team');
-  const against = h('span');
-
-  const elo = new Map();
-  for (const m of opponents.filter((o) => !o.operative)) elo.set(`${m.provider}|${m.model}`, [...(elo.get(`${m.provider}|${m.model}`) || []), m]);
-  /** "rated 1936 at high" */
-  const played = (m) => {
-    const best = elo.get(`${m.provider}|${m.model}`)?.[0];
-    return best && `rated ${SAA.fmt.elo(best.elo)}${best.effort ? ` at ${best.effort}` : ''}`;
-  };
-
-  /** One model and its effort: a whole team, or one role of a mixed one. */
-  function modelField(start) {
-    const effort = h('select');
+  /** One spot in a team: a model and its effort. */
+  function spot(role, does, start, changed) {
+    let want = start?.effort, touched = Boolean(start), last = null;
+    const effort = h('select', { 'aria-label': `${role}: effort`, onchange: () => { touched = true; changed(); } });
     const picker = SAA.modelPicker({
-      providers: catalog.providers, entries: () => [...models.values()], note: played, onPick: () => update(),
+      providers: catalog.providers, entries: () => [...models.values()],
+      rating: (m) => ratedModel(m)[0]?.elo, onPick: () => changed(),
     });
-    const label = h('label', { for: picker.input.id });
-    let want = start?.effort;
     if (start) picker.set(start);
-    effort.addEventListener('change', () => update());
-    return {
-      picker, label,
-      get value() { return picker.value && { ...picker.value, effort: effort.value || null }; },
-      efforts() {
-        const v = picker.value, known = v && priceOf(v)?.efforts;
-        const allowed = !v || noEffort(v.provider, v.model) ? []
-          : catalog.providers.find((p) => p.id === v.provider).efforts.filter((e) => !known || known.includes(e));
-        const wanted = want ?? effort.value;
-        if (v) want = null;
-        const keep = allowed.includes(wanted) ? wanted : ['medium', 'high'].find((e) => allowed.includes(e)) ?? allowed[0];
-        effort.replaceChildren(...(allowed.length ? allowed.map((e) => h('option', { value: e, selected: e === keep }, e)) : [h('option', { value: '' }, v ? 'no setting' : '—')]));
-        effort.disabled = !allowed.length;
-      },
-      el: h('div', { class: 'req-row' },
-        h('div', { class: 'grow' }, label, picker.field), h('label', null, 'Provider', picker.provider), h('label', null, 'Effort', effort)),
-    };
-  }
-
-  function addModel(start) {
-    const clues = modelField(start?.spymaster ?? start), guesses = modelField(start?.operative);
     const says = h('p', { class: 'small muted req-says' });
-    const split = h('input', { type: 'checkbox', checked: Boolean(start?.operative), onchange: () => {
-      update();
-      if (split.checked && !guesses.picker.value) guesses.picker.input.focus();
-    } });
-    const row = {
-      focus: () => clues.picker.input.focus(),
-      refresh: () => { clues.picker.refresh(); guesses.picker.refresh(); },
-      /** Null until every model the team needs is chosen. */
-      get value() {
-        const a = clues.value, b = split.checked ? guesses.value : a;
-        return a && b && teamOf(a, b);
+    return {
+      picker,
+      get value() { return picker.value && { ...picker.value, effort: effort.value || null }; },
+      copy(m) { picker.set(m); want = m?.effort; },
+      /** Offers the efforts this model takes, and says where it is served. */
+      refresh() {
+        const v = picker.value, entry = v && priceOf(v), rated = v ? ratedModel(v) : [];
+        const allowed = !v || noEffort(v.provider, v.model) ? []
+          : catalog.providers.find((p) => p.id === v.provider).efforts.filter((e) => !entry?.efforts || entry.efforts.includes(e));
+        const key = v && `${v.provider}|${v.model}`;
+        // Until an effort is chosen by hand: medium, or the one that is rated.
+        const usual = !rated.length || rated.some((r) => r.effort === 'medium') ? 'medium' : rated[0].effort;
+        const wanted = want ?? (touched || key === last ? effort.value : usual);
+        if (v) { want = null; last = key; }
+        const keep = [wanted, 'medium', 'high'].find((e) => allowed.includes(e)) ?? allowed[0];
+        effort.replaceChildren(...(allowed.length ? allowed.map((e) => {
+          const r = rated.find((x) => x.effort === e);
+          return h('option', { value: e, selected: e === keep }, r ? `${e} (rated ${SAA.fmt.elo(r.elo)})` : e);
+        }) : [h('option', { value: '' }, v ? 'no setting' : '—')]));
+        effort.disabled = !allowed.length;
+        const lost = !v && picker.text;
+        says.classList.toggle('failed', Boolean(lost || (v && !entry)));
+        says.textContent = lost ? 'Choose a model from the list.' : !v ? ''
+          : !entry ? `${providerName(v.provider)} · no known price. Check the model id.`
+          : `${providerName(v.provider)} · $${+entry.input.toFixed(3)} in / $${+entry.output.toFixed(3)} out per million tokens`;
       },
+      el: (...more) => h('div', { class: 'req-spot' },
+        h('div', { class: 'req-role' }, h('label', { for: picker.input.id }, h('strong', null, role), h('span', { class: 'muted small' }, ` ${does}`)), ...more),
+        h('div', { class: 'req-row' }, h('div', { class: 'grow' }, picker.field), h('label', null, h('span', null, 'Effort'), effort)), says),
     };
-    row.efforts = () => {
-      clues.efforts();
-      guesses.efforts();
-      guesses.el.hidden = !split.checked;
-      clues.label.textContent = split.checked ? 'Model giving clues' : 'Model';
-      guesses.label.textContent = 'Model guessing';
-    };
-    // What this choice costs, right where it was made.
-    row.explain = () => {
-      const v = row.value, side = v && teamCost(v, measured, priceOf);
-      says.classList.toggle('failed', Boolean(v && !side));
-      says.classList.toggle('muted', !(v && !side));
-      const about1 = (m) => {
-        const price = priceOf(m);
-        return [catalog.providers.find((p) => p.id === m.provider).name,
-          price && `$${+price.input.toFixed(3)} in / $${+price.output.toFixed(3)} out per million tokens`].filter(Boolean).join(' · ');
-      };
-      const typed = clues.picker.text || (split.checked && guesses.picker.text);
-      says.textContent = !v ? (!typed ? '' : split.checked && clues.value ? 'Choose the model that guesses.' : 'Choose a model from the list.')
-        : !side ? 'No price is known for this team, so a run cannot be costed. Check the model id.'
-        : [v.operative ? `Clues: ${about1(v.spymaster)}. Guesses: ${about1(v.operative)}` : about1(v),
-          `about ${money(side.cost)} a game${side.clues ? ` (clues ${money(side.clues)}, guesses ${money(side.guesses)})` : ''}, ${BASIS[side.basis]}`].join(' · ');
-    };
-    if (rows.length > 0) {
-      clues.el.append(h('button', { class: 'plain', type: 'button', 'aria-label': 'Remove this team',
-        onclick: () => { rows.splice(rows.indexOf(row), 1); el.remove(); update(); } }, 'Remove'));
-    }
-    const el = h('div', { class: 'req-model' }, clues.el, guesses.el,
-      h('label', { class: 'small req-split' }, split, ' Use a different model for guessing'), says);
-    rows.push(row);
-    modelBox.append(el);
   }
 
-  const boards = h('select', { onchange: () => update() },
-    [[1, 'first look'], [Math.ceil(boardsInSet / 2), 'provisional rating'], [boardsInSet, 'full rating']]
-      .map(([n, what]) => h('option', { value: n, selected: n === boardsInSet }, `${n} board${n > 1 ? 's' : ''}: ${what}`)));
+  /** A team's card: two spots. The operative follows the spymaster until told otherwise. */
+  function teamCard(start, remove) {
+    let same = !start?.guesses;
+    const clues = spot('Spymaster', 'gives the clues', start?.clues, () => update());
+    const guesses = spot('Operative', 'makes the guesses', start?.guesses, () => { same = false; update(); });
+    const tick = h('input', { type: 'checkbox', onchange: () => {
+      same = tick.checked;
+      update();
+      if (!same) guesses.picker.input.click();
+    } });
+    const title = h('h3'), kind = h('span', { class: 'badge' }), cost = h('p', { class: 'small req-cost' });
+    const card = {
+      get value() { return clues.value && guesses.value && teamOf(clues.value, guesses.value); },
+      get kept() { return { clues: clues.value, guesses: same ? null : guesses.value }; },
+      focus: () => clues.picker.input.focus(),
+      relist: () => { clues.picker.refresh(); guesses.picker.refresh(); },
+      refresh(name) {
+        title.textContent = name;
+        clues.refresh();
+        if (same) guesses.copy(clues.value);
+        guesses.refresh();
+        tick.checked = same;
+        guesses.picker.input.placeholder = same ? 'Same as the spymaster' : 'Choose a model, or type to search';
+        const v = card.value;
+        kind.hidden = !v;
+        kind.classList.toggle('mixed', Boolean(v?.operative));
+        kind.textContent = !v ? '' : !v.operative ? 'One model, both roles'
+          : v.spymaster.model === v.operative.model && v.spymaster.provider === v.operative.provider ? 'Mixed team: one model, two efforts' : 'Mixed team: two models';
+        const side = v && teamCost(v, measured, priceOf), rated = v && ratedTeam(v);
+        cost.replaceChildren(...(!v ? [] : [
+          h('strong', null, rated ? `Rated ${SAA.fmt.elo(rated.elo)}` : 'Not rated yet'),
+          side ? ` · about ${money(side.cost)} a game, ${BASIS[side.basis]}` : ' · cost unknown']));
+      },
+    };
+    const el = card.el = h('section', { class: 'card req-team' },
+      h('div', { class: 'req-title' }, title, kind,
+        remove && h('button', { class: 'plain small', type: 'button', onclick: () => remove(card) }, 'Remove')),
+      clues.el(), guesses.el(h('label', { class: 'small' }, tick, ' Same model as the spymaster')), cost);
+    el.setAttribute('role', 'group');
+    title.id = `team-${clues.picker.input.id}`;
+    el.setAttribute('aria-labelledby', title.id);
+    return card;
+  }
+
+  const kept = recall();
+  const rival = [...catalog.suggestedOpponents.map((s) => board.find((m) => specOf(m) === s)), board[0]].find(Boolean);
+  const asPicked = (t) => t && { clues: rolesOf(t)[0], guesses: t.operative || null };
+  const mine = teamCard(kept?.team);
+  const rivals = [];
+  const rivalBox = h('div', { class: 'req-rivals' });
+  function addRival(start) {
+    rivals.push(teamCard(start, (card) => {
+      rivals.splice(rivals.indexOf(card), 1);
+      update();
+      addBtn.focus();
+    }));
+  }
+  const addBtn = h('button', { class: 'plain', type: 'button', onclick: () => { addRival(); update(); rivals.at(-1).focus(); } }, 'Add another opponent');
+  const addSays = h('span', { class: 'muted small' }, 'Your team would play it in a separate match. That makes the rating more reliable, and costs more.');
+
+  const boards = h('select', { id: 'req-boards', onchange: () => update() },
+    [[boardsInSet, 'full rating'], [Math.ceil(boardsInSet / 2), 'provisional rating'], [1, 'a first look']]
+      .map(([n, what]) => h('option', { value: n }, `${n * 2} games: ${what}`)));
+  const boardsSay = h('span', { class: 'muted small' });
 
   // Runs on the visitor's own keys, when a server is there to play them.
   const ownKeys = SAA.ownKeysPanel?.({ measured, priceOf, evalSet: catalog.evalSet });
-  const result = h('div', { class: 'card req-result', 'aria-live': 'polite' });
-  const actions = h('div');
+  const headline = h('p', { class: 'req-total', 'aria-live': 'polite' });
+  const result = h('div');
+  const actions = h('div', { class: 'card' });
+  const ways = h('div', { class: 'req-ways' }, actions, ownKeys?.el);
 
   function update() {
-    for (const r of rows) { r.efforts(); r.explain(); }
-    addBtn.hidden = rows.length >= MAX_MODELS || !rows.at(-1).value;
-    const seen = new Set();
-    const plan = {
-      models: rows.map((r) => r.value).filter((m) => m && !seen.has(specOf(m)) && seen.add(specOf(m))),
-      opponents: opponents.filter((o) => chosen.has(specOf(o)) && !seen.has(specOf(o))),
-      boards: Number(boards.value),
-    };
-    remember({ models: plan.models, opponents: [...chosen], boards: plan.boards });
-    against.textContent = plan.opponents.map((o) => o.label).join(', ') || 'nobody yet';
-    const problem = !plan.models.length ? 'Pick a model to see what it would cost.'
-      : !plan.opponents.length ? 'Pick at least one opponent.' : null;
+    mine.refresh('Your team');
+    rivals.forEach((r, i) => r.refresh(rivals.length > 1 ? `Opponent ${i + 1}` : 'Opponent'));
+    // Redrawn only when a card comes or goes: moving a field drops its focus.
+    const cards = rivals.flatMap((r, i) => (i ? [h('p', { class: 'req-then' }, 'and, in a separate match,'), r.el] : [r.el]));
+    if (rivalBox.childElementCount !== cards.length || rivals.some((r) => r.el.parentNode !== rivalBox)) rivalBox.replaceChildren(...cards);
+    for (const r of rivals) r.el.querySelector('.req-title button').hidden = rivals.length < 2;
+    addBtn.hidden = addSays.hidden = rivals.length >= MAX_OPPONENTS || rivals.some((r) => !r.value);
+
+    remember({ team: mine.kept, opponents: rivals.map((r) => r.kept), boards: Number(boards.value) });
+    const n = Number(boards.value);
+    boardsSay.textContent = `${rivals.length > 1 ? 'Against each opponent. ' : ''}${n > 1 ? `${n} boards, each` : 'One board,'} played twice, so that both teams get each side.`;
+    const team = mine.value, against = rivals.map((r) => r.value);
+    const { problem, warning } = checkTeams(team, against, ratedTeam);
+    ways.hidden = Boolean(problem);
     if (problem) {
-      result.replaceChildren(h('p', { class: 'muted' }, problem));
-      actions.replaceChildren();
+      headline.textContent = problem;
+      result.replaceChildren();
       ownKeys?.update(null);
       return;
     }
+    const plan = { models: [team], opponents: against, boards: n };
     ownKeys?.update(plan);
-    const total = runCost(plan, measured, priceOf);
-    const text = costText(total);
+    const total = runCost(plan, measured, priceOf), text = costText(total), cap = costCap(total);
+    headline.replaceChildren(h('strong', null, text ? text[0].toUpperCase() + text.slice(1) : 'Cost unknown'), ` for ${total.games} games`);
     result.replaceChildren(...[
-      h('p', { class: 'req-total' }, h('strong', null, text ? text[0].toUpperCase() + text.slice(1) : 'Cost unknown'), ` for ${total.games} games`),
-      costCap(total) && h('p', null, h('strong', null, `Capped at ${capText(costCap(total))}. `),
-        'The cost is added up after every game, at list price, and no new game starts if it could pass the cap. Games under way finish.'),
-      ...(total.unknown.length ? [h('p', { class: 'failed' }, `No price is known for ${total.unknown.join(', ')}, so ${total.unknown.length > 1 ? 'their' : 'its'} side is not counted. Check the model id.`)] : []),
+      h('ul', { class: 'req-matches' }, against.map((o) => h('li', null,
+        h('span', { class: 'mono' }, teamName(team)), h('strong', null, ' vs '), h('span', { class: 'mono' }, teamName(o)), h('span', { class: 'muted small' }, ` ${n * 2} games`)))),
+      warning && h('p', { class: 'req-warn' }, warning),
+      total.unknown.length > 0 && h('p', { class: 'failed' }, `No price is known for ${total.unknown.join(', ')}, so ${total.unknown.length > 1 ? 'their' : 'its'} side is not counted. Check the model id.`),
+      cap && h('p', null, `The run stops before it costs more than ${capText(cap)}: the list price is added up after every game, and only games already under way are finished.`),
       h('details', null, h('summary', null, 'Cost by team'), h('div', { class: 'table-wrap' }, h('table', null,
         h('thead', null, h('tr', null, h('th', null, 'Team'), h('th', { class: 'num' }, 'Games'), h('th', { class: 'num' }, '$/game'), h('th', { class: 'num' }, 'Cost'), h('th', null, 'Based on'))),
         h('tbody', null, total.rows.map((r) => h('tr', null,
-          h('td', { class: 'mono' }, r.spec), h('td', { class: 'num' }, r.games),
+          h('td', { class: 'mono' }, teamName(r.team)), h('td', { class: 'num' }, r.games),
           h('td', { class: 'num' }, r.side ? money(r.side.cost) : '—'),
           h('td', { class: 'num' }, r.side ? about(r.side.cost * r.games) : '—'),
           h('td', { class: 'small muted' }, r.side ? BASIS[r.side.basis] : 'no known price')))))),
         h('p', { class: 'muted small' }, 'List prices for both teams’ tokens. How long a model thinks varies a lot, so a model that has never played can land anywhere in the range.'))].filter(Boolean));
     actions.replaceChildren(
+      h('h3', null, 'Ask the maintainer to run it'),
+      h('p', { class: 'small' }, 'You pay nothing. This opens a GitHub issue with the details filled in, for you to check and submit. The maintainer decides which runs to play.'),
       h('p', null, h('a', { class: 'button', href: issueUrl(plan, total), rel: 'noopener' }, 'Request this run on GitHub')),
-      h('p', { class: 'muted small' }, 'Opens an issue with these details filled in, for you to review and submit. The maintainer decides which runs to play.'),
-      h('details', null, h('summary', null, 'Play it yourself'),
-        h('p', { class: 'small' }, 'With a checkout of ', h('a', { href: REPO, rel: 'noopener' }, 'the repository'), ' and your own API keys in the environment, this plays the same games on your machine. The results are yours to keep; only games the arena runs itself appear on this site.'),
-        h('pre', { class: 'mono small' }, command(plan, catalog.evalSet, costCap(total)))));
+      h('details', null, h('summary', null, 'Or play it on your own computer'),
+        h('p', { class: 'small' }, 'With a checkout of ', h('a', { href: REPO, rel: 'noopener' }, 'the repository'), ' and your own API keys in the environment, this plays the same games. The results are yours to keep; only games the arena runs itself appear on this site.'),
+        h('pre', { class: 'mono small' }, command(plan, catalog.evalSet, cap))));
   }
 
-  for (const m of kept?.models.length ? kept.models : [null]) addModel(m);
+  for (const o of kept?.opponents.slice(0, MAX_OPPONENTS) ?? [asPicked(rival)]) addRival(o);
   if (kept) boards.value = String(kept.boards);
   if (!boards.value) boards.value = String(boardsInSet);
   update();
   // The page works at once; the longer list arrives behind it.
   openRouterModels().then((extra) => {
     models = mergeModels(catalog.models, extra);
-    for (const r of rows) r.refresh();
+    for (const card of [mine, ...rivals]) card.relist();
     update();
   });
 
   return h('div', { class: 'request' },
     h('h1', null, 'Request a run', h('span', { class: 'badge' }, 'Beta')),
     h('p', { class: 'muted' }, 'This feature is in beta: costs are estimates, and a request may not be played.'),
-    modelBox, h('p', null, addBtn),
-    h('div', { class: 'req-against' }, h('strong', null, 'Plays against '), against,
-      h('details', null, h('summary', null, 'Change opponents'),
-        h('p', { class: 'muted small' }, `Teams already on the ${version.title} leaderboard. One gives a new model a rating; a second makes it much more reliable.`),
-        h('div', { class: 'req-opponents' }, opponents.map((o) => {
-          const spec = specOf(o);
-          return h('label', null, h('input', { type: 'checkbox', checked: chosen.has(spec),
-            onchange: (e) => { e.target.checked ? chosen.add(spec) : chosen.delete(spec); update(); } }),
-            ` ${o.label} `, h('span', { class: 'muted small' }, `${SAA.fmt.elo(o.elo)} Elo, ${money(o.costPerGame)}/game`));
-        })))),
-    h('p', null, h('label', null, h('strong', null, 'On '), boards), h('span', { class: 'muted small' }, ' Each board is played twice, sides swapped.')),
-    result, actions, ownKeys?.el,
-    h('p', { class: 'muted small' }, 'Model suggestions and some prices are loaded from OpenRouter’s public list when you open this page.'));
+    h('h2', null, '1. Pick the teams'),
+    h('p', null, 'Every game is one team against another. In each team a spymaster gives the clues and an operative guesses. They can be the same model or two different ones.'),
+    h('div', { class: 'req-match' }, mine.el, h('div', { class: 'req-vs', 'aria-hidden': 'true' }, 'vs'),
+      h('div', null, rivalBox, h('p', { class: 'req-add' }, addBtn, ' ', addSays))),
+    h('h2', null, h('label', { for: 'req-boards' }, '2. Pick how many games')),
+    h('p', null, boards, ' ', boardsSay),
+    h('h2', null, '3. Check the cost and run it'),
+    h('div', { class: 'card req-result' }, headline, result),
+    ways,
+    h('p', { class: 'muted small' }, 'Some models and prices are loaded from OpenRouter’s public list when you open this page.'));
 };
 })();

@@ -545,7 +545,8 @@ SAA.views.leaderboard = (params) => {
       h('p', null,
         'On each team a spymaster gives a one-word clue for the team’s own words, one that must also steer clear of the other team’s words and a hidden “assassin” that loses the game outright. An operative then guesses which words it means. ',
         'Teams meet head to head, so every game has a winner and no human judges are needed. ',
-        h('a', { href: SAA.href('/about') }, 'How it works →'))),
+        h('a', { href: SAA.href('/about') }, 'How it works →'),
+        SAA.featuredGames().length > 0 && [' · ', h('a', { href: SAA.href('/games') }, 'Games worth reading →')])),
     h('h1', null, 'Leaderboard'),
     SAA.site.versions.length > 1 && h('p', { class: 'muted small' }, `Arena ${idx.title}. ${idx.summary} Ratings are never compared across versions.`),
     idx.evalSets.length > 1 && tabs,
@@ -595,6 +596,8 @@ SAA.views.games = (params) => {
   const shown = rows.slice(0, 300);
   return h('div', null,
     h('h1', null, 'Games'),
+    // Only on the whole list: someone who has filtered is looking for something else.
+    !team && !run && !onBoard && SAA.featuredGames().length > 0 && [SAA.featuredSection(), h('h2', null, 'All games')],
     h('div', { class: 'filters' },
       select('team', team, Object.values(idx.teams).map((t) => [t.id, t.label]), 'All teams'),
       select('run', run, idx.runs.map((r) => [r.runId, `${r.runId} · ${r.games} games`]), 'All runs'),

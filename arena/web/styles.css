@@ -195,6 +195,15 @@ button.plain:hover { background: var(--surface-2); }
   font-weight: 600; font-size: .78rem; letter-spacing: .02em; background: var(--surface);
   overflow: hidden; text-overflow: ellipsis; position: relative;
 }
+@media (max-width: 600px) {
+  /* Every word must be readable in full, so the type is sized to the word's
+     length and the board's width. */
+  .board { gap: 3px; container-type: inline-size; }
+  .cell {
+    padding: .55rem 1px; border-radius: 6px; letter-spacing: 0; line-height: 1.2rem;
+    font-size: min(.78rem, calc((20cqw - 7px) / (var(--letters, 6) * .78)));
+  }
+}
 .cell.redAgent { background: var(--red-bg); color: var(--red); }
 .cell.blueAgent { background: var(--blue-bg); color: var(--blue); }
 .cell.bystander { background: var(--bystander-bg); }
@@ -265,7 +274,7 @@ pre {
 .demo-clue .clue-word { color: var(--red); margin: 0 .3rem; }
 .clue-num { display: inline-block; min-width: 1.4rem; text-align: center; font-weight: 800; border: 1px solid var(--border); border-radius: 6px; padding: 0 .3rem; }
 .demo-board { margin: .7rem 0; gap: 5px; }
-.demo-board .cell { font-size: .68rem; padding: .5rem .1rem; transition: background-color .4s, color .4s, opacity .4s; }
+.demo-board .cell { font-size: min(.68rem, calc((20cqw - 10px) / (6 * .78))); padding: .5rem .1rem; transition: background-color .4s, color .4s, opacity .4s; }
 .cell.dim { opacity: .35; }
 .cell.mark-target { outline: 3px solid var(--good); outline-offset: 1px; }
 .cell.mark-avoid { outline: 3px dashed var(--warn); outline-offset: 1px; }

@@ -22,16 +22,23 @@
     return seen;
   }
 
+  /** How many ordinary letters wide a word is: M and W are wider, I is narrow. */
+  const letters = (word) => [...word.toUpperCase()]
+    .reduce((n, c) => n + ('MW'.includes(c) ? 1.3 : c === 'I' ? 0.5 : 1), 0);
+
   function board(game, upto) {
     const seen = revealedAfter(game, upto);
     return h('div', { class: 'board', role: 'grid', 'aria-label': 'Board' },
       game.board.words.map((w, i) => {
         const revealed = seen.has(i);
         const just = revealed && seen.get(i) === upto - 1;
-        return h('div', {
+        const cell = h('div', {
           class: `cell ${game.board.kinds[i]}${revealed ? '' : ' hidden-now'}${just ? ' just' : ''}`,
           title: `${game.board.kinds[i]}${revealed ? ' — revealed' : ' — not yet revealed'}`,
         }, w);
+        // On a narrow screen a long word is set smaller, so that it fits (styles.css).
+        cell.style.setProperty('--letters', letters(w));
+        return cell;
       }));
   }
 
